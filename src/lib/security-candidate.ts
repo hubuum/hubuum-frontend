@@ -61,10 +61,26 @@ const oidc = z
 	.object({
 		...common,
 		issuer: text,
+		delegated_bearer: z
+			.object({
+				audience: text,
+				allowed_client_ids: z.array(text),
+			})
+			.strict()
+			.nullable()
+			.optional(),
 		signing_algorithms: z
-			.array(z.enum(["RS256", "ES256"]))
+			.array(
+				z.enum([
+					"RS256",
+					"ES256",
+					"ML-DSA-44",
+					"ML-DSA-65",
+					"ML-DSA-87",
+				]),
+			)
 			.min(1)
-			.max(2),
+			.max(5),
 		retain_refresh_tokens: z.boolean().optional(),
 	})
 	.strict();
@@ -131,6 +147,7 @@ export const securityCandidateInput: z.ZodType<SecurityCandidateRequest> =
 			.object({
 				group: z.literal("authentication"),
 				expected_revision: revision,
+				admin_password: z.string().max(16384).nullable().optional(),
 				release_ownership: z.boolean().optional(),
 				providers: z.array(provider).max(256).optional(),
 			})
@@ -240,6 +257,7 @@ export function providerTemplate(
 		return {
 			...common,
 			issuer: "https://identity.example.invalid/realm",
+			delegated_bearer: null,
 			signing_algorithms: ["RS256"],
 			retain_refresh_tokens: false,
 		};

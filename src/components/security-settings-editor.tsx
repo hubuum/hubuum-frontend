@@ -214,6 +214,14 @@ function SecurityForm({
 		state.revision !== null &&
 		actor.data === true;
 	const frozen = !editable || busy || candidate !== null;
+	const aliasPasswordRequired =
+		state.group === "authentication" &&
+		!release &&
+		drafts.some(
+			(draft) =>
+				draft.source === "runtime" &&
+				draft.credentialAction === "reference",
+		);
 	function change(index: number, patch: Partial<ProviderDraft>) {
 		setDirty(true);
 		setDrafts((current) =>
@@ -243,6 +251,7 @@ function SecurityForm({
 			}
 		}
 		const data = new FormData(formRef.current ?? undefined);
+		const adminPassword = String(data.get("admin_password") ?? "");
 		// Credentials and aliases never enter React state or the review summary.
 		formRef.current
 			?.querySelectorAll<HTMLInputElement>("input[data-write-only]")
@@ -263,10 +272,15 @@ function SecurityForm({
 									: { action: draft.credentialAction };
 						return providerRequest(draft, secret);
 					});
+			if (aliasPasswordRequired && !adminPassword)
+				throw new Error(
+					"Enter the current local administrator password to assign a deployment secret alias.",
+				);
 			request = {
 				group: "authentication",
 				expected_revision: state.revision,
 				release_ownership: release,
+				...(aliasPasswordRequired ? { admin_password: adminPassword } : {}),
 				...(release ? {} : { providers }),
 			};
 		} else if (release) {
@@ -598,6 +612,17 @@ function SecurityForm({
 																? "The new login scope is applied when the candidate is prepared."
 																: "LDAP scope must match the provider name.")}
 													</p>
+													{draft.kind === "oidc" && (
+														<p className="muted">
+															OIDC supports RS256, ES256, ML-DSA-44, ML-DSA-65
+															and ML-DSA-87. Delegated Keycloak access is
+															disabled unless the settings JSON includes a
+															<code>delegated_bearer</code> policy with an
+															audience and explicit client ID allowlist. Keep
+															delegated access-token lifetimes at 15 minutes or
+															less.
+														</p>
+													)}
 													<label
 														className="stack"
 														htmlFor={`${prefix}-action-${index}`}
@@ -682,6 +707,26 @@ function SecurityForm({
 									</details>
 								);
 							})}
+							{aliasPasswordRequired && (
+								<div className="stack">
+									<label className="stack" htmlFor={`${prefix}-admin-password`}>
+										Current local administrator password (required for secret
+										aliases)
+										<input
+											id={`${prefix}-admin-password`}
+											name="admin_password"
+											type="password"
+											autoComplete="current-password"
+											data-write-only
+											required
+											maxLength={16384}
+										/>
+									</label>
+									<p className="muted">
+										The server verifies this password once; it is not saved.
+									</p>
+								</div>
+							)}
 							<div className="actions">
 								{(["ldap", "oidc", "oauth"] as ExternalProviderKind[])
 									.filter((kind) =>

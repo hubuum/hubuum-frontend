@@ -6,6 +6,8 @@ out of the browser.
 
 Frontend **v0.0.25** (November 9, 2026) targets Hubuum Server **v0.0.22**
 and includes the Next.js 16.4.6 maintenance update.
+Unreleased development targets Server **v0.0.25**; the published v0.0.25
+compatibility record remains unchanged. See [compatibility](docs/compatibility.md).
 
 Edit runtime configuration through forms built from the server's catalogue.
 Labels, explanations, bounds, units, and enum-choice help come from the server;
@@ -62,8 +64,9 @@ Project [#6](https://github.com/orgs/hubuum/projects/6) uses the dedicated
 `project/auth-support` integration branch. New browser interactions and runtime
 provider setup consume the checksum-pinned project server in the
 [source ledger](docs/authentication-project-source.json). The released v0.0.25
-compatibility statement above remains unchanged. BFF delivery, login controls,
-and provider administration have separate acceptance gates; see
+compatibility statement above remains unchanged; unreleased development targets
+Server v0.0.25. BFF delivery, login controls, and provider administration have
+separate acceptance gates; see
 [session security](docs/session-security.md#project-6-browser-authentication).
 
 ## Features
@@ -74,8 +77,9 @@ tasks, and manage authorized workflows. See the [browser guide](docs/user-guide.
 Field discovery preserves literal property names, array paths, computed sources,
 sampling bounds, and evaluation errors. Suggestions explain their findings and
 remain separate from the active class policy. Expired reports and lost access
-have explicit recovery paths. Upgrade the server to v0.0.22 first; application
-dependencies, GitHub Actions, and Orval are reviewed together for this release.
+have explicit recovery paths. The released frontend requires Server v0.0.22;
+unreleased development targets v0.0.25. Application dependencies, GitHub
+Actions, and Orval are reviewed together for this release.
 
 <!-- markdownlint-disable-next-line MD033 -->
 <span id="what-is-scaffolded"></span>

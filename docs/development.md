@@ -13,7 +13,7 @@ This workflow does not require `dev:deps` or edits to `.env.local`.
 
 ## First-time setup
 
-Install the latest Node.js 24 LTS release (currently 24.22.1) and Docker Compose
+Install the latest Node.js 24 LTS release (currently 24.24.0) and Docker Compose
 or Podman with a Compose provider,
 then install the project dependencies:
 

@@ -175,7 +175,7 @@ test.describe("installation setup", () => {
 		await expect(
 			page.getByRole("button", { name: "Save and continue anyway" }),
 		).toBeDisabled();
-		version = "0.0.22";
+		version = "0.0.25";
 		identified = false;
 		await page.getByLabel("Server URL").fill(`${origin}/`);
 		await page.getByRole("button", { name: "Check connection" }).click();
@@ -251,7 +251,7 @@ test.describe("installation setup", () => {
 		).toBeVisible();
 		await expect(page.getByLabel("Setup key", { exact: true })).toHaveCount(0);
 		await page.getByLabel("Server URL").fill(secondOrigin);
-		version = "0.0.22";
+		version = "0.0.25";
 		await page.getByRole("button", { name: "Check connection" }).click();
 		await expect(page.getByText("Compatible server found")).toBeVisible();
 		await expect(

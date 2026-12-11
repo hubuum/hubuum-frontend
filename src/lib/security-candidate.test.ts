@@ -95,6 +95,40 @@ describe("runtime provider settings", () => {
 			expect(parseProviderSettings(JSON.stringify(input))).toEqual(input);
 		},
 	);
+	it("accepts v0.0.25 OIDC signing algorithms and delegated access policy", () => {
+		const configuration = {
+			...providerTemplate("oidc", "company"),
+			client_id: "catalog-webapp",
+			signing_algorithms: [
+				"RS256",
+				"ES256",
+				"ML-DSA-44",
+				"ML-DSA-65",
+				"ML-DSA-87",
+			],
+			delegated_bearer: {
+				audience: "catalog-api",
+				allowed_client_ids: ["catalog-webapp"],
+			},
+		};
+		const draft: ProviderDraft = {
+			key: "oidc",
+			name: "company",
+			kind: "oidc",
+			source: "runtime",
+			enabled: false,
+			adoptDeployment: false,
+			configurationText: JSON.stringify(configuration),
+			credentialAction: "keep",
+		};
+
+		expect(providerRequest(draft, { action: "keep" })).toMatchObject({
+			configuration: {
+				signing_algorithms: configuration.signing_algorithms,
+				delegated_bearer: configuration.delegated_bearer,
+			},
+		});
+	});
 	it.each([
 		[{ action: "keep" }, {}],
 		[{ action: "clear" }, { bind_password: null, bind_password_ref: null }],
@@ -160,6 +194,24 @@ describe("runtime provider settings", () => {
 				expected_revision: 1,
 				providers: [],
 				verification_receipt: "fixture",
+			}).success,
+		).toBe(false);
+	});
+	it("accepts a write-only administrator password on authentication candidates only", () => {
+		const input = {
+			group: "authentication",
+			expected_revision: 1,
+			admin_password: "fixture-password",
+			providers: [],
+		};
+		expect(securityCandidateInput.parse(input)).toEqual(input);
+		expect(
+			securityCandidateInput.safeParse({
+				group: "authorization",
+				expected_revision: 1,
+				admin_password: "fixture-password",
+				backend: "local",
+				source: "runtime",
 			}).success,
 		).toBe(false);
 	});

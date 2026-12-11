@@ -4,13 +4,17 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="${ROOT_DIR}/docker-compose.live-backend.yml"
 PROJECT="${HUBUUM_LIVE_COMPOSE_PROJECT:-hubuum-frontend-live-test}"
-IMAGE="${HUBUUM_LIVE_BACKEND_IMAGE:-ghcr.io/hubuum/hubuum-server:v0.0.22@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b}"
+IMAGE="${HUBUUM_LIVE_BACKEND_IMAGE:-ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888}"
 PORT="${HUBUUM_LIVE_BACKEND_PORT:-9999}"
 BASE_URL="${HUBUUM_LIVE_BACKEND_URL:-http://127.0.0.1:${PORT}}"
 KEEP_STACK="${HUBUUM_LIVE_KEEP_STACK:-0}"
 
 export HUBUUM_LIVE_BACKEND_IMAGE="${IMAGE}"
 export HUBUUM_LIVE_BACKEND_PORT="${PORT}"
+runtime_settings_key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"
+export HUBUUM_RUNTIME_SETTINGS_ENCRYPTION_KEY_REF="deployment"
+export HUBUUM_RUNTIME_SETTINGS_KEY_DEPLOYMENT="base64:${runtime_settings_key}"
+unset runtime_settings_key
 
 cd "${ROOT_DIR}"
 

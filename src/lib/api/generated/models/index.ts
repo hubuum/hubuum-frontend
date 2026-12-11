@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Hubuum REST API
  * OpenAPI documentation for the Hubuum REST service.
- * OpenAPI spec version: 0.0.22
+ * OpenAPI spec version: 0.0.25
  */
 
 export * from './addOperation';
@@ -84,6 +84,7 @@ export * from './databaseConfig';
 export * from './dbStateResponse';
 export * from './decision';
 export * from './decisionForm';
+export * from './delegatedBearerPolicy';
 export * from './deleteApiV1AdminRuntimeSettingsAuthenticationParams';
 export * from './deleteApiV1AdminRuntimeSettingsAuthorizationParams';
 export * from './deleteApiV1AdminRuntimeSettingsByGroupParams';
@@ -450,7 +451,6 @@ export * from './runningConfig';
 export * from './runtimeAuthenticationProviderKind';
 export * from './runtimeAuthenticationProviderRequest';
 export * from './runtimeAuthenticationProviderStatus';
-export * from './runtimeAuthenticationProviderStatusDeploymentCopyDefinition';
 export * from './runtimeAuthenticationProviderStatusRuntimeDefinition';
 export * from './runtimeAuthorizationBackend';
 export * from './runtimePolicyReport';
@@ -528,6 +528,7 @@ export * from './securityCandidateProviderRequest';
 export * from './securityCandidateReport';
 export * from './securityCandidateRequest';
 export * from './securityCandidateVerificationPreview';
+export * from './securityCandidateVerificationPreviewMembership';
 export * from './securityConfigurationCapabilities';
 export * from './securityConfigurationSource';
 export * from './securityVerificationReceipt';

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Keep aligned with docs/compatibility.md and the bundled OpenAPI contract.
-export const SUPPORTED_SERVER_VERSION = "0.0.22";
+export const SUPPORTED_SERVER_VERSION = "0.0.25";
 
 export function normalizeBackendOrigin(value: string): string {
 	let url: URL;

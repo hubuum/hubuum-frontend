@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Hubuum REST API
  * OpenAPI documentation for the Hubuum REST service.
- * OpenAPI spec version: 0.0.22
+ * OpenAPI spec version: 0.0.25
  */
 import type {
   ApiErrorResponse,
@@ -269,6 +269,429 @@ import type {
 } from './models';
 import { HUBUUM_BFF_PREFIX } from '@/lib/api/frontend';
 
+
+const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries = source instanceof Headers
+      ? source.entries()
+      : Symbol.iterator in source
+        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
+        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+};
+
+const createEventStream = <T>(
+  initialResponse: Response,
+  fetchFn: (url: string, init?: RequestInit) => Promise<Response>,
+  url: string,
+  init: RequestInit,
+  sseOptions?: {
+    retryDelay?: number | undefined;
+    maxRetryDelay?: number | undefined;
+    reconnect?: boolean | undefined;
+  },
+  reviver?: (key: string, value: unknown) => unknown,
+  isNoContentStatus?: (status: number) => boolean,
+  parseModes:
+    | 'json'
+    | 'text'
+    | 'auto'
+    | Partial<Record<string, 'json' | 'text' | 'auto'>> = 'json',
+  transformEvent?: (data: T) => T,
+): AsyncIterable<T> => ({
+  async *[Symbol.asyncIterator]() {
+    const g = globalThis as unknown as {
+      TextDecoder: new () => {
+        decode(input?: Uint8Array, options?: { stream?: boolean }): string;
+      };
+      TextEncoder: new () => {
+        encode(input?: string): Uint8Array;
+      };
+      setTimeout: (cb: () => void, ms: number) => unknown;
+      clearTimeout: (id: unknown) => void;
+    };
+    const MAX_SSE_BUFFER_SIZE = 16 * 1024 * 1024;
+    const signal =
+      (
+        init as {
+          signal?: {
+            readonly aborted: boolean;
+            addEventListener(
+              type: 'abort',
+              listener: () => void,
+              options?: { once?: boolean },
+            ): void;
+            removeEventListener(type: 'abort', listener: () => void): void;
+          } | null;
+        }
+      ).signal ?? undefined;
+    const initialStatus = initialResponse.status;
+    const statusKey = String(initialStatus);
+    const parseMode =
+      typeof parseModes === 'string'
+        ? parseModes
+        : (parseModes[statusKey] ??
+          parseModes[`${statusKey.charAt(0)}XX`] ??
+          'auto');
+    const method = (init.method ?? 'GET').toUpperCase();
+    // A stream body is consumed by the first request and cannot be resent.
+    const hasStreamBody =
+      typeof (init.body as { getReader?: unknown } | null | undefined)
+        ?.getReader === 'function';
+    const canReconnect =
+      !hasStreamBody &&
+      (sseOptions?.reconnect ?? (method !== 'POST' && method !== 'PATCH'));
+    // Timers treat delays above 2^31 - 1 ms as 1 ms.
+    const maxDelay = Math.min(
+      2147483647,
+      Math.max(0, sseOptions?.maxRetryDelay ?? 30000),
+    );
+    let baseDelay = Math.max(0, sseOptions?.retryDelay ?? 3000);
+    let currentDelay = Math.min(baseDelay, maxDelay);
+    let lastEventId = '';
+    let lastEventIdBuffer = '';
+    let hasServerEventId = false;
+    let hasServerEventIdBuffer = false;
+    let res: Response | undefined = initialResponse;
+    let isInitial = true;
+
+    const cancelBody = (response: Response) => {
+      const body = (
+        response as { body?: { cancel?(): Promise<unknown> } | null }
+      ).body;
+      void body?.cancel?.().catch(() => {});
+    };
+
+    if (signal?.aborted) {
+      cancelBody(res);
+      return;
+    }
+
+    const waitDelay = (ms: number) =>
+      new Promise<boolean>((resolve) => {
+        if (signal?.aborted) {
+          resolve(false);
+          return;
+        }
+        const onAbort = () => {
+          g.clearTimeout(timer);
+          resolve(false);
+        };
+        const timer = g.setTimeout(() => {
+          signal?.removeEventListener('abort', onAbort);
+          resolve(true);
+        }, ms);
+        signal?.addEventListener('abort', onAbort, { once: true });
+      });
+
+    const mergeLastEventId = (
+      headers: RequestInit['headers'],
+      id: string,
+    ): NonNullable<RequestInit['headers']> => {
+      const entries: [string, string][] = [];
+      if (headers) {
+        const raw =
+          headers instanceof Headers
+            ? headers.entries()
+            : Symbol.iterator in headers
+              ? Array.from(
+                  headers as Iterable<Iterable<string>>,
+                  (entry) => Array.from(entry) as [string, string],
+                )
+              : Object.entries(headers as Record<string, string>);
+        for (const [k, v] of raw) {
+          if (k.toLowerCase() !== 'last-event-id') entries.push([k, v]);
+        }
+      }
+      if (id) {
+        const encodedId = Array.from(
+          new g.TextEncoder().encode(id),
+          (byte) => String.fromCharCode(byte),
+        ).join('');
+        entries.push(['Last-Event-ID', encodedId]);
+      }
+      return Object.fromEntries(entries) as NonNullable<RequestInit['headers']>;
+    };
+
+    while (!signal?.aborted) {
+      if (!res) {
+        if (!canReconnect) return;
+        const shouldContinue = await waitDelay(currentDelay);
+        if (!shouldContinue || signal?.aborted) return;
+        const reconnectInit: RequestInit =
+          lastEventId || hasServerEventId
+            ? { ...init, headers: mergeLastEventId(init.headers, lastEventId) }
+            : init;
+        try {
+          res = await fetchFn(url, reconnectInit);
+        } catch (err) {
+          if (signal?.aborted) return;
+          if (
+            (err as { orvalSseFatal?: unknown } | null)?.orvalSseFatal === true
+          ) {
+            throw err;
+          }
+          currentDelay = Math.min(currentDelay * 2, maxDelay);
+          continue;
+        }
+      }
+
+      const wasInitial = isInitial;
+      isInitial = false;
+      if (res.status === 204 || isNoContentStatus?.(res.status)) {
+        cancelBody(res);
+        return;
+      }
+      if (!res.ok) {
+        const status = res.status;
+        cancelBody(res);
+        res = undefined;
+        if (
+          wasInitial ||
+          (status >= 400 && status < 500 && status !== 408 && status !== 429)
+        ) {
+          return;
+        }
+        currentDelay = Math.min(currentDelay * 2, maxDelay);
+        continue;
+      }
+      if (!wasInitial && res.status !== initialStatus) {
+        cancelBody(res);
+        return;
+      }
+
+      const mediaType =
+        res.headers
+          .get('content-type')
+          ?.split(';', 1)[0]
+          ?.trim()
+          .toLowerCase() ?? '';
+      if (mediaType !== 'text/event-stream') {
+        cancelBody(res);
+        return;
+      }
+
+      const body = (
+        res as {
+          body?: {
+            getReader(): {
+              read(): Promise<{ done: boolean; value?: Uint8Array }>;
+              cancel(): Promise<unknown>;
+              releaseLock(): void;
+            };
+          } | null;
+        }
+      ).body;
+      res = undefined;
+      if (!body) {
+        if (!wasInitial) currentDelay = Math.min(currentDelay * 2, maxDelay);
+        continue;
+      }
+
+      lastEventIdBuffer = lastEventId;
+      hasServerEventIdBuffer = hasServerEventId;
+      const reader = body.getReader();
+      const decoder = new g.TextDecoder();
+      let lineParts: string[] = [];
+      let lineLength = 0;
+      let isFirstChunk = true;
+      let skipLeadingLf = false;
+      let dataLines: string[] = [];
+      let dataLength = 0;
+      let eventType = '';
+      let receivedEvent = false;
+      let receivedRetry = false;
+      let streamDone = false;
+      let isFatal = false;
+
+      const onAbortRead = () => {
+        void reader.cancel().catch(() => {});
+      };
+      signal?.addEventListener('abort', onAbortRead, { once: true });
+
+      const dispatchEvent = (): { data: string; event: string } | undefined => {
+        if (hasServerEventIdBuffer) {
+          lastEventId = lastEventIdBuffer;
+          hasServerEventId = true;
+        }
+        const type = eventType || 'message';
+        eventType = '';
+        if (dataLines.length === 0) return undefined;
+        const data = dataLines.join('\n');
+        dataLines = [];
+        dataLength = 0;
+        if (data === '' && parseMode === 'json') return undefined;
+        return { data, event: type };
+      };
+
+      const processLine = (
+        line: string,
+      ): { data: string; event: string } | undefined => {
+        if (line === '') return dispatchEvent();
+        if (line.startsWith(':')) return undefined;
+        const colonIdx = line.indexOf(':');
+        const field = colonIdx === -1 ? line : line.slice(0, colonIdx);
+        let value = colonIdx === -1 ? '' : line.slice(colonIdx + 1);
+        if (value.startsWith(' ')) value = value.slice(1);
+        if (field === 'data') {
+          dataLength += (dataLines.length > 0 ? 1 : 0) + value.length;
+          if (dataLength > MAX_SSE_BUFFER_SIZE) {
+            isFatal = true;
+            throw new globalThis.Error('SSE event data buffer limit exceeded');
+          }
+          dataLines.push(value);
+        } else if (field === 'event') {
+          eventType = value;
+        } else if (field === 'id') {
+          if (!value.includes('\0')) {
+            lastEventIdBuffer = value;
+            hasServerEventIdBuffer = true;
+          }
+        } else if (field === 'retry') {
+          if (/^\d+$/.test(value)) {
+            baseDelay = Number(value);
+            currentDelay = Math.min(baseDelay, maxDelay);
+            receivedRetry = true;
+          }
+        }
+        return undefined;
+      };
+
+      try {
+        while (!signal?.aborted) {
+          const { done, value } = await reader.read();
+          if (signal?.aborted) return;
+          if (done) {
+            streamDone = true;
+            break;
+          }
+          let text = decoder.decode(value, { stream: true });
+          if (text.length === 0) continue;
+          if (isFirstChunk) {
+            isFirstChunk = false;
+            if (text.startsWith('\uFEFF')) text = text.slice(1);
+            if (text.length === 0) continue;
+          }
+          let start = 0;
+          if (skipLeadingLf) {
+            skipLeadingLf = false;
+            if (text.charCodeAt(0) === 10) start = 1;
+          }
+          for (let i = start; i < text.length; i++) {
+            const code = text.charCodeAt(i);
+            if (code === 13 || code === 10) {
+              if (lineLength + (i - start) > MAX_SSE_BUFFER_SIZE) {
+                isFatal = true;
+                throw new globalThis.Error('SSE line buffer limit exceeded');
+              }
+              if (i > start) lineParts.push(text.slice(start, i));
+              const line =
+                lineParts.length === 0
+                  ? ''
+                  : lineParts.length === 1
+                    ? (lineParts[0] ?? '')
+                    : lineParts.join('');
+              lineParts = [];
+              lineLength = 0;
+              if (code === 13) {
+                if (i + 1 < text.length) {
+                  if (text.charCodeAt(i + 1) === 10) i++;
+                } else {
+                  skipLeadingLf = true;
+                }
+              }
+              start = i + 1;
+              const event = processLine(line);
+              if (event) {
+                receivedEvent = true;
+                currentDelay = Math.min(baseDelay, maxDelay);
+                let parsed: T;
+                if (parseMode === 'text') {
+                  parsed = event.data as T;
+                } else {
+                  // The reviver only runs once the text is valid JSON, so
+                  // an error after it was called is fatal even in auto mode.
+                  let reviverCalled = false;
+                  try {
+                    parsed = JSON.parse(
+                      event.data,
+                      reviver
+                        ? function (this: unknown, key: string, value: unknown) {
+                            reviverCalled = true;
+                            return reviver.call(this, key, value);
+                          }
+                        : undefined,
+                    ) as T;
+                  } catch (err) {
+                    if (parseMode === 'auto' && !reviverCalled) {
+                      parsed = event.data as T;
+                    } else {
+                      isFatal = true;
+                      throw err;
+                    }
+                  }
+                }
+                if (transformEvent) {
+                  try {
+                    parsed = transformEvent(parsed);
+                  } catch (err) {
+                    isFatal = true;
+                    throw err;
+                  }
+                }
+                yield parsed;
+                if (signal?.aborted) return;
+              }
+            }
+          }
+          if (start < text.length) {
+            lineLength += text.length - start;
+            if (lineLength > MAX_SSE_BUFFER_SIZE) {
+              isFatal = true;
+              throw new globalThis.Error('SSE line buffer limit exceeded');
+            }
+            lineParts.push(start === 0 ? text : text.slice(start));
+          }
+        }
+      } catch (err) {
+        if (isFatal) throw err;
+        if (signal?.aborted) return;
+        if (!canReconnect) throw err;
+      } finally {
+        signal?.removeEventListener('abort', onAbortRead);
+        if (!streamDone) {
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore cancel errors
+          }
+        }
+        reader.releaseLock();
+      }
+
+      if (signal?.aborted) return;
+      if (!wasInitial && !receivedEvent && !receivedRetry) {
+        currentDelay = Math.min(currentDelay * 2, maxDelay);
+      }
+    }
+  },
+});
+
+const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+});
 
 export type getApiV0MetaCountsResponse200 = {
   data: CountsResponse
@@ -852,26 +1275,10 @@ export const getPostApiV1AdminRuntimeSettingsAuthenticationPreflightUrl = () => 
  */
 export const postApiV1AdminRuntimeSettingsAuthenticationPreflight = async (authenticationSettingsRequest: AuthenticationSettingsRequest, options?: RequestInit): Promise<postApiV1AdminRuntimeSettingsAuthenticationPreflightResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AdminRuntimeSettingsAuthenticationPreflightUrl(),
+  const res = await fetch(getPostApiV1AdminRuntimeSettingsAuthenticationPreflightUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(authenticationSettingsRequest)
+    ...jsonRequestOptions('POST', authenticationSettingsRequest, options?.headers)
   }
 )
 
@@ -920,26 +1327,10 @@ export const getPutApiV1AdminRuntimeSettingsAuthorizationUrl = () => {
  */
 export const putApiV1AdminRuntimeSettingsAuthorization = async (authorizationSettingsRequest: AuthorizationSettingsRequest, options?: RequestInit): Promise<putApiV1AdminRuntimeSettingsAuthorizationResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiV1AdminRuntimeSettingsAuthorizationUrl(),
+  const res = await fetch(getPutApiV1AdminRuntimeSettingsAuthorizationUrl(),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(authorizationSettingsRequest)
+    ...jsonRequestOptions('PUT', authorizationSettingsRequest, options?.headers)
   }
 )
 
@@ -1131,26 +1522,10 @@ export const getPutApiV1AdminRuntimeSettingsPaginationUrl = () => {
  */
 export const putApiV1AdminRuntimeSettingsPagination = async (paginationSettingsRequest: PaginationSettingsRequest, options?: RequestInit): Promise<putApiV1AdminRuntimeSettingsPaginationResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiV1AdminRuntimeSettingsPaginationUrl(),
+  const res = await fetch(getPutApiV1AdminRuntimeSettingsPaginationUrl(),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(paginationSettingsRequest)
+    ...jsonRequestOptions('PUT', paginationSettingsRequest, options?.headers)
   }
 )
 
@@ -1284,26 +1659,10 @@ export const getPutApiV1AdminRuntimeSettingsQueryObservationsUrl = () => {
  */
 export const putApiV1AdminRuntimeSettingsQueryObservations = async (queryObservationSettingsRequest: QueryObservationSettingsRequest, options?: RequestInit): Promise<putApiV1AdminRuntimeSettingsQueryObservationsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiV1AdminRuntimeSettingsQueryObservationsUrl(),
+  const res = await fetch(getPutApiV1AdminRuntimeSettingsQueryObservationsUrl(),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(queryObservationSettingsRequest)
+    ...jsonRequestOptions('PUT', queryObservationSettingsRequest, options?.headers)
   }
 )
 
@@ -1455,6 +1814,11 @@ export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponse400 = {
   status: 400
 }
 
+export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponse401 = {
+  data: ApiErrorResponse
+  status: 401
+}
+
 export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponse403 = {
   data: ApiErrorResponse
   status: 403
@@ -1465,6 +1829,11 @@ export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponse412 = {
   status: 412
 }
 
+export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponse429 = {
+  data: ApiErrorResponse
+  status: 429
+}
+
 export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponse503 = {
   data: ApiErrorResponse
   status: 503
@@ -1473,7 +1842,7 @@ export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponse503 = {
 export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponseSuccess = (postApiV1AdminRuntimeSettingsSecurityCandidatesResponse201) & {
   headers: Headers;
 };
-export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponseError = (postApiV1AdminRuntimeSettingsSecurityCandidatesResponse400 | postApiV1AdminRuntimeSettingsSecurityCandidatesResponse403 | postApiV1AdminRuntimeSettingsSecurityCandidatesResponse412 | postApiV1AdminRuntimeSettingsSecurityCandidatesResponse503) & {
+export type postApiV1AdminRuntimeSettingsSecurityCandidatesResponseError = (postApiV1AdminRuntimeSettingsSecurityCandidatesResponse400 | postApiV1AdminRuntimeSettingsSecurityCandidatesResponse401 | postApiV1AdminRuntimeSettingsSecurityCandidatesResponse403 | postApiV1AdminRuntimeSettingsSecurityCandidatesResponse412 | postApiV1AdminRuntimeSettingsSecurityCandidatesResponse429 | postApiV1AdminRuntimeSettingsSecurityCandidatesResponse503) & {
   headers: Headers;
 };
 
@@ -1493,26 +1862,10 @@ export const getPostApiV1AdminRuntimeSettingsSecurityCandidatesUrl = () => {
  */
 export const postApiV1AdminRuntimeSettingsSecurityCandidates = async (securityCandidateRequest: SecurityCandidateRequest, options?: RequestInit): Promise<postApiV1AdminRuntimeSettingsSecurityCandidatesResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AdminRuntimeSettingsSecurityCandidatesUrl(),
+  const res = await fetch(getPostApiV1AdminRuntimeSettingsSecurityCandidatesUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(securityCandidateRequest)
+    ...jsonRequestOptions('POST', securityCandidateRequest, options?.headers)
   }
 )
 
@@ -1625,26 +1978,10 @@ export const getPostApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivateUrl =
 export const postApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivate = async (id: string,
     securityCandidateActivationRequest: SecurityCandidateActivationRequest, options?: RequestInit): Promise<postApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivateUrl(id),
+  const res = await fetch(getPostApiV1AdminRuntimeSettingsSecurityCandidatesByIdActivateUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(securityCandidateActivationRequest)
+    ...jsonRequestOptions('POST', securityCandidateActivationRequest, options?.headers)
   }
 )
 
@@ -1706,26 +2043,10 @@ export const getPostApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdapUrl
 export const postApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdap = async (id: string,
     securityCandidateLdapVerification: SecurityCandidateLdapVerification, options?: RequestInit): Promise<postApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdapResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdapUrl(id),
+  const res = await fetch(getPostApiV1AdminRuntimeSettingsSecurityCandidatesByIdVerifyLdapUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(securityCandidateLdapVerification)
+    ...jsonRequestOptions('POST', securityCandidateLdapVerification, options?.headers)
   }
 )
 
@@ -1918,26 +2239,10 @@ export const getPatchApiV1AdminRuntimeSettingsByGroupUrl = (group: RuntimeSettin
 export const patchApiV1AdminRuntimeSettingsByGroup = async (group: RuntimeSettingsGroup,
     runtimeSettingsPatch: RuntimeSettingsPatch, options?: RequestInit): Promise<patchApiV1AdminRuntimeSettingsByGroupResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1AdminRuntimeSettingsByGroupUrl(group),
+  const res = await fetch(getPatchApiV1AdminRuntimeSettingsByGroupUrl(group),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(runtimeSettingsPatch)
+    ...jsonRequestOptions('PATCH', runtimeSettingsPatch, options?.headers)
   }
 )
 
@@ -2071,26 +2376,10 @@ export const getPostApiV1AuthInteractionsUrl = () => {
  */
 export const postApiV1AuthInteractions = async (interactionBeginRequest: InteractionBeginRequest, options?: RequestInit): Promise<postApiV1AuthInteractionsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsUrl(),
+  const res = await fetch(getPostApiV1AuthInteractionsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(interactionBeginRequest)
+    ...jsonRequestOptions('POST', interactionBeginRequest, options?.headers)
   }
 )
 
@@ -2148,7 +2437,7 @@ export const getApiV1AuthInteractionsBrowser = async ( options?: RequestInit): P
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: getApiV1AuthInteractionsBrowserResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: getApiV1AuthInteractionsBrowserResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as getApiV1AuthInteractionsBrowserResponse
 }
 
@@ -2188,25 +2477,11 @@ export const postApiV1AuthInteractionsBrowser = async (codeForm: CodeForm, optio
 formUrlEncoded.append(`csrf`, codeForm.csrf);
 formUrlEncoded.append(`user_code`, codeForm.user_code);
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsBrowserUrl(),
+  const res = await fetch(getPostApiV1AuthInteractionsBrowserUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }, options?.headers),
     body: formUrlEncoded
   }
 )
@@ -2265,7 +2540,7 @@ export const getApiV1AuthInteractionsBrowserById = async (id: string, options?: 
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: getApiV1AuthInteractionsBrowserByIdResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: getApiV1AuthInteractionsBrowserByIdResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as getApiV1AuthInteractionsBrowserByIdResponse
 }
 
@@ -2307,25 +2582,11 @@ formUrlEncoded.append(`csrf`, credentialsForm.csrf);
 formUrlEncoded.append(`name`, credentialsForm.name);
 formUrlEncoded.append(`password`, credentialsForm.password);
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsBrowserByIdCredentialsUrl(id),
+  const res = await fetch(getPostApiV1AuthInteractionsBrowserByIdCredentialsUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }, options?.headers),
     body: formUrlEncoded
   }
 )
@@ -2381,25 +2642,11 @@ export const postApiV1AuthInteractionsBrowserByIdDecision = async (id: string,
 formUrlEncoded.append(`csrf`, decisionForm.csrf);
 formUrlEncoded.append(`decision`, decisionForm.decision);
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsBrowserByIdDecisionUrl(id),
+  const res = await fetch(getPostApiV1AuthInteractionsBrowserByIdDecisionUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }, options?.headers),
     body: formUrlEncoded
   }
 )
@@ -2407,7 +2654,7 @@ const res = await fetch(getPostApiV1AuthInteractionsBrowserByIdDecisionUrl(id),
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: postApiV1AuthInteractionsBrowserByIdDecisionResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: postApiV1AuthInteractionsBrowserByIdDecisionResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as postApiV1AuthInteractionsBrowserByIdDecisionResponse
 }
 
@@ -2449,25 +2696,11 @@ export const postApiV1AuthInteractionsBrowserByIdProvider = async (id: string,
     const formUrlEncoded = new URLSearchParams();
 formUrlEncoded.append(`csrf`, providerForm.csrf);
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsBrowserByIdProviderUrl(id),
+  const res = await fetch(getPostApiV1AuthInteractionsBrowserByIdProviderUrl(id),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/x-www-form-urlencoded' }, options?.headers),
     body: formUrlEncoded
   }
 )
@@ -2475,7 +2708,7 @@ const res = await fetch(getPostApiV1AuthInteractionsBrowserByIdProviderUrl(id),
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: postApiV1AuthInteractionsBrowserByIdProviderResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: postApiV1AuthInteractionsBrowserByIdProviderResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as postApiV1AuthInteractionsBrowserByIdProviderResponse
 }
 
@@ -2535,26 +2768,10 @@ export const getPostApiV1AuthInteractionsByIdCancelUrl = (id: string,) => {
 export const postApiV1AuthInteractionsByIdCancel = async (id: string,
     interactionClientRequest: InteractionClientRequest, options?: RequestInit): Promise<postApiV1AuthInteractionsByIdCancelResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsByIdCancelUrl(id),
+  const res = await fetch(getPostApiV1AuthInteractionsByIdCancelUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(interactionClientRequest)
+    ...jsonRequestOptions('POST', interactionClientRequest, options?.headers)
   }
 )
 
@@ -2621,26 +2838,10 @@ export const getPostApiV1AuthInteractionsByIdCompleteUrl = (id: string,) => {
 export const postApiV1AuthInteractionsByIdComplete = async (id: string,
     interactionClientRequest: InteractionClientRequest, options?: RequestInit): Promise<postApiV1AuthInteractionsByIdCompleteResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsByIdCompleteUrl(id),
+  const res = await fetch(getPostApiV1AuthInteractionsByIdCompleteUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(interactionClientRequest)
+    ...jsonRequestOptions('POST', interactionClientRequest, options?.headers)
   }
 )
 
@@ -2717,26 +2918,10 @@ export const getPostApiV1AuthInteractionsByIdCredentialsUrl = (id: string,) => {
 export const postApiV1AuthInteractionsByIdCredentials = async (id: string,
     interactionCredentialsRequest: InteractionCredentialsRequest, options?: RequestInit): Promise<postApiV1AuthInteractionsByIdCredentialsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsByIdCredentialsUrl(id),
+  const res = await fetch(getPostApiV1AuthInteractionsByIdCredentialsUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(interactionCredentialsRequest)
+    ...jsonRequestOptions('POST', interactionCredentialsRequest, options?.headers)
   }
 )
 
@@ -2793,26 +2978,10 @@ export const getPostApiV1AuthInteractionsByIdIssuedSessionRevokeUrl = (id: strin
 export const postApiV1AuthInteractionsByIdIssuedSessionRevoke = async (id: string,
     interactionClientRequest: InteractionClientRequest, options?: RequestInit): Promise<postApiV1AuthInteractionsByIdIssuedSessionRevokeResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsByIdIssuedSessionRevokeUrl(id),
+  const res = await fetch(getPostApiV1AuthInteractionsByIdIssuedSessionRevokeUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(interactionClientRequest)
+    ...jsonRequestOptions('POST', interactionClientRequest, options?.headers)
   }
 )
 
@@ -2879,26 +3048,10 @@ export const getPostApiV1AuthInteractionsByIdStatusUrl = (id: string,) => {
 export const postApiV1AuthInteractionsByIdStatus = async (id: string,
     interactionClientRequest: InteractionClientRequest, options?: RequestInit): Promise<postApiV1AuthInteractionsByIdStatusResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthInteractionsByIdStatusUrl(id),
+  const res = await fetch(getPostApiV1AuthInteractionsByIdStatusUrl(id),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(interactionClientRequest)
+    ...jsonRequestOptions('POST', interactionClientRequest, options?.headers)
   }
 )
 
@@ -2959,26 +3112,10 @@ export const getPostApiV1AuthLoginUrl = () => {
  */
 export const postApiV1AuthLogin = async (sessionLoginRequest: SessionLoginRequest, options?: RequestInit): Promise<postApiV1AuthLoginResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthLoginUrl(),
+  const res = await fetch(getPostApiV1AuthLoginUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(sessionLoginRequest)
+    ...jsonRequestOptions('POST', sessionLoginRequest, options?.headers)
   }
 )
 
@@ -3085,26 +3222,10 @@ export const getPostApiV1AuthLogoutTokenUrl = () => {
  */
 export const postApiV1AuthLogoutToken = async (logoutTokenRequest: LogoutTokenRequest, options?: RequestInit): Promise<postApiV1AuthLogoutTokenResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthLogoutTokenUrl(),
+  const res = await fetch(getPostApiV1AuthLogoutTokenUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(logoutTokenRequest)
+    ...jsonRequestOptions('POST', logoutTokenRequest, options?.headers)
   }
 )
 
@@ -3369,26 +3490,10 @@ export const getPostApiV1AuthRefreshUrl = () => {
  */
 export const postApiV1AuthRefresh = async (sessionRefreshRequest: SessionRefreshRequest, options?: RequestInit): Promise<postApiV1AuthRefreshResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1AuthRefreshUrl(),
+  const res = await fetch(getPostApiV1AuthRefreshUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(sessionRefreshRequest)
+    ...jsonRequestOptions('POST', sessionRefreshRequest, options?.headers)
   }
 )
 
@@ -3505,26 +3610,10 @@ export const getPostApiV1BackupsUrl = () => {
  */
 export const postApiV1Backups = async (backupRequest: BackupRequest, options?: RequestInit): Promise<postApiV1BackupsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1BackupsUrl(),
+  const res = await fetch(getPostApiV1BackupsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(backupRequest)
+    ...jsonRequestOptions('POST', backupRequest, options?.headers)
   }
 )
 
@@ -3770,26 +3859,10 @@ export const getPostApiV1ClassesUrl = () => {
  */
 export const postApiV1Classes = async (newHubuumClass: NewHubuumClass, options?: RequestInit): Promise<postApiV1ClassesResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesUrl(),
+  const res = await fetch(getPostApiV1ClassesUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newHubuumClass)
+    ...jsonRequestOptions('POST', newHubuumClass, options?.headers)
   }
 )
 
@@ -3978,26 +4051,10 @@ export const getPatchApiV1ClassesByNameByClassNameUrl = (className: string,) => 
 export const patchApiV1ClassesByNameByClassName = async (className: string,
     updateHubuumClass: UpdateHubuumClass, options?: RequestInit): Promise<patchApiV1ClassesByNameByClassNameResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1ClassesByNameByClassNameUrl(className),
+  const res = await fetch(getPatchApiV1ClassesByNameByClassNameUrl(className),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateHubuumClass)
+    ...jsonRequestOptions('PATCH', updateHubuumClass, options?.headers)
   }
 )
 
@@ -4292,26 +4349,10 @@ export const getPostApiV1ClassesByNameByClassNameObjectsUrl = (className: string
 export const postApiV1ClassesByNameByClassNameObjects = async (className: string,
     newHubuumObjectRequest: NewHubuumObjectRequest, options?: RequestInit): Promise<postApiV1ClassesByNameByClassNameObjectsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByNameByClassNameObjectsUrl(className),
+  const res = await fetch(getPostApiV1ClassesByNameByClassNameObjectsUrl(className),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newHubuumObjectRequest)
+    ...jsonRequestOptions('POST', newHubuumObjectRequest, options?.headers)
   }
 )
 
@@ -4520,26 +4561,10 @@ export const patchApiV1ClassesByNameByClassNameObjectsByNameByObjectName = async
     objectName: string,
     updateHubuumObjectRequest: UpdateHubuumObjectRequest, options?: RequestInit): Promise<patchApiV1ClassesByNameByClassNameObjectsByNameByObjectNameResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1ClassesByNameByClassNameObjectsByNameByObjectNameUrl(className,objectName),
+  const res = await fetch(getPatchApiV1ClassesByNameByClassNameObjectsByNameByObjectNameUrl(className,objectName),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateHubuumObjectRequest)
+    ...jsonRequestOptions('PATCH', updateHubuumObjectRequest, options?.headers)
   }
 )
 
@@ -4633,25 +4658,11 @@ export const patchApiV1ClassesByNameByClassNameObjectsByNameByObjectNameData = a
     objectName: string,
     objectDataPatchDocument: ObjectDataPatchDocument, options?: RequestInit): Promise<patchApiV1ClassesByNameByClassNameObjectsByNameByObjectNameDataResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1ClassesByNameByClassNameObjectsByNameByObjectNameDataUrl(className,objectName),
+  const res = await fetch(getPatchApiV1ClassesByNameByClassNameObjectsByNameByObjectNameDataUrl(className,objectName),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json-patch+json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json-patch+json' }, options?.headers),
     body: JSON.stringify(objectDataPatchDocument)
   }
 )
@@ -5304,26 +5315,10 @@ export const getPatchApiV1ClassesByClassIdUrl = (classId: number,) => {
 export const patchApiV1ClassesByClassId = async (classId: number,
     updateHubuumClass: UpdateHubuumClass, options?: RequestInit): Promise<patchApiV1ClassesByClassIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1ClassesByClassIdUrl(classId),
+  const res = await fetch(getPatchApiV1ClassesByClassIdUrl(classId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateHubuumClass)
+    ...jsonRequestOptions('PATCH', updateHubuumClass, options?.headers)
   }
 )
 
@@ -5450,26 +5445,10 @@ export const getPostApiV1ClassesByClassIdTrailingUrl = (classId: number,) => {
 export const postApiV1ClassesByClassIdTrailing = async (classId: number,
     newHubuumObjectRequest: NewHubuumObjectRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdTrailingResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdTrailingUrl(classId),
+  const res = await fetch(getPostApiV1ClassesByClassIdTrailingUrl(classId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newHubuumObjectRequest)
+    ...jsonRequestOptions('POST', newHubuumObjectRequest, options?.headers)
   }
 )
 
@@ -5587,26 +5566,10 @@ export const getPostApiV1ClassesByClassIdComputedFieldsUrl = (classId: number,) 
 export const postApiV1ClassesByClassIdComputedFields = async (classId: number,
     computedFieldDefinitionRequest: ComputedFieldDefinitionRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdComputedFieldsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdComputedFieldsUrl(classId),
+  const res = await fetch(getPostApiV1ClassesByClassIdComputedFieldsUrl(classId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(computedFieldDefinitionRequest)
+    ...jsonRequestOptions('POST', computedFieldDefinitionRequest, options?.headers)
   }
 )
 
@@ -5653,26 +5616,10 @@ export const getPostApiV1ClassesByClassIdComputedFieldsPreviewUrl = (classId: nu
 export const postApiV1ClassesByClassIdComputedFieldsPreview = async (classId: number,
     computedFieldPreviewRequest: ComputedFieldPreviewRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdComputedFieldsPreviewResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdComputedFieldsPreviewUrl(classId),
+  const res = await fetch(getPostApiV1ClassesByClassIdComputedFieldsPreviewUrl(classId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(computedFieldPreviewRequest)
+    ...jsonRequestOptions('POST', computedFieldPreviewRequest, options?.headers)
   }
 )
 
@@ -5898,26 +5845,10 @@ export const patchApiV1ClassesByClassIdComputedFieldsByFieldId = async (classId:
     fieldId: number,
     computedFieldDefinitionPatch: ComputedFieldDefinitionPatch, options?: RequestInit): Promise<patchApiV1ClassesByClassIdComputedFieldsByFieldIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1ClassesByClassIdComputedFieldsByFieldIdUrl(classId,fieldId),
+  const res = await fetch(getPatchApiV1ClassesByClassIdComputedFieldsByFieldIdUrl(classId,fieldId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(computedFieldDefinitionPatch)
+    ...jsonRequestOptions('PATCH', computedFieldDefinitionPatch, options?.headers)
   }
 )
 
@@ -6973,26 +6904,10 @@ export const getPostApiV1ClassesByClassIdQueryUsageUrl = (classId: HubuumClassID
 export const postApiV1ClassesByClassIdQueryUsage = async (classId: HubuumClassID,
     queryUsageCreateRequest: QueryUsageCreateRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdQueryUsageResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdQueryUsageUrl(classId),
+  const res = await fetch(getPostApiV1ClassesByClassIdQueryUsageUrl(classId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(queryUsageCreateRequest)
+    ...jsonRequestOptions('POST', queryUsageCreateRequest, options?.headers)
   }
 )
 
@@ -7049,26 +6964,10 @@ export const getPostApiV1ClassesByClassIdQueryUsageAnalysisUrl = (classId: Hubuu
 export const postApiV1ClassesByClassIdQueryUsageAnalysis = async (classId: HubuumClassID,
     queryUsageAnalysisRequest: QueryUsageAnalysisRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdQueryUsageAnalysisResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdQueryUsageAnalysisUrl(classId),
+  const res = await fetch(getPostApiV1ClassesByClassIdQueryUsageAnalysisUrl(classId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(queryUsageAnalysisRequest)
+    ...jsonRequestOptions('POST', queryUsageAnalysisRequest, options?.headers)
   }
 )
 
@@ -7132,26 +7031,10 @@ export const putApiV1ClassesByClassIdQueryUsageByDeclarationId = async (classId:
     declarationId: ResourceID,
     queryUsageReplaceRequest: QueryUsageReplaceRequest, options?: RequestInit): Promise<putApiV1ClassesByClassIdQueryUsageByDeclarationIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiV1ClassesByClassIdQueryUsageByDeclarationIdUrl(classId,declarationId),
+  const res = await fetch(getPutApiV1ClassesByClassIdQueryUsageByDeclarationIdUrl(classId,declarationId),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(queryUsageReplaceRequest)
+    ...jsonRequestOptions('PUT', queryUsageReplaceRequest, options?.headers)
   }
 )
 
@@ -7486,26 +7369,10 @@ export const getPostApiV1ClassesByClassIdRelationsUrl = (classId: number,) => {
 export const postApiV1ClassesByClassIdRelations = async (classId: number,
     newHubuumClassRelationFromClass: NewHubuumClassRelationFromClass, options?: RequestInit): Promise<postApiV1ClassesByClassIdRelationsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdRelationsUrl(classId),
+  const res = await fetch(getPostApiV1ClassesByClassIdRelationsUrl(classId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newHubuumClassRelationFromClass)
+    ...jsonRequestOptions('POST', newHubuumClassRelationFromClass, options?.headers)
   }
 )
 
@@ -7979,26 +7846,10 @@ export const getPostApiV1ClassesByClassIdSchemaProfilesUrl = (classId: number,) 
 export const postApiV1ClassesByClassIdSchemaProfiles = async (classId: number,
     schemaProfileRequest: SchemaProfileRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdSchemaProfilesResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdSchemaProfilesUrl(classId),
+  const res = await fetch(getPostApiV1ClassesByClassIdSchemaProfilesUrl(classId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(schemaProfileRequest)
+    ...jsonRequestOptions('POST', schemaProfileRequest, options?.headers)
   }
 )
 
@@ -8203,26 +8054,10 @@ export const getPostApiV1ClassesByClassIdSchemaRevisionsUrl = (classId: HubuumCl
 export const postApiV1ClassesByClassIdSchemaRevisions = async (classId: HubuumClassID,
     schemaStageRequest: SchemaStageRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdSchemaRevisionsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdSchemaRevisionsUrl(classId),
+  const res = await fetch(getPostApiV1ClassesByClassIdSchemaRevisionsUrl(classId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(schemaStageRequest)
+    ...jsonRequestOptions('POST', schemaStageRequest, options?.headers)
   }
 )
 
@@ -8422,26 +8257,10 @@ export const postApiV1ClassesByClassIdSchemaRevisionsByRevisionActivate = async 
     revision: SchemaRevision,
     schemaActivationRequest: SchemaActivationRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdSchemaRevisionsByRevisionActivateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdSchemaRevisionsByRevisionActivateUrl(classId,revision),
+  const res = await fetch(getPostApiV1ClassesByClassIdSchemaRevisionsByRevisionActivateUrl(classId,revision),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(schemaActivationRequest)
+    ...jsonRequestOptions('POST', schemaActivationRequest, options?.headers)
   }
 )
 
@@ -8802,7 +8621,7 @@ export const getApiV1ClassesByClassIdSchemaTasksByTaskIdReport = async (classId:
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: getApiV1ClassesByClassIdSchemaTasksByTaskIdReportResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: getApiV1ClassesByClassIdSchemaTasksByTaskIdReportResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as getApiV1ClassesByClassIdSchemaTasksByTaskIdReportResponse
 }
 
@@ -8859,33 +8678,17 @@ export const postApiV1ClassesByClassIdSchemaTasksByTaskIdReport = async (classId
     taskId: TaskID,
     schemaRepairReportRequest: SchemaRepairReportRequest, options?: RequestInit): Promise<postApiV1ClassesByClassIdSchemaTasksByTaskIdReportResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ClassesByClassIdSchemaTasksByTaskIdReportUrl(classId,taskId),
+  const res = await fetch(getPostApiV1ClassesByClassIdSchemaTasksByTaskIdReportUrl(classId,taskId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(schemaRepairReportRequest)
+    ...jsonRequestOptions('POST', schemaRepairReportRequest, options?.headers)
   }
 )
 
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: postApiV1ClassesByClassIdSchemaTasksByTaskIdReportResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: postApiV1ClassesByClassIdSchemaTasksByTaskIdReportResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as postApiV1ClassesByClassIdSchemaTasksByTaskIdReportResponse
 }
 
@@ -9273,26 +9076,10 @@ export const patchApiV1ClassesByClassIdByObjectId = async (classId: number,
     objectId: number,
     updateHubuumObjectRequest: UpdateHubuumObjectRequest, options?: RequestInit): Promise<patchApiV1ClassesByClassIdByObjectIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1ClassesByClassIdByObjectIdUrl(classId,objectId),
+  const res = await fetch(getPatchApiV1ClassesByClassIdByObjectIdUrl(classId,objectId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateHubuumObjectRequest)
+    ...jsonRequestOptions('PATCH', updateHubuumObjectRequest, options?.headers)
   }
 )
 
@@ -9386,25 +9173,11 @@ export const patchApiV1ClassesByClassIdByObjectIdData = async (classId: number,
     objectId: number,
     objectDataPatchDocument: ObjectDataPatchDocument, options?: RequestInit): Promise<patchApiV1ClassesByClassIdByObjectIdDataResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1ClassesByClassIdByObjectIdDataUrl(classId,objectId),
+  const res = await fetch(getPatchApiV1ClassesByClassIdByObjectIdDataUrl(classId,objectId),
   {
     ...options,
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json-patch+json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json-patch+json' }, options?.headers),
     body: JSON.stringify(objectDataPatchDocument)
   }
 )
@@ -10123,26 +9896,10 @@ export const getPostApiV1CollectionsUrl = () => {
  */
 export const postApiV1Collections = async (newCollectionWithAssignee: NewCollectionWithAssignee, options?: RequestInit): Promise<postApiV1CollectionsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1CollectionsUrl(),
+  const res = await fetch(getPostApiV1CollectionsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newCollectionWithAssignee)
+    ...jsonRequestOptions('POST', newCollectionWithAssignee, options?.headers)
   }
 )
 
@@ -10321,26 +10078,10 @@ export const getPatchApiV1CollectionsByCollectionIdUrl = (collectionId: number,)
 export const patchApiV1CollectionsByCollectionId = async (collectionId: number,
     updateCollection: UpdateCollection, options?: RequestInit): Promise<patchApiV1CollectionsByCollectionIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1CollectionsByCollectionIdUrl(collectionId),
+  const res = await fetch(getPatchApiV1CollectionsByCollectionIdUrl(collectionId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateCollection)
+    ...jsonRequestOptions('PATCH', updateCollection, options?.headers)
   }
 )
 
@@ -10555,26 +10296,10 @@ export const getPostApiV1CollectionsByCollectionIdEventSinksUrl = (collectionId:
 export const postApiV1CollectionsByCollectionIdEventSinks = async (collectionId: number,
     newEventSink: NewEventSink, options?: RequestInit): Promise<postApiV1CollectionsByCollectionIdEventSinksResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1CollectionsByCollectionIdEventSinksUrl(collectionId),
+  const res = await fetch(getPostApiV1CollectionsByCollectionIdEventSinksUrl(collectionId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newEventSink)
+    ...jsonRequestOptions('POST', newEventSink, options?.headers)
   }
 )
 
@@ -10759,26 +10484,10 @@ export const patchApiV1CollectionsByCollectionIdEventSinksBySinkId = async (coll
     sinkId: number,
     updateEventSink: UpdateEventSink, options?: RequestInit): Promise<patchApiV1CollectionsByCollectionIdEventSinksBySinkIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1CollectionsByCollectionIdEventSinksBySinkIdUrl(collectionId,sinkId),
+  const res = await fetch(getPatchApiV1CollectionsByCollectionIdEventSinksBySinkIdUrl(collectionId,sinkId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateEventSink)
+    ...jsonRequestOptions('PATCH', updateEventSink, options?.headers)
   }
 )
 
@@ -10915,26 +10624,10 @@ export const getPostApiV1CollectionsByCollectionIdEventSubscriptionsUrl = (colle
 export const postApiV1CollectionsByCollectionIdEventSubscriptions = async (collectionId: number,
     newEventSubscription: NewEventSubscription, options?: RequestInit): Promise<postApiV1CollectionsByCollectionIdEventSubscriptionsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1CollectionsByCollectionIdEventSubscriptionsUrl(collectionId),
+  const res = await fetch(getPostApiV1CollectionsByCollectionIdEventSubscriptionsUrl(collectionId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newEventSubscription)
+    ...jsonRequestOptions('POST', newEventSubscription, options?.headers)
   }
 )
 
@@ -11139,26 +10832,10 @@ export const patchApiV1CollectionsByCollectionIdEventSubscriptionsBySubscription
     subscriptionId: number,
     updateEventSubscription: UpdateEventSubscription, options?: RequestInit): Promise<patchApiV1CollectionsByCollectionIdEventSubscriptionsBySubscriptionIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1CollectionsByCollectionIdEventSubscriptionsBySubscriptionIdUrl(collectionId,subscriptionId),
+  const res = await fetch(getPatchApiV1CollectionsByCollectionIdEventSubscriptionsBySubscriptionIdUrl(collectionId,subscriptionId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateEventSubscription)
+    ...jsonRequestOptions('PATCH', updateEventSubscription, options?.headers)
   }
 )
 
@@ -11507,26 +11184,10 @@ export const getPutApiV1CollectionsByCollectionIdParentUrl = (collectionId: numb
 export const putApiV1CollectionsByCollectionIdParent = async (collectionId: number,
     updateCollectionParent: UpdateCollectionParent, options?: RequestInit): Promise<putApiV1CollectionsByCollectionIdParentResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiV1CollectionsByCollectionIdParentUrl(collectionId),
+  const res = await fetch(getPutApiV1CollectionsByCollectionIdParentUrl(collectionId),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateCollectionParent)
+    ...jsonRequestOptions('PUT', updateCollectionParent, options?.headers)
   }
 )
 
@@ -11830,26 +11491,10 @@ export const putApiV1CollectionsByCollectionIdPermissionsGroupByGroupId = async 
     groupId: number,
     permissions: Permissions[], options?: RequestInit): Promise<putApiV1CollectionsByCollectionIdPermissionsGroupByGroupIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiV1CollectionsByCollectionIdPermissionsGroupByGroupIdUrl(collectionId,groupId),
+  const res = await fetch(getPutApiV1CollectionsByCollectionIdPermissionsGroupByGroupIdUrl(collectionId,groupId),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(permissions)
+    ...jsonRequestOptions('PUT', permissions, options?.headers)
   }
 )
 
@@ -11922,26 +11567,10 @@ export const postApiV1CollectionsByCollectionIdPermissionsGroupByGroupId = async
     groupId: number,
     permissions: Permissions[], options?: RequestInit): Promise<postApiV1CollectionsByCollectionIdPermissionsGroupByGroupIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1CollectionsByCollectionIdPermissionsGroupByGroupIdUrl(collectionId,groupId),
+  const res = await fetch(getPostApiV1CollectionsByCollectionIdPermissionsGroupByGroupIdUrl(collectionId,groupId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(permissions)
+    ...jsonRequestOptions('POST', permissions, options?.headers)
   }
 )
 
@@ -12749,26 +12378,10 @@ export const getPostApiV1EventSinksUrl = () => {
  */
 export const postApiV1EventSinks = async (newEventSink: NewEventSink, options?: RequestInit): Promise<postApiV1EventSinksResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1EventSinksUrl(),
+  const res = await fetch(getPostApiV1EventSinksUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newEventSink)
+    ...jsonRequestOptions('POST', newEventSink, options?.headers)
   }
 )
 
@@ -12967,26 +12580,10 @@ export const getPatchApiV1EventSinksBySinkIdUrl = (sinkId: number,) => {
 export const patchApiV1EventSinksBySinkId = async (sinkId: number,
     updateEventSink: UpdateEventSink, options?: RequestInit): Promise<patchApiV1EventSinksBySinkIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1EventSinksBySinkIdUrl(sinkId),
+  const res = await fetch(getPatchApiV1EventSinksBySinkIdUrl(sinkId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateEventSink)
+    ...jsonRequestOptions('PATCH', updateEventSink, options?.headers)
   }
 )
 
@@ -13200,26 +12797,10 @@ export const getPostApiV1EventSinksBySinkIdPreviewUrl = (sinkId: number,) => {
 export const postApiV1EventSinksBySinkIdPreview = async (sinkId: number,
     eventNotificationRequest: EventNotificationRequest, options?: RequestInit): Promise<postApiV1EventSinksBySinkIdPreviewResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1EventSinksBySinkIdPreviewUrl(sinkId),
+  const res = await fetch(getPostApiV1EventSinksBySinkIdPreviewUrl(sinkId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(eventNotificationRequest)
+    ...jsonRequestOptions('POST', eventNotificationRequest, options?.headers)
   }
 )
 
@@ -13276,26 +12857,10 @@ export const getPostApiV1EventSinksBySinkIdTestUrl = (sinkId: number,) => {
 export const postApiV1EventSinksBySinkIdTest = async (sinkId: number,
     eventNotificationRequest: EventNotificationRequest, options?: RequestInit): Promise<postApiV1EventSinksBySinkIdTestResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1EventSinksBySinkIdTestUrl(sinkId),
+  const res = await fetch(getPostApiV1EventSinksBySinkIdTestUrl(sinkId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(eventNotificationRequest)
+    ...jsonRequestOptions('POST', eventNotificationRequest, options?.headers)
   }
 )
 
@@ -13482,26 +13047,10 @@ export const getPostApiV1ExportTemplatesUrl = () => {
  */
 export const postApiV1ExportTemplates = async (newExportTemplate: NewExportTemplate, options?: RequestInit): Promise<postApiV1ExportTemplatesResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ExportTemplatesUrl(),
+  const res = await fetch(getPostApiV1ExportTemplatesUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newExportTemplate)
+    ...jsonRequestOptions('POST', newExportTemplate, options?.headers)
   }
 )
 
@@ -13700,26 +13249,10 @@ export const getPatchApiV1ExportTemplatesByTemplateIdUrl = (templateId: number,)
 export const patchApiV1ExportTemplatesByTemplateId = async (templateId: number,
     updateExportTemplate: UpdateExportTemplate, options?: RequestInit): Promise<patchApiV1ExportTemplatesByTemplateIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1ExportTemplatesByTemplateIdUrl(templateId),
+  const res = await fetch(getPatchApiV1ExportTemplatesByTemplateIdUrl(templateId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateExportTemplate)
+    ...jsonRequestOptions('PATCH', updateExportTemplate, options?.headers)
   }
 )
 
@@ -13856,26 +13389,10 @@ export const getPostApiV1ExportTemplatesByTemplateIdExportsUrl = (templateId: nu
 export const postApiV1ExportTemplatesByTemplateIdExports = async (templateId: number,
     exportTemplateRunRequest: ExportTemplateRunRequest, options?: RequestInit): Promise<postApiV1ExportTemplatesByTemplateIdExportsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ExportTemplatesByTemplateIdExportsUrl(templateId),
+  const res = await fetch(getPostApiV1ExportTemplatesByTemplateIdExportsUrl(templateId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(exportTemplateRunRequest)
+    ...jsonRequestOptions('POST', exportTemplateRunRequest, options?.headers)
   }
 )
 
@@ -14086,26 +13603,10 @@ export const getPostApiV1ExportsUrl = () => {
  */
 export const postApiV1Exports = async (exportRequest: ExportRequest, options?: RequestInit): Promise<postApiV1ExportsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ExportsUrl(),
+  const res = await fetch(getPostApiV1ExportsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(exportRequest)
+    ...jsonRequestOptions('POST', exportRequest, options?.headers)
   }
 )
 
@@ -14249,7 +13750,7 @@ export const getApiV1ExportsByTaskIdOutput = async (taskId: number, options?: Re
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: getApiV1ExportsByTaskIdOutputResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : {}
+  const data: getApiV1ExportsByTaskIdOutputResponse['data'] = body ? (contentType.includes('json') ? JSON.parse(body) : body) : body !== null && contentType && !contentType.includes('json') ? body : {}
   return { data, status: res.status, headers: res.headers } as getApiV1ExportsByTaskIdOutputResponse
 }
 
@@ -14308,26 +13809,10 @@ export const getPostApiV1IamCredentialApprovalsUrl = () => {
  */
 export const postApiV1IamCredentialApprovals = async (credentialApprovalRequest: CredentialApprovalRequest, options?: RequestInit): Promise<postApiV1IamCredentialApprovalsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1IamCredentialApprovalsUrl(),
+  const res = await fetch(getPostApiV1IamCredentialApprovalsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(credentialApprovalRequest)
+    ...jsonRequestOptions('POST', credentialApprovalRequest, options?.headers)
   }
 )
 
@@ -14502,26 +13987,10 @@ export const getPostApiV1IamGroupsUrl = () => {
  */
 export const postApiV1IamGroups = async (newGroup: NewGroup, options?: RequestInit): Promise<postApiV1IamGroupsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1IamGroupsUrl(),
+  const res = await fetch(getPostApiV1IamGroupsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newGroup)
+    ...jsonRequestOptions('POST', newGroup, options?.headers)
   }
 )
 
@@ -14715,26 +14184,10 @@ export const getPatchApiV1IamGroupsByGroupIdUrl = (groupId: number,) => {
 export const patchApiV1IamGroupsByGroupId = async (groupId: number,
     updateGroup: UpdateGroup, options?: RequestInit): Promise<patchApiV1IamGroupsByGroupIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1IamGroupsByGroupIdUrl(groupId),
+  const res = await fetch(getPatchApiV1IamGroupsByGroupIdUrl(groupId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateGroup)
+    ...jsonRequestOptions('PATCH', updateGroup, options?.headers)
   }
 )
 
@@ -14822,6 +14275,11 @@ export type getApiV1IamGroupsByGroupIdMembersResponse401 = {
   status: 401
 }
 
+export type getApiV1IamGroupsByGroupIdMembersResponse403 = {
+  data: ApiErrorResponse
+  status: 403
+}
+
 export type getApiV1IamGroupsByGroupIdMembersResponse404 = {
   data: ApiErrorResponse
   status: 404
@@ -14830,7 +14288,7 @@ export type getApiV1IamGroupsByGroupIdMembersResponse404 = {
 export type getApiV1IamGroupsByGroupIdMembersResponseSuccess = (getApiV1IamGroupsByGroupIdMembersResponse200) & {
   headers: Headers;
 };
-export type getApiV1IamGroupsByGroupIdMembersResponseError = (getApiV1IamGroupsByGroupIdMembersResponse401 | getApiV1IamGroupsByGroupIdMembersResponse404) & {
+export type getApiV1IamGroupsByGroupIdMembersResponseError = (getApiV1IamGroupsByGroupIdMembersResponse401 | getApiV1IamGroupsByGroupIdMembersResponse403 | getApiV1IamGroupsByGroupIdMembersResponse404) & {
   headers: Headers;
 };
 
@@ -14887,6 +14345,11 @@ export type getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse401 = {
   status: 401
 }
 
+export type getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse403 = {
+  data: ApiErrorResponse
+  status: 403
+}
+
 export type getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse404 = {
   data: ApiErrorResponse
   status: 404
@@ -14895,7 +14358,7 @@ export type getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse404 = {
 export type getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponseSuccess = (getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse200) & {
   headers: Headers;
 };
-export type getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponseError = (getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse401 | getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse404) & {
+export type getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponseError = (getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse401 | getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse403 | getApiV1IamGroupsByGroupIdMembersByPrincipalIdResponse404) & {
   headers: Headers;
 };
 
@@ -15203,26 +14666,10 @@ export const getPostApiV1IamMeComputedFieldsUrl = () => {
  */
 export const postApiV1IamMeComputedFields = async (personalComputedFieldDefinitionRequest: PersonalComputedFieldDefinitionRequest, options?: RequestInit): Promise<postApiV1IamMeComputedFieldsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1IamMeComputedFieldsUrl(),
+  const res = await fetch(getPostApiV1IamMeComputedFieldsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(personalComputedFieldDefinitionRequest)
+    ...jsonRequestOptions('POST', personalComputedFieldDefinitionRequest, options?.headers)
   }
 )
 
@@ -15268,26 +14715,10 @@ export const getPostApiV1IamMeComputedFieldsPreviewUrl = () => {
  */
 export const postApiV1IamMeComputedFieldsPreview = async (computedFieldPreviewRequest: ComputedFieldPreviewRequest, options?: RequestInit): Promise<postApiV1IamMeComputedFieldsPreviewResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1IamMeComputedFieldsPreviewUrl(),
+  const res = await fetch(getPostApiV1IamMeComputedFieldsPreviewUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(computedFieldPreviewRequest)
+    ...jsonRequestOptions('POST', computedFieldPreviewRequest, options?.headers)
   }
 )
 
@@ -15456,26 +14887,10 @@ export const getPatchApiV1IamMeComputedFieldsByFieldIdUrl = (fieldId: number,) =
 export const patchApiV1IamMeComputedFieldsByFieldId = async (fieldId: number,
     computedFieldDefinitionPatch: ComputedFieldDefinitionPatch, options?: RequestInit): Promise<patchApiV1IamMeComputedFieldsByFieldIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1IamMeComputedFieldsByFieldIdUrl(fieldId),
+  const res = await fetch(getPatchApiV1IamMeComputedFieldsByFieldIdUrl(fieldId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(computedFieldDefinitionPatch)
+    ...jsonRequestOptions('PATCH', computedFieldDefinitionPatch, options?.headers)
   }
 )
 
@@ -15691,26 +15106,10 @@ export const getPutApiV1IamMeSettingsUrl = () => {
  */
 export const putApiV1IamMeSettings = async (principalSettings: PrincipalSettings, options?: RequestInit): Promise<putApiV1IamMeSettingsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiV1IamMeSettingsUrl(),
+  const res = await fetch(getPutApiV1IamMeSettingsUrl(),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(principalSettings)
+    ...jsonRequestOptions('PUT', principalSettings, options?.headers)
   }
 )
 
@@ -16149,26 +15548,10 @@ export const getPutApiV1IamPrincipalsByPrincipalIdSettingsUrl = (principalId: nu
 export const putApiV1IamPrincipalsByPrincipalIdSettings = async (principalId: number,
     principalSettings: PrincipalSettings, options?: RequestInit): Promise<putApiV1IamPrincipalsByPrincipalIdSettingsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPutApiV1IamPrincipalsByPrincipalIdSettingsUrl(principalId),
+  const res = await fetch(getPutApiV1IamPrincipalsByPrincipalIdSettingsUrl(principalId),
   {
     ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(principalSettings)
+    ...jsonRequestOptions('PUT', principalSettings, options?.headers)
   }
 )
 
@@ -16443,26 +15826,10 @@ export const getPostApiV1IamPrincipalsByPrincipalIdTokensUrl = (principalId: num
 export const postApiV1IamPrincipalsByPrincipalIdTokens = async (principalId: number,
     newTokenRequest: NewTokenRequest, options?: RequestInit): Promise<postApiV1IamPrincipalsByPrincipalIdTokensResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1IamPrincipalsByPrincipalIdTokensUrl(principalId),
+  const res = await fetch(getPostApiV1IamPrincipalsByPrincipalIdTokensUrl(principalId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newTokenRequest)
+    ...jsonRequestOptions('POST', newTokenRequest, options?.headers)
   }
 )
 
@@ -16661,26 +16028,10 @@ export const postApiV1IamPrincipalsByPrincipalIdTokensByTokenIdRenew = async (pr
     tokenId: number,
     renewTokenRequest: RenewTokenRequest, options?: RequestInit): Promise<postApiV1IamPrincipalsByPrincipalIdTokensByTokenIdRenewResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1IamPrincipalsByPrincipalIdTokensByTokenIdRenewUrl(principalId,tokenId),
+  const res = await fetch(getPostApiV1IamPrincipalsByPrincipalIdTokensByTokenIdRenewUrl(principalId,tokenId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(renewTokenRequest)
+    ...jsonRequestOptions('POST', renewTokenRequest, options?.headers)
   }
 )
 
@@ -16867,26 +16218,10 @@ export const getPostApiV1IamServiceAccountsUrl = () => {
  */
 export const postApiV1IamServiceAccounts = async (newServiceAccount: NewServiceAccount, options?: RequestInit): Promise<postApiV1IamServiceAccountsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1IamServiceAccountsUrl(),
+  const res = await fetch(getPostApiV1IamServiceAccountsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newServiceAccount)
+    ...jsonRequestOptions('POST', newServiceAccount, options?.headers)
   }
 )
 
@@ -17075,26 +16410,10 @@ export const getPatchApiV1IamServiceAccountsByServiceAccountIdUrl = (serviceAcco
 export const patchApiV1IamServiceAccountsByServiceAccountId = async (serviceAccountId: number,
     updateServiceAccount: UpdateServiceAccount, options?: RequestInit): Promise<patchApiV1IamServiceAccountsByServiceAccountIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1IamServiceAccountsByServiceAccountIdUrl(serviceAccountId),
+  const res = await fetch(getPatchApiV1IamServiceAccountsByServiceAccountIdUrl(serviceAccountId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateServiceAccount)
+    ...jsonRequestOptions('PATCH', updateServiceAccount, options?.headers)
   }
 )
 
@@ -17289,26 +16608,10 @@ export const getPostApiV1IamUsersUrl = () => {
  */
 export const postApiV1IamUsers = async (newUser: NewUser, options?: RequestInit): Promise<postApiV1IamUsersResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1IamUsersUrl(),
+  const res = await fetch(getPostApiV1IamUsersUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newUser)
+    ...jsonRequestOptions('POST', newUser, options?.headers)
   }
 )
 
@@ -17502,26 +16805,10 @@ export const getPatchApiV1IamUsersByUserIdUrl = (userId: number,) => {
 export const patchApiV1IamUsersByUserId = async (userId: number,
     updateUser: UpdateUser, options?: RequestInit): Promise<patchApiV1IamUsersByUserIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1IamUsersByUserIdUrl(userId),
+  const res = await fetch(getPatchApiV1IamUsersByUserIdUrl(userId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateUser)
+    ...jsonRequestOptions('PATCH', updateUser, options?.headers)
   }
 )
 
@@ -17695,10 +16982,15 @@ export type postApiV1ImportsResponse429 = {
   status: 429
 }
 
+export type postApiV1ImportsResponse503 = {
+  data: ApiErrorResponse
+  status: 503
+}
+
 export type postApiV1ImportsResponseSuccess = (postApiV1ImportsResponse202) & {
   headers: Headers;
 };
-export type postApiV1ImportsResponseError = (postApiV1ImportsResponse400 | postApiV1ImportsResponse401 | postApiV1ImportsResponse403 | postApiV1ImportsResponse409 | postApiV1ImportsResponse429) & {
+export type postApiV1ImportsResponseError = (postApiV1ImportsResponse400 | postApiV1ImportsResponse401 | postApiV1ImportsResponse403 | postApiV1ImportsResponse409 | postApiV1ImportsResponse429 | postApiV1ImportsResponse503) & {
   headers: Headers;
 };
 
@@ -17718,26 +17010,10 @@ export const getPostApiV1ImportsUrl = () => {
  */
 export const postApiV1Imports = async (importRequest: ImportRequest, options?: RequestInit): Promise<postApiV1ImportsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1ImportsUrl(),
+  const res = await fetch(getPostApiV1ImportsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(importRequest)
+    ...jsonRequestOptions('POST', importRequest, options?.headers)
   }
 )
 
@@ -17987,26 +17263,10 @@ export const getPostApiV1RelationsClassesUrl = () => {
  */
 export const postApiV1RelationsClasses = async (newHubuumClassRelation: NewHubuumClassRelation, options?: RequestInit): Promise<postApiV1RelationsClassesResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1RelationsClassesUrl(),
+  const res = await fetch(getPostApiV1RelationsClassesUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newHubuumClassRelation)
+    ...jsonRequestOptions('POST', newHubuumClassRelation, options?.headers)
   }
 )
 
@@ -18195,26 +17455,10 @@ export const getPatchApiV1RelationsClassesByRelationIdUrl = (relationId: number,
 export const patchApiV1RelationsClassesByRelationId = async (relationId: number,
     updateClassRelationLabels: UpdateClassRelationLabels, options?: RequestInit): Promise<patchApiV1RelationsClassesByRelationIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1RelationsClassesByRelationIdUrl(relationId),
+  const res = await fetch(getPatchApiV1RelationsClassesByRelationIdUrl(relationId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateClassRelationLabels)
+    ...jsonRequestOptions('PATCH', updateClassRelationLabels, options?.headers)
   }
 )
 
@@ -18333,26 +17577,10 @@ export const getPostApiV1RelationsObjectsUrl = () => {
  */
 export const postApiV1RelationsObjects = async (newHubuumObjectRelation: NewHubuumObjectRelation, options?: RequestInit): Promise<postApiV1RelationsObjectsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1RelationsObjectsUrl(),
+  const res = await fetch(getPostApiV1RelationsObjectsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newHubuumObjectRelation)
+    ...jsonRequestOptions('POST', newHubuumObjectRelation, options?.headers)
   }
 )
 
@@ -18593,26 +17821,10 @@ export const getPostApiV1RemoteTargetsUrl = () => {
  */
 export const postApiV1RemoteTargets = async (newRemoteTarget: NewRemoteTarget, options?: RequestInit): Promise<postApiV1RemoteTargetsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1RemoteTargetsUrl(),
+  const res = await fetch(getPostApiV1RemoteTargetsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newRemoteTarget)
+    ...jsonRequestOptions('POST', newRemoteTarget, options?.headers)
   }
 )
 
@@ -18956,26 +18168,10 @@ export const getPatchApiV1RemoteTargetsByTargetIdUrl = (targetId: number,) => {
 export const patchApiV1RemoteTargetsByTargetId = async (targetId: number,
     updateRemoteTarget: UpdateRemoteTarget, options?: RequestInit): Promise<patchApiV1RemoteTargetsByTargetIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1RemoteTargetsByTargetIdUrl(targetId),
+  const res = await fetch(getPatchApiV1RemoteTargetsByTargetIdUrl(targetId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateRemoteTarget)
+    ...jsonRequestOptions('PATCH', updateRemoteTarget, options?.headers)
   }
 )
 
@@ -19107,26 +18303,10 @@ export const getPostApiV1RemoteTargetsByTargetIdInvokeUrl = (targetId: number,) 
 export const postApiV1RemoteTargetsByTargetIdInvoke = async (targetId: number,
     remoteTargetInvokeRequest: RemoteTargetInvokeRequest, options?: RequestInit): Promise<postApiV1RemoteTargetsByTargetIdInvokeResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1RemoteTargetsByTargetIdInvokeUrl(targetId),
+  const res = await fetch(getPostApiV1RemoteTargetsByTargetIdInvokeUrl(targetId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(remoteTargetInvokeRequest)
+    ...jsonRequestOptions('POST', remoteTargetInvokeRequest, options?.headers)
   }
 )
 
@@ -19164,10 +18344,15 @@ export type postApiV1RestoresResponse413 = {
   status: 413
 }
 
+export type postApiV1RestoresResponse429 = {
+  data: ApiErrorResponse
+  status: 429
+}
+
 export type postApiV1RestoresResponseSuccess = (postApiV1RestoresResponse201) & {
   headers: Headers;
 };
-export type postApiV1RestoresResponseError = (postApiV1RestoresResponse400 | postApiV1RestoresResponse401 | postApiV1RestoresResponse403 | postApiV1RestoresResponse413) & {
+export type postApiV1RestoresResponseError = (postApiV1RestoresResponse400 | postApiV1RestoresResponse401 | postApiV1RestoresResponse403 | postApiV1RestoresResponse413 | postApiV1RestoresResponse429) & {
   headers: Headers;
 };
 
@@ -19187,26 +18372,10 @@ export const getPostApiV1RestoresUrl = () => {
  */
 export const postApiV1Restores = async (backupDocument: BackupDocument, options?: RequestInit): Promise<postApiV1RestoresResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1RestoresUrl(),
+  const res = await fetch(getPostApiV1RestoresUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(backupDocument)
+    ...jsonRequestOptions('POST', backupDocument, options?.headers)
   }
 )
 
@@ -19273,26 +18442,10 @@ export const getPostApiV1RestoresByRestoreIdConfirmUrl = (restoreId: number,) =>
 export const postApiV1RestoresByRestoreIdConfirm = async (restoreId: number,
     restoreConfirmRequest: RestoreConfirmRequest, options?: RequestInit): Promise<postApiV1RestoresByRestoreIdConfirmResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1RestoresByRestoreIdConfirmUrl(restoreId),
+  const res = await fetch(getPostApiV1RestoresByRestoreIdConfirmUrl(restoreId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(restoreConfirmRequest)
+    ...jsonRequestOptions('POST', restoreConfirmRequest, options?.headers)
   }
 )
 
@@ -19482,26 +18635,10 @@ export const getPostApiV1SearchUrl = () => {
  */
 export const postApiV1Search = async (structuredSearchRequest: StructuredSearchRequest, options?: RequestInit): Promise<postApiV1SearchResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1SearchUrl(),
+  const res = await fetch(getPostApiV1SearchUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(structuredSearchRequest)
+    ...jsonRequestOptions('POST', structuredSearchRequest, options?.headers)
   }
 )
 
@@ -19567,26 +18704,10 @@ export const getPostApiV1SearchHydrateUrl = () => {
  */
 export const postApiV1SearchHydrate = async (searchHydrationRequest: SearchHydrationRequest, options?: RequestInit): Promise<postApiV1SearchHydrateResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1SearchHydrateUrl(),
+  const res = await fetch(getPostApiV1SearchHydrateUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(searchHydrationRequest)
+    ...jsonRequestOptions('POST', searchHydrationRequest, options?.headers)
   }
 )
 
@@ -19599,6 +18720,11 @@ const res = await fetch(getPostApiV1SearchHydrateUrl(),
 
 
 
+export type getApiV1SearchStreamResponse200 = {
+  stream: AsyncIterable<unknown>
+  status: 200
+}
+
 export type getApiV1SearchStreamResponse400 = {
   data: ApiErrorResponse
   status: 400
@@ -19609,12 +18735,14 @@ export type getApiV1SearchStreamResponse401 = {
   status: 401
 }
 
-;
+export type getApiV1SearchStreamResponseSuccess = (getApiV1SearchStreamResponse200) & {
+  headers: Headers;
+};
 export type getApiV1SearchStreamResponseError = (getApiV1SearchStreamResponse400 | getApiV1SearchStreamResponse401) & {
   headers: Headers;
 };
 
-export type getApiV1SearchStreamResponse = (getApiV1SearchStreamResponseError)
+export type getApiV1SearchStreamResponse = (getApiV1SearchStreamResponseSuccess | getApiV1SearchStreamResponseError)
 
 export const getGetApiV1SearchStreamUrl = (params: GetApiV1SearchStreamParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -19635,25 +18763,45 @@ export const getGetApiV1SearchStreamUrl = (params: GetApiV1SearchStreamParams,) 
  * Auto-generated documentation for GET /api/v1/search/stream.
  * @summary Get Api V1 Search Stream
  */
-export const getApiV1SearchStream = async (params: GetApiV1SearchStreamParams, options?: RequestInit): Promise<getApiV1SearchStreamResponse> => {
+export const getApiV1SearchStream = async (params: GetApiV1SearchStreamParams, options?: RequestInit & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean }): Promise<getApiV1SearchStreamResponse> => {
 
-  const res = await fetch(getGetApiV1SearchStreamUrl(params),
-  {
-    ...options,
-    method: 'GET'
+  const { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, ..._sseFetchOptions } = options ?? {};
+  const _sseUrl = getGetApiV1SearchStreamUrl(params);
+  const requestInit: globalThis.RequestInit = {
+    ..._sseFetchOptions,
+    method: 'GET',
+    headers: getHeaders({ Accept: 'text/event-stream' }, _sseFetchOptions?.headers)
 
-
+  };
+  const res = await fetch(_sseUrl, requestInit);
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+    const errorMediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    const isJsonError = errorMediaType === 'application/json' || errorMediaType.endsWith('+json') || errorMediaType === 'application/x-ndjson' || errorMediaType === 'application/nd-json';
+    let errorData: unknown = {};
+    if (errorBody) {
+      if (isJsonError) {
+        try {
+          errorData = JSON.parse(errorBody);
+        } catch {
+          errorData = errorBody;
+        }
+      } else {
+        errorData = errorBody;
+      }
+    }
+    return { data: errorData, status: res.status, headers: res.headers } as getApiV1SearchStreamResponse;
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getApiV1SearchStreamResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as getApiV1SearchStreamResponse
+  const _sseStream = createEventStream<unknown>(res, fetch, _sseUrl, requestInit, { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect }, undefined, undefined, 'auto');
+  return { status: res.status, stream: _sseStream, headers: res.headers } as getApiV1SearchStreamResponse;
 }
 
 
+
+export type postApiV1SearchStreamResponse200 = {
+  stream: AsyncIterable<unknown>
+  status: 200
+}
 
 export type postApiV1SearchStreamResponse400 = {
   data: ApiErrorResponse
@@ -19675,12 +18823,14 @@ export type postApiV1SearchStreamResponse415 = {
   status: 415
 }
 
-;
+export type postApiV1SearchStreamResponseSuccess = (postApiV1SearchStreamResponse200) & {
+  headers: Headers;
+};
 export type postApiV1SearchStreamResponseError = (postApiV1SearchStreamResponse400 | postApiV1SearchStreamResponse401 | postApiV1SearchStreamResponse413 | postApiV1SearchStreamResponse415) & {
   headers: Headers;
 };
 
-export type postApiV1SearchStreamResponse = (postApiV1SearchStreamResponseError)
+export type postApiV1SearchStreamResponse = (postApiV1SearchStreamResponseSuccess | postApiV1SearchStreamResponseError)
 
 export const getPostApiV1SearchStreamUrl = () => {
 
@@ -19694,36 +18844,37 @@ export const getPostApiV1SearchStreamUrl = () => {
  * Runs the same versioned structured resource-search DSL as POST /api/v1/search and returns server-sent events. The stream emits started, zero or more tagged result events, and one terminal done event carrying cursor metadata; execution failures after streaming starts produce a terminal error event.
  * @summary Post Api V1 Search Stream
  */
-export const postApiV1SearchStream = async (structuredSearchRequest: StructuredSearchRequest, options?: RequestInit): Promise<postApiV1SearchStreamResponse> => {
+export const postApiV1SearchStream = async (structuredSearchRequest: StructuredSearchRequest, options?: RequestInit & { retryDelay?: number; maxRetryDelay?: number; reconnect?: boolean }): Promise<postApiV1SearchStreamResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1SearchStreamUrl(),
-  {
-    ...options,
+  const { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect, ..._sseFetchOptions } = options ?? {};
+  const _sseUrl = getPostApiV1SearchStreamUrl();
+  const requestInit: globalThis.RequestInit = {
+    ..._sseFetchOptions,
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    headers: getHeaders({ 'Content-Type': 'application/json',Accept: 'text/event-stream' }, _sseFetchOptions?.headers),
     body: JSON.stringify(structuredSearchRequest)
+  };
+  const res = await fetch(_sseUrl, requestInit);
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+    const errorMediaType = res.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    const isJsonError = errorMediaType === 'application/json' || errorMediaType.endsWith('+json') || errorMediaType === 'application/x-ndjson' || errorMediaType === 'application/nd-json';
+    let errorData: unknown = {};
+    if (errorBody) {
+      if (isJsonError) {
+        try {
+          errorData = JSON.parse(errorBody);
+        } catch {
+          errorData = errorBody;
+        }
+      } else {
+        errorData = errorBody;
+      }
+    }
+    return { data: errorData, status: res.status, headers: res.headers } as postApiV1SearchStreamResponse;
   }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: postApiV1SearchStreamResponse['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as postApiV1SearchStreamResponse
+  const _sseStream = createEventStream<unknown>(res, fetch, _sseUrl, requestInit, { retryDelay: _sseRetryDelay, maxRetryDelay: _sseMaxRetryDelay, reconnect: _sseReconnect }, undefined, undefined, 'auto');
+  return { status: res.status, stream: _sseStream, headers: res.headers } as postApiV1SearchStreamResponse;
 }
 
 
@@ -19842,26 +18993,10 @@ export const getPostApiV1SystemEventSubscriptionsUrl = () => {
  */
 export const postApiV1SystemEventSubscriptions = async (newEventSubscription: NewEventSubscription, options?: RequestInit): Promise<postApiV1SystemEventSubscriptionsResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1SystemEventSubscriptionsUrl(),
+  const res = await fetch(getPostApiV1SystemEventSubscriptionsUrl(),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(newEventSubscription)
+    ...jsonRequestOptions('POST', newEventSubscription, options?.headers)
   }
 )
 
@@ -20060,26 +19195,10 @@ export const getPatchApiV1SystemEventSubscriptionsBySubscriptionIdUrl = (subscri
 export const patchApiV1SystemEventSubscriptionsBySubscriptionId = async (subscriptionId: number,
     updateEventSubscription: UpdateEventSubscription, options?: RequestInit): Promise<patchApiV1SystemEventSubscriptionsBySubscriptionIdResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPatchApiV1SystemEventSubscriptionsBySubscriptionIdUrl(subscriptionId),
+  const res = await fetch(getPatchApiV1SystemEventSubscriptionsBySubscriptionIdUrl(subscriptionId),
   {
     ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateEventSubscription)
+    ...jsonRequestOptions('PATCH', updateEventSubscription, options?.headers)
   }
 )
 
@@ -20275,26 +19394,10 @@ export const getPostApiV1TasksByTaskIdCancelUrl = (taskId: TaskID,) => {
 export const postApiV1TasksByTaskIdCancel = async (taskId: TaskID,
     taskCancelRequest: TaskCancelRequest, options?: RequestInit): Promise<postApiV1TasksByTaskIdCancelResponse> => {
 
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getPostApiV1TasksByTaskIdCancelUrl(taskId),
+  const res = await fetch(getPostApiV1TasksByTaskIdCancelUrl(taskId),
   {
     ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(taskCancelRequest)
+    ...jsonRequestOptions('POST', taskCancelRequest, options?.headers)
   }
 )
 

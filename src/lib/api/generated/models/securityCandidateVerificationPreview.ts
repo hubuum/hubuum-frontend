@@ -3,16 +3,17 @@
  * Do not edit manually.
  * Hubuum REST API
  * OpenAPI documentation for the Hubuum REST service.
- * OpenAPI spec version: 0.0.22
+ * OpenAPI spec version: 0.0.25
  */
 import type { SecurityCandidateGroupPreview } from './securityCandidateGroupPreview';
+import type { SecurityCandidateVerificationPreviewMembership } from './securityCandidateVerificationPreviewMembership';
 
 export interface SecurityCandidateVerificationPreview {
   admitted: boolean;
   candidate_id: string;
   groups: SecurityCandidateGroupPreview[];
   issued_session: boolean;
-  membership: string;
+  membership: SecurityCandidateVerificationPreviewMembership;
   provider_id: string;
   provisioned: boolean;
   subject: string;

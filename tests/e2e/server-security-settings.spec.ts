@@ -283,10 +283,15 @@ test("duplicates a locked deployment LDAP provider and reviews the full login se
 	await panel
 		.getByLabel("Credential alias (write only)")
 		.fill("partners-reference");
+	const adminPassword = panel.getByLabel(
+		/Current local administrator password/,
+	);
+	await adminPassword.fill("fixture-admin-password");
 	await panel.getByRole("button", { name: "Prepare candidate" }).click();
 	expect(requests).toHaveLength(1);
 	expect(requests[0]).toMatchObject({
 		expected_revision: 7,
+		admin_password: "fixture-admin-password",
 		providers: [
 			{
 				provider_id: providerId,
@@ -312,6 +317,7 @@ test("duplicates a locked deployment LDAP provider and reviews the full login se
 			},
 		],
 	});
+	await expect(adminPassword).toHaveValue("");
 	const rows = requests[0].providers as Record<string, unknown>[];
 	expect(rows[0]).not.toHaveProperty("configuration");
 	expect(rows[2]).not.toHaveProperty("provider_id");
@@ -423,7 +429,7 @@ for (const theme of ["light", "dark"] as const) {
 		await panel.getByLabel("Credential action").selectOption("reference");
 		await panel
 			.getByLabel("Credential alias (write only)")
-			.fill("fixture_" + "x".repeat(100));
+			.fill(`fixture_${"x".repeat(100)}`);
 		expect(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth <= window.innerWidth,

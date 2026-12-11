@@ -824,6 +824,11 @@ LDAP uses its directory group attributes/rules. The server validates the complet
 definition. Deployment references remain deployment-owned; selecting runtime for
 one explicitly adopts its definition, subject to deployment locks.
 
+OIDC signing algorithms include RS256, ES256 and ML-DSA-44/65/87. Delegated
+Keycloak access is opt-in through the OIDC `delegated_bearer` policy, which must
+specify an audience and allowed client IDs; keep delegated access-token
+lifetimes at 15 minutes or less.
+
 The **Current sign-in providers** table lists each scope's owner, sign-in state
 and availability on the responding server. Servers with status-only discovery
 support inspection. On a candidate-capable server, **Duplicate** opens an
@@ -837,7 +842,8 @@ will be added, enabled or disabled and which will keep their current state.
 
 Credential actions are explicit: **Keep** preserves the configured credential,
 **Reference** selects a deployment secret alias, **Replace** writes a new encrypted
-credential, and **Clear** removes it. Aliases and replacement values use separate
+credential, and **Clear** removes it. Assigning a secret alias requires the
+current local administrator password. Aliases and replacement values use separate
 write-only inputs, clear when captured for submission and never appear in review.
 Stored secrets and aliases cannot be retrieved. LDAP anonymous bind also requires
 removing its service-bind DN when clearing the credential. Encryption root keys, trusted
