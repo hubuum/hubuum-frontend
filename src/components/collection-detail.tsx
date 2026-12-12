@@ -1146,6 +1146,7 @@ export function CollectionDetail({
 	useEffect(() => {
 		const detail: EditStateEventDetail = {
 			label: "Edit collection",
+			inline: true,
 			editHandler:
 				!hasActiveEdits && !isSavingOrDeleting ? beginGlobalEdit : null,
 		};
@@ -1419,6 +1420,7 @@ export function CollectionDetail({
 									<button
 										key={definition.value}
 										type="button"
+										aria-pressed={enabled}
 										className={`permission-chip permission-chip-button permission-chip--editor ${
 											enabled
 												? "permission-chip--active"
@@ -1644,401 +1646,481 @@ export function CollectionDetail({
 				collectionId={collectionId}
 				collectionName={collectionData.name}
 			/>
-			<section className="stack">
-				<div className="detail-title-line">
-					<h1 className="detail-title">{collectionData.name}</h1>
-					<PeekButton
-						resource={{ type: "collection", collectionId }}
-						name={collectionData.name}
-					/>
-					<PinButton
-						type="collection"
-						id={collectionData.id}
-						name={collectionData.name}
-					/>
-				</div>
-				<form
-					className="card stack"
-					onSubmit={onSubmit}
-					onKeyDownCapture={onSubmitShortcut}
-				>
-					<div className="object-meta-strip">
-						<div className="object-meta-item">
-							<span className="object-meta-label">Created</span>
-							<span className="object-meta-value">
-								{formatTimestamp(collectionData.created_at)}
-							</span>
+			<section className="stack resource-detail-page">
+				<header className="card resource-detail-header">
+					<div className="resource-detail-heading">
+						<div className="detail-title-line">
+							<h1 className="detail-title">{collectionData.name}</h1>
+							<PeekButton
+								resource={{ type: "collection", collectionId }}
+								name={collectionData.name}
+							/>
+							<PinButton
+								type="collection"
+								id={collectionData.id}
+								name={collectionData.name}
+							/>
 						</div>
-						<div className="object-meta-item">
-							<span className="object-meta-label">Updated</span>
-							<span className="object-meta-value">
-								{formatTimestamp(collectionData.updated_at)}
-							</span>
-						</div>
-						<div className="object-meta-item">
-							<span className="object-meta-label">Permission groups</span>
-							<span className="object-meta-value">
-								{permissionsQuery.isLoading
-									? "Loading..."
-									: `${sortedPermissionEntries.length}`}
-							</span>
-						</div>
-						<div className="object-meta-item">
-							<span className="object-meta-label">Children</span>
-							<span className="object-meta-value">
-								{childrenQuery.isLoading
-									? "Loading..."
-									: `${childCollections.length}`}
-							</span>
-						</div>
-					</div>
 
-					<div className="object-detail-list">
-						<section className="object-detail-row">
-							<div className="object-detail-label">Path</div>
-							<div className="object-detail-body">
-								<span className="object-detail-value">
-									{ancestorPath.length > 0
-										? formatCollectionPath(ancestorPath)
-										: `${collectionData.name} (#${collectionData.id})`}
-								</span>
-							</div>
-							<div className="object-detail-row-actions" />
-						</section>
-
-						<section
-							className={`object-detail-row${editingFields.includes("name") ? " is-editing" : ""}`}
-						>
-							<div className="object-detail-label">Name</div>
-							<div className="object-detail-body">
-								{editingFields.includes("name") ? (
-									<label className="control-field">
-										<span className="sr-only">Collection name</span>
-										<input
-											ref={nameInputRef}
-											required
-											value={name}
-											onChange={(event) => setName(event.target.value)}
-										/>
-									</label>
-								) : (
-									<InlineFieldEditTrigger
-										fieldLabel="collection name"
-										valueText={renderFieldText(collectionData.name)}
-										onClick={() => toggleFieldEditing("name", collectionData)}
-									>
-										{renderFieldText(collectionData.name)}
-									</InlineFieldEditTrigger>
-								)}
-							</div>
-							<div className="object-detail-row-actions">
-								{editingFields.includes("name") ? (
-									<button
-										type="button"
-										className="ghost"
-										onClick={() => toggleFieldEditing("name", collectionData)}
-									>
-										Cancel
-									</button>
-								) : null}
-							</div>
-						</section>
-
-						<section
-							className={`object-detail-row${editingFields.includes("description") ? " is-editing" : ""}`}
-						>
-							<div className="object-detail-label">Description</div>
-							<div className="object-detail-body">
-								{editingFields.includes("description") ? (
-									<label className="control-field">
-										<span className="sr-only">Collection description</span>
-										<input
-											ref={descriptionInputRef}
-											required
-											value={description}
-											onChange={(event) => setDescription(event.target.value)}
-										/>
-									</label>
-								) : (
-									<InlineFieldEditTrigger
-										fieldLabel="collection description"
-										valueText={renderFieldText(
-											collectionData.description ?? "",
-										)}
-										onClick={() =>
-											toggleFieldEditing("description", collectionData)
-										}
-									>
-										{renderFieldText(collectionData.description ?? "")}
-									</InlineFieldEditTrigger>
-								)}
-							</div>
-							<div className="object-detail-row-actions">
-								{editingFields.includes("description") ? (
-									<button
-										type="button"
-										className="ghost"
-										onClick={() =>
-											toggleFieldEditing("description", collectionData)
-										}
-									>
-										Cancel
-									</button>
-								) : null}
-							</div>
-						</section>
-
-						<section className="object-detail-row">
-							<div className="object-detail-label">Parent</div>
-							<div className="object-detail-body">
-								{collectionData.parent_collection_id ? (
-									<Link
-										href={`/collections/${collectionData.parent_collection_id}`}
-										className="row-link"
-									>
-										{parentCollection
-											? `${parentCollection.name} (#${parentCollection.id})`
-											: `Collection #${collectionData.parent_collection_id}`}
-									</Link>
-								) : (
-									<span className="object-detail-value">Root collection</span>
-								)}
-							</div>
-							<div className="object-detail-row-actions" />
-						</section>
-					</div>
-
-					{formError ? <div className="error-banner">{formError}</div> : null}
-					{formSuccess ? <div className="muted">{formSuccess}</div> : null}
-
-					<div className="form-actions form-actions--spread">
-						{hasActiveEdits ? (
-							<div className="form-actions">
-								<button type="submit" disabled={updateMutation.isPending}>
-									{updateMutation.isPending ? "Saving..." : "Save changes"}
-								</button>
+						<div className="resource-detail-header-actions">
+							{!hasActiveEdits ? (
 								<button
 									type="button"
 									className="ghost"
-									onClick={cancelActiveEdits}
-									disabled={updateMutation.isPending}
+									title="Edit collection (E)"
+									onClick={beginGlobalEdit}
+									disabled={isSavingOrDeleting}
 								>
-									Cancel
+									Edit collection
 								</button>
-							</div>
-						) : (
-							<div />
-						)}
-						{hasActiveEdits ? null : (
-							<button
-								type="button"
-								className="danger"
-								onClick={onDelete}
-								disabled={
-									deleteMutation.isPending ||
-									isRoot ||
-									!canDeleteCollection ||
-									childCollections.length > 0
-								}
-							>
-								{deleteMutation.isPending ? "Deleting..." : "Delete collection"}
-							</button>
-						)}
-					</div>
-				</form>
-
-				<section className="card stack">
-					<header className="stack">
-						<h3>Collection hierarchy</h3>
-						<p className="muted">
-							Collections inherit permissions from their ancestors. Moving a
-							collection changes inherited access for the collection and its
-							descendants.
-						</p>
-					</header>
-
-					{ancestorsQuery.isError ? (
-						<div className="error-banner">
-							Failed to load collection path.{" "}
-							{ancestorsQuery.error instanceof Error
-								? ancestorsQuery.error.message
-								: "Unknown error"}
-						</div>
-					) : null}
-
-					<div className="object-detail-list">
-						<section className="object-detail-row">
-							<div className="object-detail-label">Direct children</div>
-							<div className="object-detail-body">
-								{childrenQuery.isLoading ? (
-									<span className="muted">Loading child collections...</span>
-								) : childrenQuery.isError ? (
-									<span className="error-banner">
-										Failed to load child collections.
-									</span>
-								) : childCollections.length > 0 ? (
-									<div className="chip-row">
-										{childCollections.map((child) => (
-											<Link
-												key={child.id}
-												href={`/collections/${child.id}`}
-												className="badge badge-link"
-											>
-												{child.name} (#{child.id})
-											</Link>
-										))}
-									</div>
-								) : (
-									<span className="muted">No direct children.</span>
-								)}
-							</div>
-							<div className="object-detail-row-actions" />
-						</section>
-					</div>
-
-					<form className="form-grid" onSubmit={onMoveCollection}>
-						<div className="control-field control-field--wide">
-							<label htmlFor="collection-move-parent">
-								Move under parent ID
-							</label>
-							<div className="directory-id-lookup-control">
-								<input
-									id="collection-move-parent"
-									type="number"
-									min={1}
-									value={moveParentId}
-									onChange={(event) => {
-										setMoveParentId(event.target.value);
-										moveParentDirectory.setSearch(event.target.value);
-									}}
-									disabled={!canMoveCollection || moveMutation.isPending}
-									placeholder={
-										isRoot
-											? "Root collection cannot be moved"
-											: "Parent collection ID"
-									}
-								/>
-								<CollectionDirectoryLookup
-									collections={moveParentOptions}
-									disabled={!canMoveCollection || moveMutation.isPending}
-									disabledHint={
-										isRoot
-											? "Root collection cannot be moved"
-											: "You do not have permission to move this collection"
-									}
-									helperText={directoryLookupStatus({
-										count: moveParentOptions.length,
-										isError: moveParentDirectory.query.isError,
-										isLoading: moveParentDirectory.query.isLoading,
-										isPartial: Boolean(
-											moveParentDirectory.query.data?.isPartial,
-										),
-										isReady: moveParentDirectory.isReady,
-										minimumLength: moveParentDirectory.minimumLength,
-										resourcePlural: "eligible collections",
-										resourceSingular: "collection",
-										term: moveParentDirectory.term,
-									})}
-									idPrefix="collection-move-parent-directory"
-									onChange={moveParentDirectory.setSearch}
-									onSelect={(collection) => {
-										setMoveParentId(String(collection.id));
-									}}
-									value={moveParentDirectory.search}
-								/>
-							</div>
-							{selectedMoveParent ? (
-								<small className="field-note">
-									Selected: {selectedMoveParent.name} (#{selectedMoveParent.id})
-								</small>
 							) : null}
 						</div>
-
-						<div className="form-actions">
-							<button
-								type="submit"
-								disabled={
-									!canMoveCollection ||
-									moveMutation.isPending ||
-									!moveParentId ||
-									moveParentId ===
-										String(collectionData.parent_collection_id ?? "")
-								}
+					</div>
+					<nav aria-label="Collection sections" className="resource-detail-nav">
+						<div>
+							<a href="#collection-hierarchy">
+								Hierarchy{" "}
+								{childrenQuery.isSuccess ? (
+									<span className="detail-count">
+										{childCollections.length}
+									</span>
+								) : null}
+							</a>
+							<a href="#collection-effective">Effective permissions</a>
+							<a href="#collection-direct">
+								Direct permissions{" "}
+								{permissionsQuery.isSuccess ? (
+									<span className="detail-count">
+										{sortedPermissionEntries.length}
+									</span>
+								) : null}
+							</a>
+							<a href="#collection-events">Events</a>
+							<a href="#remote-invocations">Remote invocations</a>
+							<a href="#resource-activity">Audit and history</a>
+						</div>
+						<p className="resource-detail-record-times">
+							<span>Created {formatTimestamp(collectionData.created_at)}</span>
+							<span>Updated {formatTimestamp(collectionData.updated_at)}</span>
+						</p>
+					</nav>
+				</header>
+				<div className="collection-overview">
+					<form
+						className="card stack collection-summary"
+						onSubmit={onSubmit}
+						onKeyDownCapture={onSubmitShortcut}
+					>
+						<div className="object-detail-list resource-detail-field-grid">
+							<section
+								className={`object-detail-row${editingFields.includes("name") ? " is-editing" : ""}`}
 							>
-								{moveMutation.isPending ? "Moving..." : "Move collection"}
-							</button>
+								<div className="object-detail-label">Name</div>
+								<div className="object-detail-body">
+									{editingFields.includes("name") ? (
+										<label className="control-field">
+											<span className="sr-only">Collection name</span>
+											<input
+												ref={nameInputRef}
+												required
+												value={name}
+												onChange={(event) => setName(event.target.value)}
+											/>
+										</label>
+									) : (
+										<InlineFieldEditTrigger
+											fieldLabel="collection name"
+											valueText={renderFieldText(collectionData.name)}
+											onClick={() => toggleFieldEditing("name", collectionData)}
+										>
+											{renderFieldText(collectionData.name)}
+										</InlineFieldEditTrigger>
+									)}
+								</div>
+								<div className="object-detail-row-actions">
+									{editingFields.includes("name") ? (
+										<button
+											type="button"
+											className="ghost"
+											onClick={() => toggleFieldEditing("name", collectionData)}
+										>
+											Cancel
+										</button>
+									) : null}
+								</div>
+							</section>
+
+							<section className="object-detail-row">
+								<div className="object-detail-label">Parent</div>
+								<div className="object-detail-body">
+									{collectionData.parent_collection_id ? (
+										<Link
+											href={`/collections/${collectionData.parent_collection_id}`}
+											className="row-link"
+										>
+											{parentCollection
+												? `${parentCollection.name} (#${parentCollection.id})`
+												: `Collection #${collectionData.parent_collection_id}`}
+										</Link>
+									) : (
+										<span className="object-detail-value">Root collection</span>
+									)}
+								</div>
+								<div className="object-detail-row-actions" />
+							</section>
+							<section
+								className={`object-detail-row resource-description-row${editingFields.includes("description") ? " is-editing" : ""}`}
+							>
+								<div className="object-detail-label">Description</div>
+								<div className="object-detail-body">
+									{editingFields.includes("description") ? (
+										<label className="control-field">
+											<span className="sr-only">Collection description</span>
+											<input
+												ref={descriptionInputRef}
+												required
+												value={description}
+												onChange={(event) => setDescription(event.target.value)}
+											/>
+										</label>
+									) : (
+										<InlineFieldEditTrigger
+											fieldLabel="collection description"
+											valueText={renderFieldText(
+												collectionData.description ?? "",
+											)}
+											onClick={() =>
+												toggleFieldEditing("description", collectionData)
+											}
+										>
+											{renderFieldText(collectionData.description ?? "")}
+										</InlineFieldEditTrigger>
+									)}
+								</div>
+								<div className="object-detail-row-actions">
+									{editingFields.includes("description") ? (
+										<button
+											type="button"
+											className="ghost"
+											onClick={() =>
+												toggleFieldEditing("description", collectionData)
+											}
+										>
+											Cancel
+										</button>
+									) : null}
+								</div>
+							</section>
+						</div>
+
+						{formError ? <div className="error-banner">{formError}</div> : null}
+						{formSuccess ? <div className="muted">{formSuccess}</div> : null}
+
+						<div className="form-actions form-actions--spread">
+							{hasActiveEdits ? (
+								<div className="form-actions">
+									<button type="submit" disabled={updateMutation.isPending}>
+										{updateMutation.isPending ? "Saving..." : "Save changes"}
+									</button>
+									<button
+										type="button"
+										className="ghost"
+										onClick={cancelActiveEdits}
+										disabled={updateMutation.isPending}
+									>
+										Cancel
+									</button>
+								</div>
+							) : (
+								<div />
+							)}
+							{hasActiveEdits ? null : (
+								<button
+									type="button"
+									className="danger"
+									onClick={onDelete}
+									disabled={
+										deleteMutation.isPending ||
+										isRoot ||
+										!canDeleteCollection ||
+										childCollections.length > 0
+									}
+								>
+									{deleteMutation.isPending
+										? "Deleting..."
+										: "Delete collection"}
+								</button>
+							)}
 						</div>
 					</form>
 
-					{moveError ? <div className="error-banner">{moveError}</div> : null}
-					{moveSuccess ? <div className="muted">{moveSuccess}</div> : null}
-					{!canMoveCollection && !isRoot ? (
+					<section
+						className="card stack collection-hierarchy"
+						id="collection-hierarchy"
+					>
+						<h2>Collection hierarchy</h2>
+						{ancestorsQuery.isError ? (
+							<div className="error-banner">
+								Failed to load collection path.{" "}
+								{ancestorsQuery.error instanceof Error
+									? ancestorsQuery.error.message
+									: "Unknown error"}
+							</div>
+						) : null}
+
+						<div className="object-detail-list">
+							<section className="object-detail-row">
+								<div className="object-detail-label">Path</div>
+								<div className="object-detail-body">
+									<span className="object-detail-value">
+										{ancestorPath.length > 0
+											? formatCollectionPath(ancestorPath)
+											: `${collectionData.name} (#${collectionData.id})`}
+									</span>
+								</div>
+								<div className="object-detail-row-actions" />
+							</section>
+
+							<section className="object-detail-row">
+								<div className="object-detail-label">Direct children</div>
+								<div className="object-detail-body">
+									{childrenQuery.isLoading ? (
+										<span className="muted">Loading child collections...</span>
+									) : childrenQuery.isError ? (
+										<span className="error-banner">
+											Failed to load child collections.
+										</span>
+									) : childCollections.length > 0 ? (
+										<div className="chip-row">
+											{childCollections.map((child) => (
+												<Link
+													key={child.id}
+													href={`/collections/${child.id}`}
+													className="badge badge-link"
+												>
+													{child.name} (#{child.id})
+												</Link>
+											))}
+										</div>
+									) : (
+										<span className="muted">No direct children.</span>
+									)}
+								</div>
+								<div className="object-detail-row-actions" />
+							</section>
+						</div>
+
+						{!isRoot ? (
+							<details className="collection-move">
+								<summary>Move collection</summary>
+								<p className="muted">
+									Collections inherit permissions from their ancestors. Moving a
+									collection changes inherited access for the collection and its
+									descendants.
+								</p>
+
+								<form className="form-grid" onSubmit={onMoveCollection}>
+									<div className="control-field control-field--wide">
+										<label htmlFor="collection-move-parent">
+											Move under parent ID
+										</label>
+										<div className="directory-id-lookup-control">
+											<input
+												id="collection-move-parent"
+												type="number"
+												min={1}
+												value={moveParentId}
+												onChange={(event) => {
+													setMoveParentId(event.target.value);
+													moveParentDirectory.setSearch(event.target.value);
+												}}
+												disabled={!canMoveCollection || moveMutation.isPending}
+												placeholder={
+													isRoot
+														? "Root collection cannot be moved"
+														: "Parent collection ID"
+												}
+											/>
+											<CollectionDirectoryLookup
+												collections={moveParentOptions}
+												disabled={!canMoveCollection || moveMutation.isPending}
+												disabledHint={
+													isRoot
+														? "Root collection cannot be moved"
+														: "You do not have permission to move this collection"
+												}
+												helperText={directoryLookupStatus({
+													count: moveParentOptions.length,
+													isError: moveParentDirectory.query.isError,
+													isLoading: moveParentDirectory.query.isLoading,
+													isPartial: Boolean(
+														moveParentDirectory.query.data?.isPartial,
+													),
+													isReady: moveParentDirectory.isReady,
+													minimumLength: moveParentDirectory.minimumLength,
+													resourcePlural: "eligible collections",
+													resourceSingular: "collection",
+													term: moveParentDirectory.term,
+												})}
+												idPrefix="collection-move-parent-directory"
+												onChange={moveParentDirectory.setSearch}
+												onSelect={(collection) => {
+													setMoveParentId(String(collection.id));
+												}}
+												value={moveParentDirectory.search}
+											/>
+										</div>
+										{selectedMoveParent ? (
+											<small className="field-note">
+												Selected: {selectedMoveParent.name} (#
+												{selectedMoveParent.id})
+											</small>
+										) : null}
+									</div>
+
+									<div className="form-actions">
+										<button
+											type="submit"
+											disabled={
+												!canMoveCollection ||
+												moveMutation.isPending ||
+												!moveParentId ||
+												moveParentId ===
+													String(collectionData.parent_collection_id ?? "")
+											}
+										>
+											{moveMutation.isPending ? "Moving..." : "Move collection"}
+										</button>
+									</div>
+								</form>
+
+								{moveError ? (
+									<div className="error-banner">{moveError}</div>
+								) : null}
+
+								{!canMoveCollection ? (
+									<div className="muted">
+										Moving requires inherited update access on this collection
+										and delegate access on the involved parents.
+									</div>
+								) : null}
+							</details>
+						) : null}
+						{moveSuccess ? <div className="muted">{moveSuccess}</div> : null}
+					</section>
+				</div>
+				<section className="card stack collection-permissions">
+					<h2>Collection permissions</h2>
+					<div className="panel-header" id="collection-effective">
+						<h3>Effective permissions for you</h3>
+						<TableExportMenu
+							view={effectivePermissionExportView}
+							disabled={effectivePermissionsQuery.isFetching}
+							compact
+						/>
+					</div>
+					{!currentUserId ? (
 						<div className="muted">
-							Moving requires inherited update access on this collection and
-							delegate access on the involved parents.
+							Could not identify the current principal, so inherited permissions
+							cannot be shown here.
 						</div>
-					) : null}
-				</section>
-
-				<RemoteInvocationsPanel
-					collectionId={collectionId}
-					subject={{ type: "collection", collection_id: collectionId }}
-					subjectLabel={`collection "${collectionData.name}"`}
-					subjectType="collection"
-				/>
-
-				<ResourceActivityPanel
-					resourceName={collectionData.name}
-					scope={{ type: "collection", collectionId }}
-					title="Collection audit and history"
-				/>
-
-				<CollectionEventSinksPanel
-					collectionId={collectionId}
-					canManage={canManageEventSubscriptions}
-					canExport={
-						canAdminister || userHasAnyGroup(readAuditGroupsQuery.data)
-					}
-				/>
-				<CollectionEventSubscriptionsPanel
-					collectionId={collectionId}
-					canManage={canManageEventSubscriptions}
-					canExport={
-						canAdminister || userHasAnyGroup(readAuditGroupsQuery.data)
-					}
-					isPermissionPending={checkingPermissionMembership}
-				/>
-
-				<section className="card stack">
-					<header className="stack">
-						<h3>Collection permissions</h3>
-						<p className="muted">
-							{checkingPermissionMembership
-								? "Checking whether you can modify collection permissions..."
-								: canManagePermissions
-									? "You can grant, update, and revoke permission sets for groups on this collection."
-									: canCheckPermissionMembership
-										? "You can view permissions, but you cannot modify them with your current access."
-										: "Could not identify the current user. Showing read-only permissions."}
-						</p>
-					</header>
-
-					{canManagePermissions ? (
-						<div className="form-actions">
-							<button
-								type="button"
-								className="ghost"
-								onClick={onStartAddPermissions}
-								disabled={
-									addingGroupPermissions ||
-									hasDirtyRowDrafts ||
-									upsertPermissionsMutation.isPending
-								}
-							>
-								Add group permissions
-							</button>
+					) : effectivePermissionsQuery.isLoading ? (
+						<div className="muted">Loading effective permissions...</div>
+					) : effectivePermissionsQuery.isError ? (
+						<div className="error-banner">
+							Failed to load effective permissions.{" "}
+							{effectivePermissionsQuery.error instanceof Error
+								? effectivePermissionsQuery.error.message
+								: "Unknown error"}
 						</div>
-					) : null}
+					) : sortedEffectivePermissionEntries.length === 0 ? (
+						<div className="muted">
+							No effective permissions are visible for your principal.
+						</div>
+					) : (
+						<div className="table-wrap">
+							<table>
+								<thead>
+									<tr>
+										<th>Source collection</th>
+										<th>Group</th>
+										<th>Type</th>
+										<th>Permissions</th>
+									</tr>
+								</thead>
+								<tbody>
+									{sortedEffectivePermissionEntries.map((entry) => {
+										const enabledPermissions = new Set(
+											getEnabledPermissions(entry.permission),
+										);
+										return (
+											<tr
+												key={`${entry.source_collection.id}-${entry.group.id}-${entry.permission.id}`}
+											>
+												<td>
+													<Link
+														href={`/collections/${entry.source_collection.id}`}
+														className="row-link"
+													>
+														{entry.source_collection.name} (#
+														{entry.source_collection.id})
+													</Link>
+												</td>
+												<td>
+													{entry.group.groupname} (#{entry.group.id})
+												</td>
+												<td>
+													{entry.inherited
+														? `Inherited, depth ${entry.depth}`
+														: "Direct"}
+												</td>
+												<td>
+													<div className="permission-summary">
+														{summarizePermissions(enabledPermissions)}
+													</div>
+												</td>
+											</tr>
+										);
+									})}
+								</tbody>
+							</table>
+						</div>
+					)}
+					<div className="panel-header" id="collection-direct">
+						<h3>Direct permissions</h3>
+						<div className="action-row">
+							{canManagePermissions ? (
+								<div className="form-actions">
+									<button
+										type="button"
+										className="ghost"
+										onClick={onStartAddPermissions}
+										disabled={
+											addingGroupPermissions ||
+											hasDirtyRowDrafts ||
+											upsertPermissionsMutation.isPending
+										}
+									>
+										Add group permissions
+									</button>
+								</div>
+							) : null}
+							<TableExportMenu
+								view={directPermissionExportView}
+								disabled={permissionsQuery.isFetching}
+								compact
+							/>
+						</div>
+					</div>
+					<p className="muted">
+						{checkingPermissionMembership
+							? "Checking whether you can modify collection permissions..."
+							: canManagePermissions
+								? "You can grant, update, and revoke permission sets for groups on this collection."
+								: canCheckPermissionMembership
+									? "You can view permissions, but you cannot modify them with your current access."
+									: "Could not identify the current user. Showing read-only permissions."}
+					</p>
 					{permissionGroupsQuery.isError ? (
 						<div className="muted">
 							Could not resolve some assigned group names. Their exact IDs
@@ -2053,14 +2135,6 @@ export function CollectionDetail({
 						<div className="muted">{permissionsSuccess}</div>
 					) : null}
 
-					<div className="panel-header">
-						<h4>Direct permissions</h4>
-						<TableExportMenu
-							view={directPermissionExportView}
-							disabled={permissionsQuery.isFetching}
-							compact
-						/>
-					</div>
 					{permissionsQuery.isLoading ? (
 						<div className="muted">Loading collection permissions...</div>
 					) : permissionsQuery.isError ? (
@@ -2230,11 +2304,6 @@ export function CollectionDetail({
 											upsertPermissionsMutation.isPending ||
 											addingGroupPermissions ||
 											isRowDirty;
-										const actionDisabled =
-											!isRowDirty ||
-											upsertPermissionsMutation.isPending ||
-											addingGroupPermissions;
-
 										return (
 											<tr key={entry.permission.id}>
 												<td>
@@ -2248,26 +2317,38 @@ export function CollectionDetail({
 																: basePermissionSet,
 														)}
 													</div>
-													{canManagePermissions ? (
-														renderPermissionEditor(
-															draftPermissionSet,
-															(permission, checked) =>
-																toggleRowPermission(entry, permission, checked),
-														)
-													) : chips.length > 0 ? (
-														<div className="permission-chip-list">
-															{chips.map((chip) => (
-																<span
-																	key={chip.label}
-																	className={`permission-chip ${chip.enabled ? "permission-chip--active" : "permission-chip--inactive"}`}
-																>
-																	{chip.label}
-																</span>
-															))}
-														</div>
-													) : (
-														"-"
-													)}
+													{canManagePermissions || chips.length ? (
+														<details className="group-permissions">
+															<summary>
+																{canManagePermissions
+																	? "Edit permissions"
+																	: "Permission details"}
+																{isRowDirty ? " · Unsaved" : ""}
+															</summary>
+															{canManagePermissions ? (
+																renderPermissionEditor(
+																	draftPermissionSet,
+																	(permission, checked) =>
+																		toggleRowPermission(
+																			entry,
+																			permission,
+																			checked,
+																		),
+																)
+															) : (
+																<div className="permission-chip-list">
+																	{chips.map((chip) => (
+																		<span
+																			key={chip.label}
+																			className={`permission-chip ${chip.enabled ? "permission-chip--active" : "permission-chip--inactive"}`}
+																		>
+																			{chip.label}
+																		</span>
+																	))}
+																</div>
+															)}
+														</details>
+													) : null}
 												</td>
 												<td>
 													{new Date(
@@ -2277,20 +2358,19 @@ export function CollectionDetail({
 												{canManagePermissions ? (
 													<td>
 														<div className="table-tools permission-table-tools">
-															<div className="permission-action-stack">
-																<button
-																	type="button"
-																	className="ghost"
-																	onClick={() => onSaveRowPermissions(entry)}
-																	disabled={actionDisabled}
-																>
-																	{isSavingRow
-																		? "Saving..."
-																		: isRowDirty
-																			? "Save"
-																			: "Edit"}
-																</button>
-																{isRowDirty ? (
+															{isRowDirty ? (
+																<div className="permission-action-stack">
+																	<button
+																		type="button"
+																		className="ghost"
+																		onClick={() => onSaveRowPermissions(entry)}
+																		disabled={
+																			upsertPermissionsMutation.isPending ||
+																			addingGroupPermissions
+																		}
+																	>
+																		{isSavingRow ? "Saving..." : "Save"}
+																	</button>
 																	<button
 																		type="button"
 																		className="ghost"
@@ -2307,8 +2387,8 @@ export function CollectionDetail({
 																	>
 																		Cancel
 																	</button>
-																) : null}
-															</div>
+																</div>
+															) : null}
 															<button
 																type="button"
 																className="danger"
@@ -2329,83 +2409,37 @@ export function CollectionDetail({
 							</table>
 						</div>
 					)}
-
-					<div className="panel-header">
-						<h4>Effective permissions for you</h4>
-						<TableExportMenu
-							view={effectivePermissionExportView}
-							disabled={effectivePermissionsQuery.isFetching}
-							compact
-						/>
-					</div>
-					{!currentUserId ? (
-						<div className="muted">
-							Could not identify the current principal, so inherited permissions
-							cannot be shown here.
-						</div>
-					) : effectivePermissionsQuery.isLoading ? (
-						<div className="muted">Loading effective permissions...</div>
-					) : effectivePermissionsQuery.isError ? (
-						<div className="error-banner">
-							Failed to load effective permissions.{" "}
-							{effectivePermissionsQuery.error instanceof Error
-								? effectivePermissionsQuery.error.message
-								: "Unknown error"}
-						</div>
-					) : sortedEffectivePermissionEntries.length === 0 ? (
-						<div className="muted">
-							No effective permissions are visible for your principal.
-						</div>
-					) : (
-						<div className="table-wrap">
-							<table>
-								<thead>
-									<tr>
-										<th>Source collection</th>
-										<th>Group</th>
-										<th>Type</th>
-										<th>Permissions</th>
-									</tr>
-								</thead>
-								<tbody>
-									{sortedEffectivePermissionEntries.map((entry) => {
-										const enabledPermissions = new Set(
-											getEnabledPermissions(entry.permission),
-										);
-										return (
-											<tr
-												key={`${entry.source_collection.id}-${entry.group.id}-${entry.permission.id}`}
-											>
-												<td>
-													<Link
-														href={`/collections/${entry.source_collection.id}`}
-														className="row-link"
-													>
-														{entry.source_collection.name} (#
-														{entry.source_collection.id})
-													</Link>
-												</td>
-												<td>
-													{entry.group.groupname} (#{entry.group.id})
-												</td>
-												<td>
-													{entry.inherited
-														? `Inherited, depth ${entry.depth}`
-														: "Direct"}
-												</td>
-												<td>
-													<div className="permission-summary">
-														{summarizePermissions(enabledPermissions)}
-													</div>
-												</td>
-											</tr>
-										);
-									})}
-								</tbody>
-							</table>
-						</div>
-					)}
 				</section>
+				<RemoteInvocationsPanel
+					collectionId={collectionId}
+					subject={{ type: "collection", collection_id: collectionId }}
+					subjectLabel={`collection "${collectionData.name}"`}
+					subjectType="collection"
+				/>
+
+				<ResourceActivityPanel
+					resourceName={collectionData.name}
+					scope={{ type: "collection", collectionId }}
+					title="Collection audit and history"
+				/>
+
+				<div className="stack" id="collection-events">
+					<CollectionEventSinksPanel
+						collectionId={collectionId}
+						canManage={canManageEventSubscriptions}
+						canExport={
+							canAdminister || userHasAnyGroup(readAuditGroupsQuery.data)
+						}
+					/>
+					<CollectionEventSubscriptionsPanel
+						collectionId={collectionId}
+						canManage={canManageEventSubscriptions}
+						canExport={
+							canAdminister || userHasAnyGroup(readAuditGroupsQuery.data)
+						}
+						isPermissionPending={checkingPermissionMembership}
+					/>
+				</div>
 			</section>
 		</>
 	);

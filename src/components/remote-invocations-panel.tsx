@@ -186,6 +186,17 @@ export function RemoteInvocationsPanel({
 		invokeMutation.mutate({ bodyOverride, parameters, target });
 	}
 
+	if (loadMutation.isSuccess && !nextCursor && invokableTargets.length === 0) {
+		return (
+			<section id="remote-invocations" className="card resource-empty">
+				<h2>Remote invocations</h2>
+				<span className="detail-count">
+					0<span className="sr-only"> available</span>
+				</span>
+			</section>
+		);
+	}
+
 	return (
 		<section id="remote-invocations" className="stack detail-content-section">
 			<header className="detail-section-heading">
@@ -197,11 +208,15 @@ export function RemoteInvocationsPanel({
 				</div>
 				<div className="action-row">
 					<span className="muted">{invokableTargets.length} available</span>
-					<input
-						value={search}
-						onChange={(event) => setSearch(event.target.value)}
-						placeholder="Search invocations"
-					/>
+					{invokableTargets.length ? (
+						<input
+							type="search"
+							aria-label="Search invocations"
+							value={search}
+							onChange={(event) => setSearch(event.target.value)}
+							placeholder="Search invocations"
+						/>
+					) : null}
 				</div>
 			</header>
 
@@ -215,7 +230,9 @@ export function RemoteInvocationsPanel({
 				!loadError &&
 				visibleTargets.length === 0 ? (
 					<div className="empty-state">
-						No remote invocations are available for this resource.
+						{invokableTargets.length
+							? "No invocations match your search."
+							: "No invocations available on the loaded pages."}
 					</div>
 				) : null}
 

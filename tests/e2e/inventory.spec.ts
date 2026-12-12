@@ -156,6 +156,26 @@ test("class overview keeps discovery compact and jumps directly to computed fiel
 			},
 		}),
 	);
+	await page.route(`**${api}/classes/1/computed-fields`, (route) =>
+		route.fulfill({
+			json: {
+				definitions: [
+					{
+						id: 1,
+						class_id: 1,
+						key: "dual_stack",
+						label: "Dual stack",
+						description: "The first interface supports IPv4 and IPv6.",
+						enabled: true,
+						revision: 2,
+						result_type: "boolean",
+						operation: { type: "all_present", paths: [["ipv4"], ["ipv6"]] },
+					},
+				],
+				state: { evaluation_revision: 4, rebuild_status: "ready" },
+			},
+		}),
+	);
 	await page.goto("/classes/1");
 	const panel = page.getByRole("region", {
 		name: "Discover fields",
@@ -207,6 +227,17 @@ test("class overview keeps discovery compact and jumps directly to computed fiel
 	});
 	await expect(computed).toBeInViewport();
 	await expect(page).toHaveURL(/#computed-fields$/);
+	const scopes = page.locator("#computed-fields").getByRole("article");
+	await expect(scopes).toHaveCount(2);
+	await expect(scopes.first()).toContainText("Dual stack");
+	await expect(
+		scopes.last().getByRole("button", { name: "New field" }),
+	).toBeInViewport();
+	const [shared, personal] = await scopes.evaluateAll((items) =>
+		items.map((item) => item.getBoundingClientRect().toJSON()),
+	);
+	expect(personal.top).toBeGreaterThanOrEqual(shared.bottom);
+	expect(personal.height).toBeLessThan(shared.height);
 	await page.reload();
 	await expect(panel).toContainText("115 matching fields");
 	await expect(computed).toBeInViewport();
@@ -1223,4 +1254,191 @@ test("mobile classes offer cards and a draggable, accessible preview", async ({
 	await expect(dialog).toBeHidden();
 	await page.getByRole("button", { name: "Full table" }).click();
 	await expect(page.getByRole("button", { name: "Cards" })).toBeVisible();
+});
+
+test("object sections group fields and retain full paths for edits and array searches", async ({
+	page,
+}) => {
+	await page.route(`**${api}/classes/1/1?include=computed`, (route) =>
+		route.fulfill({
+			json: {
+				...objects[0],
+				data: {
+					hardware: { model: "Rack", cores: 32 },
+					interfaces: Array.from({ length: 8 }, (_, i) => ({
+						name: `eth${i}`,
+					})),
+				},
+			},
+		}),
+	);
+	await page.route(`**${api}/remote-targets?*`, (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await page.goto("/objects/1/1");
+	const nav = page.getByRole("navigation", { name: "Object sections" });
+	await expect(nav.getByRole("link", { name: /Data fields 10/ })).toBeVisible();
+	const data = page.getByRole("region", { name: "Data fields", exact: true });
+	await expect(data.getByText("hardware", { exact: true })).toBeVisible();
+	await data.getByRole("button", { name: /Edit hardware\.cores\./ }).click();
+	await expect(page.getByLabel("Value for hardware.cores")).toBeVisible();
+	await page.keyboard.press("Escape");
+	const array = data.getByRole("button", {
+		name: /Open interfaces in the array inspector/,
+	});
+	await expect(array).toBeVisible();
+	const search = data.getByLabel("Filter object data fields");
+	await search.fill("interfaces[3]");
+	await expect(
+		data.getByRole("button", { name: "eth3", exact: true }),
+	).toBeVisible();
+	await expect(array).toBeHidden();
+	await search.clear();
+	await expect(array).toBeVisible();
+	await nav.getByRole("link", { name: "Computed values" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Computed values" }),
+	).toBeInViewport();
+	await expect(page.locator("#remote-invocations")).toContainText(
+		"0 available",
+	);
+	await expect(page.getByLabel("Search invocations")).toHaveCount(0);
+});
+
+test("collection sections show access first and keep move and permission changes optional", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await page.route(`**${api}/collections/7`, (route) =>
+		route.fulfill({ json: { ...collection, parent_collection_id: 1 } }),
+	);
+	for (const path of [
+		"ancestors",
+		"children",
+		"permissions/effective/principal/*",
+	]) {
+		await page.route(`**${api}/collections/7/${path}`, (route) =>
+			route.fulfill({ json: [] }),
+		);
+	}
+	await page.route(`**${api}/collections/7/permissions`, (route) =>
+		route.fulfill({
+			json: {
+				permissions: [
+					{
+						...base,
+						id: 4,
+						group_id: 2,
+						collection_id: 7,
+						has_read_collection: true,
+					},
+				],
+			},
+		}),
+	);
+	await page.route(`**${api}/remote-targets?*`, (route) =>
+		route.fulfill({
+			json: [
+				{
+					...base,
+					id: 1,
+					collection_id: 7,
+					name: "Check inventory",
+					method: "GET",
+					enabled: true,
+					allowed_subject_types: ["collection"],
+				},
+			],
+		}),
+	);
+	await page.goto("/collections/7");
+	const nav = page.getByRole("navigation", { name: "Collection sections" });
+	await expect(nav).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "Effective permissions for you" }),
+	).toBeInViewport();
+	const parent = page.getByLabel("Move under parent ID");
+	await expect(parent).toBeHidden();
+	await page
+		.getByText("Move collection", { exact: true })
+		.filter({ visible: true })
+		.click();
+	await expect(parent).toBeVisible();
+	await nav.getByRole("link", { name: /Direct permissions/ }).click();
+	await page.getByText("Edit permissions", { exact: true }).click();
+	const access = page.getByRole("button", {
+		name: "Read collection",
+		exact: true,
+	});
+	await expect(access).toHaveAttribute("aria-pressed", "true");
+	await access.click();
+	await expect(access).toHaveAttribute("aria-pressed", "false");
+	await page.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect(access).toHaveAttribute("aria-pressed", "true");
+	await nav.getByRole("link", { name: "Remote invocations" }).click();
+	const search = page.getByLabel("Search invocations");
+	await search.fill("missing target");
+	await expect(
+		page.getByText("No invocations match your search."),
+	).toBeVisible();
+	await search.clear();
+	await expect(
+		page.getByRole("heading", { name: "Check inventory" }),
+	).toBeVisible();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(
+		page.getByRole("button", { name: "Edit collection", exact: true }),
+	).toHaveCount(1);
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= innerWidth,
+		),
+	).toBe(true);
+});
+
+test("relation filters and export query controls line up and wrap on phones", async ({
+	page,
+}) => {
+	await page.route(`**${api}/relations/classes*`, (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await page.goto("/relations/classes?fromClassId=1");
+	const from = page.getByRole("combobox", { name: "From class" });
+	const to = page.getByRole("combobox", { name: "To class" });
+	const clear = page.getByRole("button", { name: "Clear filters" });
+	await expect(clear).toBeVisible();
+	const edges = async (control: typeof clear) =>
+		control.evaluate((el) => {
+			const rect = el.getBoundingClientRect();
+			return [Math.round(rect.top), Math.round(rect.bottom)];
+		});
+	expect(await edges(from)).toEqual(await edges(to));
+	expect(await edges(clear)).toEqual(await edges(to));
+	await clear.click();
+	await expect(from).toHaveValue("");
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(
+		page.getByRole("button", { name: "New class relation" }),
+	).toBeVisible();
+	expect(await edges(from)).toEqual(await edges(to));
+	await page.goto("/exports");
+	await page.getByRole("tab", { name: /One-off/ }).click();
+	await expect(
+		page.getByRole("heading", { name: "Latest result" }),
+	).toBeInViewport();
+	await page.getByText("Filters and sorting", { exact: true }).click();
+	await page.getByRole("button", { name: "Add filter", exact: true }).click();
+	await expect(page.getByLabel("Filter operator")).toBeVisible();
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= innerWidth,
+		),
+	).toBe(true);
+	await page.setViewportSize({ width: 1280, height: 720 });
+	const remove = page.getByRole("button", { name: "Remove", exact: true });
+	for (const label of ["Filter field", "Filter operator", "Filter value"]) {
+		expect(await edges(page.getByLabel(label, { exact: true }))).toEqual(
+			await edges(remove),
+		);
+	}
 });

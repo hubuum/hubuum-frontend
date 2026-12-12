@@ -542,9 +542,9 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 	}
 
 	return (
-		<section className="stack class-detail-page">
-			<header className="card class-detail-header">
-				<div className="class-detail-heading">
+		<section className="stack resource-detail-page">
+			<header className="card resource-detail-header">
+				<div className="resource-detail-heading">
 					<div className="detail-title-line">
 						<h1 className="detail-title">{classData.name}</h1>
 						<PeekButton
@@ -559,7 +559,7 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 							collectionName={classData.collection.name}
 						/>
 					</div>
-					<div className="class-detail-header-actions">
+					<div className="resource-detail-header-actions">
 						{!hasActiveEdits ? (
 							<button
 								type="button"
@@ -585,7 +585,7 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 						</Link>
 					</div>
 				</div>
-				<nav aria-label="Class sections" className="class-detail-nav">
+				<nav aria-label="Class sections" className="resource-detail-nav">
 					<div>
 						<a href="#class-field-discovery">Discover fields</a>
 						<a href="#computed-fields">Computed fields</a>
@@ -610,7 +610,7 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 					onSubmit={onSubmit}
 					onKeyDownCapture={onSubmitShortcut}
 				>
-					<div className="object-detail-list class-detail-field-grid">
+					<div className="object-detail-list resource-detail-field-grid">
 						<section
 							className={`object-detail-row${editingFields.includes("name") ? " is-editing" : ""}`}
 						>
@@ -733,7 +733,7 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 						</section>
 
 						<section
-							className={`object-detail-row class-description-row${editingFields.includes("description") ? " is-editing" : ""}`}
+							className={`object-detail-row resource-description-row${editingFields.includes("description") ? " is-editing" : ""}`}
 						>
 							<div className="object-detail-label">Description</div>
 							<div className="object-detail-body">
@@ -937,7 +937,7 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 								</button>
 							</div>
 						) : (
-							<p className="class-detail-record-times">
+							<p className="resource-detail-record-times">
 								<span>Created {formatTimestamp(classData.created_at)}</span>
 								<span>Updated {formatTimestamp(classData.updated_at)}</span>
 							</p>

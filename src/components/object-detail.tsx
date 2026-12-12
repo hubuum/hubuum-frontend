@@ -17,6 +17,7 @@ import {
 import { ClassDirectoryLookup } from "@/components/class-directory-lookup";
 import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
 import { CreateModal } from "@/components/create-modal";
+import { IconEdit } from "@/components/icon-edit";
 import { InlineFieldEditTrigger } from "@/components/inline-field-edit-trigger";
 import { ObjectDetailTracker } from "@/components/object-detail-tracker";
 import { PinButton } from "@/components/pin-button";
@@ -68,6 +69,7 @@ import {
 import {
 	collectLargeObjectPropertyArrays,
 	flattenObjectPropertyEntries,
+	groupPropertyEntries,
 	type ObjectPropertyArrayBranch,
 	type ObjectPropertyEntry,
 	type ObjectPropertyPathSegment,
@@ -499,12 +501,13 @@ function ObjectDataEditTrigger({
 }) {
 	return (
 		<InlineFieldEditTrigger
+			className="object-edit-field"
 			fieldLabel={path}
 			valueText={value}
 			onClick={onClick}
 			disabled={disabled}
 		>
-			Edit
+			<IconEdit />
 		</InlineFieldEditTrigger>
 	);
 }
@@ -580,12 +583,17 @@ function ComputedValueScope({
 		left.localeCompare(right),
 	);
 
+	if (!entries.length && !errorEntries.length) {
+		return (
+			<section className="card resource-empty">
+				<h3>{title}</h3>
+				<span className="muted">No enabled computed values.</span>
+			</section>
+		);
+	}
 	return (
 		<section className="card stack panel-card">
 			<h3>{title}</h3>
-			{entries.length === 0 && errorEntries.length === 0 ? (
-				<p className="muted">No enabled computed values.</p>
-			) : null}
 			{entries.length > 0 ? (
 				<dl className="object-property-grid object-property-grid--data">
 					{entries.map(([key, value]) => (
@@ -1665,6 +1673,7 @@ export function ObjectDetail({
 	function renderDataPropertyEntry(
 		entry: ObjectPropertyEntry,
 		keyPrefix: string,
+		name = entry.label,
 	) {
 		const canEditInline =
 			canEditObject &&
@@ -1678,7 +1687,18 @@ export function ObjectDetail({
 		return (
 			<ObjectPropertyItem
 				key={`${keyPrefix}:${entry.id}`}
-				label={entry.label}
+				label={
+					name === entry.label ? (
+						name
+					) : (
+						<span title={entry.label}>
+							<span className="sr-only">
+								{entry.label.slice(0, -name.length)}
+							</span>
+							{name}
+						</span>
+					)
+				}
 				className={`object-property-item--data${isActive ? " object-property-item--data-editing" : ""} object-property-item--${entry.kind}`}
 			>
 				{isActive ? (
@@ -1723,46 +1743,44 @@ export function ObjectDetail({
 	}
 
 	function renderDataPropertyRows() {
-		if (normalizedDataFilter || largeArrayBranches.length === 0) {
-			return visibleDataProperties.map((entry) =>
-				renderDataPropertyEntry(entry, "data"),
-			);
-		}
-
-		const branchByEntryId = new Map<string, ObjectPropertyArrayBranch>();
-		for (const branch of largeArrayBranches) {
-			for (const entry of branch.entries) {
-				branchByEntryId.set(entry.id, branch);
-			}
-		}
-		const renderedBranchIds = new Set<string>();
-		const rows: ReactNode[] = [];
-
-		for (const entry of flattenedData.entries) {
-			const branch = branchByEntryId.get(entry.id);
-			if (!branch) {
-				rows.push(renderDataPropertyEntry(entry, "data"));
-				continue;
-			}
-			if (renderedBranchIds.has(branch.id)) {
-				continue;
-			}
-			renderedBranchIds.add(branch.id);
-
-			rows.push(
-				<ObjectArrayBranchRow
-					key={`array:${branch.id}`}
-					branch={branch}
-					onClick={() => openArrayInspector(branch.id)}
-				/>,
-			);
-		}
-
-		return rows;
+		// A search includes the individual values inside collapsed arrays.
+		const branches = normalizedDataFilter ? [] : largeArrayBranches;
+		const collapsed = new Set(branches.flatMap((branch) => branch.entries));
+		const groups = groupPropertyEntries(
+			visibleDataProperties.filter((entry) => !collapsed.has(entry)),
+		);
+		return (
+			<>
+				{groups.map(({ id, path, fields }) => (
+					<div key={id} className="object-data-group">
+						{path ? <div className="object-data-path">{path}</div> : null}
+						<dl
+							className="object-property-grid object-property-grid--data"
+							aria-label={path || undefined}
+						>
+							{fields.map(({ entry, name }) =>
+								renderDataPropertyEntry(entry, "data", name),
+							)}
+						</dl>
+					</div>
+				))}
+				{branches.length ? (
+					<dl className="object-property-grid object-property-grid--data">
+						{branches.map((branch) => (
+							<ObjectArrayBranchRow
+								key={branch.id}
+								branch={branch}
+								onClick={() => openArrayInspector(branch.id)}
+							/>
+						))}
+					</dl>
+				) : null}
+			</>
+		);
 	}
 
 	return (
-		<section className="stack">
+		<section className="stack resource-detail-page">
 			<ObjectDetailTracker
 				objectId={objectId}
 				objectName={objectData.name}
@@ -1807,11 +1825,11 @@ export function ObjectDetail({
 				onSubmit={onSubmit}
 				onKeyDownCapture={onSubmitShortcut}
 			>
-				<header className="object-record-toolbar">
-					<div className="object-record-heading">
-						<div className="object-record-title-row">
+				<header className="resource-detail-header">
+					<div className="resource-detail-heading">
+						<div className="detail-title-line">
 							<h1
-								className="object-record-title"
+								className="detail-title object-record-title"
 								ref={objectHeadingRef}
 								tabIndex={-1}
 							>
@@ -1843,28 +1861,43 @@ export function ObjectDetail({
 								className={currentClass?.name}
 							/>
 						</div>
-						<span className="muted">
-							{flattenedData.entries.length}
-							{flattenedData.truncated ? "+" : ""} data field
-							{flattenedData.entries.length === 1 ? "" : "s"} ·{" "}
-							{relatedObjects.length} connection
-							{relatedObjects.length === 1 ? "" : "s"} loaded
-						</span>
+						<div className="resource-detail-header-actions">
+							<Link
+								className="link-chip"
+								href={`/objects/${classId}/${objectId}/graph`}
+							>
+								Neighborhood graph
+							</Link>
+							<Link
+								className="link-chip"
+								href={resourceHistoryHref({
+									type: "object",
+									classId,
+									objectId,
+								})}
+							>
+								Browse history
+							</Link>
+						</div>
 					</div>
-					<div className="object-record-actions">
-						<Link
-							className="link-chip"
-							href={`/objects/${classId}/${objectId}/graph`}
-						>
-							Neighborhood graph
-						</Link>
-						<Link
-							className="link-chip"
-							href={resourceHistoryHref({ type: "object", classId, objectId })}
-						>
-							Browse history
-						</Link>
-						<div className="object-record-times">
+					<nav className="resource-detail-nav" aria-label="Object sections">
+						<div>
+							<a href="#object-data">
+								Data fields{" "}
+								<span className="detail-count">
+									{flattenedData.entries.length}
+									{flattenedData.truncated ? "+" : ""}
+								</span>
+							</a>
+							<a href="#object-connections">
+								Connections{" "}
+								<span className="detail-count">{relatedObjects.length}</span>
+							</a>
+							<a href="#object-computed">Computed values</a>
+							<a href="#remote-invocations">Remote invocations</a>
+							<a href="#resource-activity">Audit and history</a>
+						</div>
+						<p className="resource-detail-record-times">
 							<span>
 								Created{" "}
 								<time dateTime={objectData.created_at}>
@@ -1877,8 +1910,8 @@ export function ObjectDetail({
 									{formatTimestamp(objectData.updated_at)}
 								</time>
 							</span>
-						</div>
-					</div>
+						</p>
+					</nav>
 				</header>
 
 				{editAccessMessage ? (
@@ -2073,6 +2106,7 @@ export function ObjectDetail({
 					</section>
 
 					<section
+						id="object-data"
 						className={`object-property-section object-property-section--data${isEditingData ? " is-editing" : ""}`}
 						aria-labelledby="object-data-heading"
 					>
@@ -2090,7 +2124,7 @@ export function ObjectDetail({
 								</div>
 								{canEditObject ? (
 									<p className="object-data-edit-guidance">
-										Click a field to edit · Enter saves the field · Esc cancels
+										Use the pencil to edit · Enter saves the field · Esc cancels
 									</p>
 								) : null}
 							</div>
@@ -2246,9 +2280,7 @@ export function ObjectDetail({
 									</div>
 								) : null}
 								{visibleDataProperties.length ? (
-									<dl className="object-property-grid object-property-grid--data object-property-grid--data-editing">
-										{renderDataPropertyRows()}
-									</dl>
+									renderDataPropertyRows()
 								) : (
 									<div className="object-property-empty">
 										No data fields match “{dataFieldFilter}”.
@@ -2368,9 +2400,7 @@ export function ObjectDetail({
 						) : (
 							<>
 								{visibleDataProperties.length ? (
-									<dl className="object-property-grid object-property-grid--data">
-										{renderDataPropertyRows()}
-									</dl>
+									renderDataPropertyRows()
 								) : (
 									<div className="object-property-empty">
 										No data fields match “{dataFieldFilter}”.
@@ -2738,7 +2768,11 @@ export function ObjectDetail({
 				) : null}
 			</form>
 
-			<section className="stack" aria-labelledby="object-computed-heading">
+			<section
+				id="object-computed"
+				className="stack"
+				aria-labelledby="object-computed-heading"
+			>
 				<header className="relations-toolbar">
 					<h2 id="object-computed-heading">Computed values</h2>
 					<Link
@@ -2754,7 +2788,7 @@ export function ObjectDetail({
 						{objectData.computed.shared.revision} is being materialized.
 					</div>
 				) : null}
-				<div className="grid cols-2">
+				<div className="stack object-computed-values">
 					<ComputedValueScope
 						title={`Shared · revision ${objectData.computed.shared.revision}`}
 						values={objectData.computed.shared.values}

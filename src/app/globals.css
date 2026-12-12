@@ -2514,22 +2514,6 @@ body.modal-open {
 	flex: 1 1 260px;
 }
 
-.relation-filters {
-	min-inline-size: 0;
-	margin: 0;
-	padding: 0.75rem 0;
-	border-top: 1px solid var(--line);
-	border-right: 0;
-	border-bottom: 1px solid var(--line);
-	border-left: 0;
-}
-
-.relation-filters .control-field {
-	min-width: min(220px, 100%);
-	max-width: 320px;
-	flex-basis: 220px;
-}
-
 .relation-scope-card {
 	gap: 0.75rem;
 }
@@ -3044,37 +3028,6 @@ button.object-create-add-field span {
 	padding: 0.8rem;
 }
 
-.object-record-toolbar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.75rem;
-	min-height: 2.5rem;
-	padding: 0.05rem 0.15rem 0.55rem;
-	border-bottom: 1px solid var(--line);
-	flex-wrap: wrap;
-}
-
-.object-record-heading,
-.object-record-actions,
-.object-record-times {
-	display: flex;
-	align-items: center;
-	gap: 0.65rem;
-	flex-wrap: wrap;
-}
-
-.object-record-heading {
-	min-width: 0;
-}
-
-.object-record-title-row {
-	display: flex;
-	align-items: center;
-	gap: 0.35rem;
-	min-width: 0;
-}
-
 .object-record-title {
 	display: flex;
 	align-items: baseline;
@@ -3099,34 +3052,6 @@ button.object-create-add-field span {
 
 .object-record-title-separator {
 	color: var(--muted);
-}
-
-.object-record-heading .muted,
-.object-record-times {
-	font-size: 0.74rem;
-}
-
-.object-record-actions {
-	margin-left: auto;
-	justify-content: flex-end;
-}
-
-.object-record-times {
-	color: var(--muted);
-}
-
-.object-record-times span {
-	white-space: nowrap;
-}
-
-.object-record-times span + span {
-	padding-left: 0.65rem;
-	border-left: 1px solid var(--line);
-}
-
-.object-record-times time {
-	color: var(--ink);
-	font-weight: 650;
 }
 
 .object-property-surface {
@@ -3276,7 +3201,7 @@ button.object-create-add-field span {
 }
 
 .object-fact-grid--core {
-	grid-template-columns: repeat(5, minmax(0, 1fr));
+	grid-template-columns: 1.3fr 2fr 1fr 1fr;
 }
 
 .object-property-grid--data,
@@ -3299,10 +3224,11 @@ button.object-create-add-field span {
 		inset 0 -1px 0 var(--line);
 }
 
-.object-fact--wide {
-	grid-column: span 2;
+.object-fact {
+	grid-template-columns: auto minmax(0, 1fr);
+	padding-block: 0.25rem;
+	gap: 0.35rem;
 }
-
 .object-fact.is-editing,
 .object-property-item:focus-within {
 	background: color-mix(in oklab, var(--accent-soft) 32%, var(--card));
@@ -3418,6 +3344,10 @@ button.object-create-add-field span {
 	white-space: pre-wrap;
 }
 
+.object-fact--wide .inline-field-edit-trigger-value {
+	display: block;
+}
+
 .inline-field-edit-trigger--complex {
 	align-items: flex-start;
 	min-height: 4rem;
@@ -3475,8 +3405,7 @@ button.object-create-add-field span {
 	line-height: 1.4;
 }
 
-.object-property-item--data dd > span,
-.object-fact-display-value {
+.object-property-item--data dd > span[title] {
 	display: -webkit-box;
 	overflow: hidden;
 	-webkit-box-orient: vertical;
@@ -3494,6 +3423,7 @@ button.object-create-add-field span {
 }
 
 .object-fact-display-value {
+	display: block;
 	min-width: 0;
 	line-height: 1.4;
 	overflow-wrap: anywhere;
@@ -3801,7 +3731,7 @@ button.object-property-json-action > span:last-child {
 
 @container (max-width: 1100px) {
 	.object-fact-grid--core {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
 
@@ -3818,10 +3748,6 @@ button.object-property-json-action > span:last-child {
 
 	.object-data-add-actions {
 		justify-content: flex-end;
-	}
-
-	.object-fact--wide {
-		grid-column: auto;
 	}
 }
 
@@ -4893,8 +4819,8 @@ body.is-resizing-table-column * {
 	width: auto;
 }
 
-.table-relation-endpoint-column {
-	width: 16rem;
+#object-relations-table .table-relation-endpoint-column {
+	width: 55%;
 }
 
 .table-relation-label-column {
@@ -6252,42 +6178,45 @@ button.table-sort-button:hover {
 	align-items: start;
 }
 
-.export-workspace {
-	gap: 1.2rem;
+.export-workspace,
+.export-workspace-panel > [role="tabpanel"],
+.export-workspace .report-catalog,
+#export-panel-one-off form.stack {
+	gap: 0.7rem;
+	grid-template-columns: minmax(0, 1fr);
 }
-
 .export-page-header {
 	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: 1rem;
+	align-items: center;
+	gap: 0.55rem 1rem;
+	flex-wrap: wrap;
 }
-
-.export-page-header > .stack {
-	max-width: 52rem;
+.export-page-header h2 {
+	font-size: 1.4rem;
+	margin: 0;
 }
-
 .export-workspace-tabs {
-	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: 0.55rem;
-	padding: 0.35rem;
+	display: flex;
+	gap: 0.2rem;
+	padding: 0.2rem;
 	border: 1px solid var(--line);
-	border-radius: 16px;
+	border-radius: 12px;
 	background: var(--bg-highlight);
 }
-
 .export-workspace-tabs button {
-	display: grid;
-	gap: 0.15rem;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
 	min-width: 0;
-	padding: 0.7rem 0.9rem;
+	min-height: 2.15rem;
+	padding: 0.3rem 0.8rem;
 	border: 1px solid transparent;
+	border-radius: 9px;
 	background: transparent;
 	color: var(--muted);
-	text-align: left;
+	font-size: 0.88rem;
 }
-
 .export-workspace-tabs button:hover {
 	filter: none;
 	border-color: var(--line);
@@ -6296,10 +6225,8 @@ button.table-sort-button:hover {
 }
 
 .export-workspace-tabs button.is-active {
-	border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
-	background: var(--card);
-	box-shadow: var(--shadow);
-	color: var(--ink);
+	background: var(--accent-soft);
+	color: var(--accent-strong);
 }
 
 .export-workspace-tabs button span {
@@ -6437,20 +6364,14 @@ button.table-sort-button:hover {
 	display: grid;
 	grid-template-columns: minmax(260px, 1fr) minmax(220px, 0.6fr) auto;
 	align-items: end;
-	gap: 0.75rem;
-	padding: 0.85rem;
-	border: 1px solid var(--line);
-	border-radius: 14px;
-	background: var(--bg-highlight);
+	gap: 0.65rem;
 }
 
 .export-template-count {
-	padding-bottom: 0.7rem;
+	display: flex;
+	align-items: center;
+	min-height: var(--single-line-control-height, 2.5rem);
 	white-space: nowrap;
-}
-
-.report-catalog {
-	gap: 1rem;
 }
 
 .report-card-grid {
@@ -6490,7 +6411,7 @@ button.table-sort-button:hover {
 
 .report-card-title-row {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: space-between;
 	gap: 0.75rem;
 }
@@ -6500,6 +6421,7 @@ button.table-sort-button:hover {
 }
 
 .report-card h4 {
+	margin: 0;
 	font-size: 1.05rem;
 }
 
@@ -8259,12 +8181,6 @@ button.token-revoke-button {
 	align-content: start;
 }
 
-.computed-scope-card-heading {
-	display: grid;
-	align-content: start;
-	gap: 0.55rem;
-}
-
 .relations-toolbar {
 	display: flex;
 	justify-content: space-between;
@@ -9388,14 +9304,9 @@ html[data-theme="dark"] .status-pill--accent {
 		grid-template-columns: 1fr;
 	}
 
-	.export-page-header,
 	.export-workspace .template-card-header {
 		flex-direction: column;
 		grid-template-columns: 1fr;
-	}
-
-	.export-page-header {
-		display: flex;
 	}
 
 	.template-card-side {
@@ -9408,10 +9319,6 @@ html[data-theme="dark"] .status-pill--accent {
 
 	.export-template-toolbar {
 		grid-template-columns: 1fr;
-	}
-
-	.export-template-count {
-		padding-bottom: 0;
 	}
 
 	.panel-header {
@@ -9429,14 +9336,13 @@ html[data-theme="dark"] .status-pill--accent {
 
 @media (max-width: 620px) {
 	.export-workspace-tabs {
-		display: flex;
-		overflow-x: auto;
+		width: 100%;
 	}
 
 	.export-workspace-tabs button {
-		flex: 1 0 6.5rem;
-		padding: 0.65rem 0.55rem;
-		text-align: center;
+		flex: 1 1 auto;
+		padding-inline: 0.2rem;
+		font-size: 0.79rem;
 	}
 
 	.export-workspace-tabs button small {
@@ -9497,16 +9403,12 @@ html[data-theme="dark"] .status-pill--accent {
 	opacity: 1;
 }
 
-.object-record-title-row .pin-button-inline,
 .detail-title-line .pin-button-inline {
 	margin-left: 0;
 	color: var(--accent);
 	opacity: 0.82;
 }
 
-.object-record-title-row .pin-button-inline:hover,
-.object-record-title-row .pin-button-inline:focus-visible,
-.object-record-title-row .pin-button-inline[aria-label^="Unpin"],
 .detail-title-line .pin-button-inline:hover,
 .detail-title-line .pin-button-inline:focus-visible,
 .detail-title-line .pin-button-inline[aria-label^="Unpin"] {
@@ -11739,27 +11641,6 @@ button.atmosphere-option.is-selected {
 	.object-create-data-invalid {
 		align-items: stretch;
 		flex-direction: column;
-	}
-
-	.object-record-toolbar {
-		align-items: flex-start;
-	}
-
-	.object-record-actions {
-		width: 100%;
-		margin-left: 0;
-		justify-content: space-between;
-	}
-
-	.object-record-times {
-		align-items: flex-start;
-		flex-direction: column;
-		gap: 0.2rem;
-	}
-
-	.object-record-times span + span {
-		padding-left: 0;
-		border-left: 0;
 	}
 
 	.object-edit-dock {

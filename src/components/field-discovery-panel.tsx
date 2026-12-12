@@ -72,7 +72,7 @@ export function FieldDiscoveryPanel({ classId }: { classId: number }) {
 			className="card stack class-discovery"
 			aria-labelledby={`${id}-heading`}
 		>
-			<header className="class-detail-heading">
+			<header className="resource-detail-heading">
 				<h2 id={`${id}-heading`}>Discover fields</h2>
 				{query.data ? (
 					<span role="status">{fields.length} matching fields</span>

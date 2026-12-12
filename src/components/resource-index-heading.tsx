@@ -40,6 +40,7 @@ export function ResourceIndexHeading({
 	}
 
 	const objects = createSection === "objects";
+	const compact = objects || createSection === "relations";
 	const count = summary.length ? (
 		<span
 			className="resource-index-summary"
@@ -67,7 +68,7 @@ export function ResourceIndexHeading({
 			title={createLabel}
 		>
 			<IconPlus />
-			{!objects ? (
+			{!compact ? (
 				<span className="create-button-text">{createLabel}</span>
 			) : null}
 		</button>
@@ -77,7 +78,7 @@ export function ResourceIndexHeading({
 		<div className="resource-index-heading">
 			<h2 className={objects ? "sr-only" : undefined}>{title}</h2>
 			{context}
-			{objects ? (
+			{compact ? (
 				<div className="object-count-create">
 					<span aria-hidden="true">(</span>
 					{pageSizePicker ? (

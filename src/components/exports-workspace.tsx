@@ -865,83 +865,68 @@ export function ExportsWorkspace() {
 				/>
 			) : null}
 			<header className="export-page-header">
-				<div className="stack action-card-header">
-					<h2>Open reports and retrieve exports</h2>
-					<p className="muted">
-						View saved reports in one click, refresh them when needed, or open
-						the full controls for a customized run.
-					</p>
-				</div>
-				{activeView === "templates" ? (
-					<button type="button" onClick={openCreateTemplate}>
-						Create new template
+				<h2>Exports</h2>
+				<div
+					className="export-workspace-tabs"
+					role="tablist"
+					aria-label="Export workspace"
+				>
+					<button
+						type="button"
+						id="export-tab-run"
+						role="tab"
+						aria-selected={activeView === "run"}
+						aria-controls="export-panel-run"
+						tabIndex={activeView === "run" ? 0 : -1}
+						className={activeView === "run" ? "is-active" : ""}
+						onClick={() => setActiveView("run")}
+						onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "run")}
+					>
+						<span>Reports</span>
 					</button>
-				) : null}
+					<button
+						type="button"
+						id="export-tab-one-off"
+						role="tab"
+						aria-selected={activeView === "one-off"}
+						aria-controls="export-panel-one-off"
+						tabIndex={activeView === "one-off" ? 0 : -1}
+						className={activeView === "one-off" ? "is-active" : ""}
+						onClick={() => setActiveView("one-off")}
+						onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "one-off")}
+					>
+						<span>One-off</span>
+					</button>
+					<button
+						type="button"
+						id="export-tab-templates"
+						role="tab"
+						aria-selected={activeView === "templates"}
+						aria-controls="export-panel-templates"
+						tabIndex={activeView === "templates" ? 0 : -1}
+						className={activeView === "templates" ? "is-active" : ""}
+						onClick={() => setActiveView("templates")}
+						onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "templates")}
+					>
+						<span>Templates</span>
+						<small>{templates.length} saved</small>
+					</button>
+					<button
+						type="button"
+						id="export-tab-history"
+						role="tab"
+						aria-selected={activeView === "history"}
+						aria-controls="export-panel-history"
+						tabIndex={activeView === "history" ? 0 : -1}
+						className={activeView === "history" ? "is-active" : ""}
+						onClick={() => setActiveView("history")}
+						onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "history")}
+					>
+						<span>History</span>
+						<small>{reportRuns.length} recent</small>
+					</button>
+				</div>
 			</header>
-
-			<div
-				className="export-workspace-tabs"
-				role="tablist"
-				aria-label="Export workspace"
-			>
-				<button
-					type="button"
-					id="export-tab-run"
-					role="tab"
-					aria-selected={activeView === "run"}
-					aria-controls="export-panel-run"
-					tabIndex={activeView === "run" ? 0 : -1}
-					className={activeView === "run" ? "is-active" : ""}
-					onClick={() => setActiveView("run")}
-					onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "run")}
-				>
-					<span>Reports</span>
-					<small>View and refresh</small>
-				</button>
-				<button
-					type="button"
-					id="export-tab-one-off"
-					role="tab"
-					aria-selected={activeView === "one-off"}
-					aria-controls="export-panel-one-off"
-					tabIndex={activeView === "one-off" ? 0 : -1}
-					className={activeView === "one-off" ? "is-active" : ""}
-					onClick={() => setActiveView("one-off")}
-					onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "one-off")}
-				>
-					<span>One-off</span>
-					<small>Ad-hoc JSON</small>
-				</button>
-				<button
-					type="button"
-					id="export-tab-templates"
-					role="tab"
-					aria-selected={activeView === "templates"}
-					aria-controls="export-panel-templates"
-					tabIndex={activeView === "templates" ? 0 : -1}
-					className={activeView === "templates" ? "is-active" : ""}
-					onClick={() => setActiveView("templates")}
-					onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "templates")}
-				>
-					<span>Templates</span>
-					<small>{templates.length} saved</small>
-				</button>
-				<button
-					type="button"
-					id="export-tab-history"
-					role="tab"
-					aria-selected={activeView === "history"}
-					aria-controls="export-panel-history"
-					tabIndex={activeView === "history" ? 0 : -1}
-					className={activeView === "history" ? "is-active" : ""}
-					onClick={() => setActiveView("history")}
-					onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "history")}
-				>
-					<span>History</span>
-					<small>{reportRuns.length} recent</small>
-				</button>
-			</div>
-
 			<div className="export-workspace-panel">
 				{activeView === "templates" ? (
 					<section
@@ -954,13 +939,11 @@ export function ExportsWorkspace() {
 							<div className="panel-header">
 								<div className="stack action-card-header">
 									<h3>Template library</h3>
-									<p className="muted">
-										Create and deliberately maintain report definitions and
-										reusable fragments. Daily report use lives under Reports.
-									</p>
 								</div>
+								<button type="button" onClick={openCreateTemplate}>
+									Create new template
+								</button>
 							</div>
-
 							{templatesQuery.isLoading ? (
 								<div className="muted">Loading templates...</div>
 							) : null}
@@ -1124,14 +1107,14 @@ export function ExportsWorkspace() {
 												? "Saved reports"
 												: "One-off JSON export"}
 										</h3>
-										<p className="muted">
-											{activeView === "run"
-												? "View the latest acceptable result, explicitly refresh it, or change only this run."
-												: "Keep the full ad-hoc query, hydration, and limit controls for work that should not become a template."}
-										</p>
 									</div>
+									{activeView === "one-off" &&
+									(activeReportTask || lastResult) ? (
+										<a className="row-link" href="#export-latest">
+											Latest result ↓
+										</a>
+									) : null}
 								</div>
-
 								{!templatesQuery.isLoading &&
 								!templatesQuery.isError &&
 								runnableTemplates.length === 0 &&
@@ -1340,6 +1323,7 @@ export function ExportsWorkspace() {
 																return (
 																	<div key={filter.id} className="query-row">
 																		<select
+																			aria-label="Filter field"
 																			value={filter.field}
 																			onChange={(event) => {
 																				const nextField =
@@ -1373,6 +1357,7 @@ export function ExportsWorkspace() {
 																			))}
 																		</select>
 																		<select
+																			aria-label="Filter operator"
 																			value={filter.operator}
 																			onChange={(event) =>
 																				setBuilderFilters((current) =>
@@ -1394,6 +1379,7 @@ export function ExportsWorkspace() {
 																			))}
 																		</select>
 																		<input
+																			aria-label="Filter value"
 																			value={filter.value}
 																			onChange={(event) =>
 																				setBuilderFilters((current) =>
@@ -1443,6 +1429,7 @@ export function ExportsWorkspace() {
 															{builderSorts.map((sort) => (
 																<div key={sort.id} className="query-row">
 																	<select
+																		aria-label="Sort field"
 																		value={sort.field}
 																		onChange={(event) =>
 																			setBuilderSorts((current) =>
@@ -1464,6 +1451,7 @@ export function ExportsWorkspace() {
 																		))}
 																	</select>
 																	<select
+																		aria-label="Sort direction"
 																		value={sort.direction}
 																		onChange={(event) =>
 																			setBuilderSorts((current) =>
@@ -1740,10 +1728,6 @@ export function ExportsWorkspace() {
 								<div className="panel-header">
 									<div className="stack action-card-header">
 										<h3>Recent export runs</h3>
-										<p className="muted">
-											Review every recent outcome and retrieve output while it
-											is still stored.
-										</p>
 									</div>
 									<TableExportMenu
 										view={reportRunsExportView}
@@ -1879,17 +1863,15 @@ export function ExportsWorkspace() {
 						) : null}
 
 						{activeView === "one-off" ? (
-							<article className="card stack panel-card">
+							<article id="export-latest" className="card stack panel-card">
 								<div className="panel-header">
-									<div className="stack action-card-header">
-										<h3>Latest result</h3>
-										<p className="muted">
-											Progress and output for the export you most recently
-											started or opened from History.
-										</p>
-									</div>
+									<h3>Latest result</h3>
+									{!activeReportTask && !lastResult ? (
+										<span className="muted">
+											Run an export or open a result from History.
+										</span>
+									) : null}
 								</div>
-
 								{activeReportTask ? (
 									<div className="preview-meta">
 										<span>Task #{activeReportTask.id}</span>
@@ -1979,12 +1961,6 @@ export function ExportsWorkspace() {
 									<div className="muted">Loading stored output...</div>
 								) : null}
 
-								{!activeReportTask && !lastResult ? (
-									<EmptyState
-										title="No export selected"
-										description="Run an export above, or open one from History to preview its output here."
-									/>
-								) : null}
 								{lastResult && lastResultView ? (
 									<div className="stack">
 										<div className="result-toolbar">

@@ -726,9 +726,12 @@ metadata\.owner    -> literal key { "metadata.owner": ... }
 path\\.segment     -> literal key { "path\\segment": ... }
 ```
 
-On an object detail page, editable values in this flattened grid open a focused,
-type-aware control when clicked. Enter saves that field immediately; Escape
-closes the control without changing its value. Text, numbers, booleans, nulls,
+On an object page, the links at the top jump to data fields, connections,
+computed values, remote invocations, and history. Fields are grouped by parent
+path. Search matches full paths and values, including items in collapsed arrays.
+Select a value for field actions, or use its pencil to open the type-aware
+editor. Enter saves that field immediately. Escape closes the editor without
+changing its value. Text, numbers, booleans, nulls,
 empty objects, and empty arrays retain their JSON types unless the user
 explicitly changes the type. Focused and data-only saves use guarded RFC 6902
 JSON Patch operations, so unrelated concurrent data edits compose and a stale
@@ -740,11 +743,10 @@ data-only saves into granular guarded patch operations. Read-only users get a
 plain raw JSON view. Arrays are replaced atomically at their own path, and
 unusually large edits fall back to a guarded whole-document replacement.
 
-Directly editable values on object, class, and collection detail pages use the
-same whole-field edit target instead of a separate pencil or Edit control. This
-includes names, descriptions, collection selectors, schema validation, and JSON
-schema. Opening one focuses its editor immediately, and Escape restores the
-draft. Permission-gated hierarchy moves remain a separate collection operation.
+Select a name, description, collection selector, schema validation setting,
+or JSON schema directly to edit it on an object, class, or collection page.
+Opening one focuses its editor immediately, and Escape restores the draft.
+Permission-gated hierarchy moves remain a separate collection operation.
 
 ## Discover fields and suggest schemas
 
@@ -848,10 +850,10 @@ moving non-root collections to another visible parent. The root collection
 cannot be moved or deleted, and collections with direct children must have those
 children moved or deleted before the collection can be deleted.
 
-Collection permission management distinguishes direct rows from effective
-permissions. Direct rows are editable on the collection detail page. Effective
-permissions include inherited grants from ancestor collections and are shown as
-read-only context for the current principal.
+On the collection page, expand **Move collection** to choose a new parent.
+**Effective permissions** shows your direct and inherited grants. Under
+**Direct permissions**, expand **Edit permissions** for a group to change its
+grants if you have access. Save or cancel changes for each group separately.
 
 Collection names are unique among siblings, not globally. UI selectors prefer
 path-aware labels where the API uses collection IDs. Import overrides still use

@@ -805,7 +805,7 @@ html[data-design-variant="v6"] .workspace-hero-copy h2 {
 	opacity: 0;
 	cursor: pointer;
 }
-.objects-resource-index
+:is(.objects-resource-index, .relations-index)
 	.table-header
 	.object-count-create
 	.resource-index-create {
@@ -819,7 +819,10 @@ html[data-design-variant="v6"] .workspace-hero-copy h2 {
 	margin: 0 0.15rem;
 	border-radius: 50%;
 }
-.objects-resource-index .object-count-create .resource-index-create svg {
+:is(.objects-resource-index, .relations-index)
+	.object-count-create
+	.resource-index-create
+	svg {
 	flex: none;
 	width: 1.25rem;
 	height: 1.25rem;
@@ -828,7 +831,7 @@ html[data-design-variant="v6"] .workspace-hero-copy h2 {
 	.object-page-size {
 		min-height: 44px;
 	}
-	.objects-resource-index
+	:is(.objects-resource-index, .relations-index)
 		.table-header
 		.object-count-create
 		.resource-index-create {

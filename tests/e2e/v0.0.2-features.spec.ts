@@ -805,7 +805,7 @@ test.describe("v0.0.3 server features", () => {
 			await expect(
 				page.getByText("Connection paths and filters", { exact: true }),
 			).toHaveCount(0);
-			await expect(page.locator(".object-record-heading .eyebrow")).toHaveCount(
+			await expect(page.locator(".resource-detail-heading .eyebrow")).toHaveCount(
 				0,
 			);
 			await expect(
@@ -846,7 +846,7 @@ test.describe("v0.0.3 server features", () => {
 			).toBeVisible();
 			await expect(
 				page.getByText(
-					"Click a field to edit · Enter saves the field · Esc cancels",
+					"Use the pencil to edit · Enter saves the field · Esc cancels",
 					{ exact: true },
 				),
 			).toBeVisible();

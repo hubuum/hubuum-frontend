@@ -12,6 +12,7 @@ import {
 	useState,
 } from "react";
 import { BrandMark } from "@/components/brand-mark";
+import { IconEdit } from "@/components/icon-edit";
 import { KeyboardHelp } from "@/components/keyboard-help";
 import { LogoutButton } from "@/components/logout-button";
 import { ToastContainer } from "@/components/toast-container";
@@ -455,17 +456,6 @@ function IconDelete() {
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<path
 				d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM8 9h8v10H8zm7.5-5-1-1h-5l-1 1H5v2h14V4z"
-				fill="currentColor"
-			/>
-		</svg>
-	);
-}
-
-function IconEdit() {
-	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="m4 16.8 8.9-8.9 3.2 3.2-8.9 8.9H4Zm10-10 1.8-1.8a1.8 1.8 0 0 1 2.5 0l.7.7a1.8 1.8 0 0 1 0 2.5l-1.8 1.8Z"
 				fill="currentColor"
 			/>
 		</svg>
@@ -2058,7 +2048,9 @@ export function AppShell({
 					<IconEdit />
 					<span className="fab-text">{editLabel}</span>
 				</button>
-			) : createSection && createSection !== "objects" ? (
+			) : createSection &&
+				createSection !== "objects" &&
+				createSection !== "relations" ? (
 				<button
 					type="button"
 					className="fab fab--extended fab--create"
