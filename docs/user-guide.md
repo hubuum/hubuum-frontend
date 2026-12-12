@@ -914,9 +914,9 @@ stored in browser storage. Explicit one-time API-token creation retains its
 existing reveal-and-dismiss interface.
 
 See [session security](session-security.md#project-6-browser-authentication) for
-registered return targets, verified TLS and deployment requirements. Provider
-administration is delivered separately under frontend #198. These project
-features do not change the released server compatibility target.
+registered return targets, verified TLS and deployment requirements. See
+[runtime security administration](session-security.md#runtime-security-administration)
+for provider verification and activation.
 
 Runtime Treetop activation preserves the configured local accounts. While the
 remote policy service is unavailable, privileged access fails closed; new login
