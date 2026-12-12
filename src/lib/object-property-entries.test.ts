@@ -3,7 +3,28 @@ import { describe, expect, it } from "vitest";
 import {
 	collectLargeObjectPropertyArrays,
 	flattenObjectPropertyEntries,
+	groupPropertyEntries,
 } from "@/lib/object-property-entries";
+
+it("groups display labels without splitting literal dots or array indexes", () => {
+	const { entries } = flattenObjectPropertyEntries({
+		"facts.cpu": { model: "one" },
+		facts: { cpu: [{ model: "two", cores: 4 }] },
+	});
+	const groups = groupPropertyEntries(entries);
+	expect(
+		groups.map(({ path, fields }) => [path, fields.map((field) => field.name)]),
+	).toEqual([
+		["facts.cpu[0]", ["cores", "model"]],
+		["facts\\.cpu", ["model"]],
+	]);
+	expect(groups[0].fields[0].entry.segments).toEqual([
+		"facts",
+		"cpu",
+		0,
+		"cores",
+	]);
+});
 
 describe("flattenObjectPropertyEntries", () => {
 	it("flattens nested records and arrays in deterministic key order", () => {

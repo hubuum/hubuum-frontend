@@ -106,6 +106,30 @@ function formatPath(segments: readonly ObjectPropertyPathSegment[]): string {
 	return path;
 }
 
+/** Group by the actual parent segments so literal dots and array indexes stay distinct. */
+export function groupPropertyEntries(entries: readonly ObjectPropertyEntry[]) {
+	const groups = new Map<
+		string,
+		{
+			id: string;
+			path: string;
+			fields: { entry: ObjectPropertyEntry; name: string }[];
+		}
+	>();
+	for (const entry of entries) {
+		const parent = entry.segments.slice(0, -1);
+		const id = JSON.stringify(parent);
+		const group = groups.get(id) ?? {
+			id,
+			path: parent.length ? formatPath(parent) : "",
+			fields: [],
+		};
+		group.fields.push({ entry, name: formatPath(entry.segments.slice(-1)) });
+		groups.set(id, group);
+	}
+	return [...groups.values()];
+}
+
 function hasPathPrefix(
 	segments: readonly ObjectPropertyPathSegment[],
 	prefix: readonly ObjectPropertyPathSegment[],

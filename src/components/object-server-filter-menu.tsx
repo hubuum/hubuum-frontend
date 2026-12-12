@@ -109,7 +109,7 @@ const DATA_BOOLEAN_OPERATORS: OperatorOption[] = [
 	{ value: "is_null", label: "is missing or null" },
 ];
 const DATA_IP_OPERATORS: OperatorOption[] = [
-	{ value: "inet_equals", label: "equals (normalized address/network)" },
+	{ value: "inet_equals", label: "equals (normalized)" },
 	{ value: "within_network", label: "is within network" },
 	{ value: "contains_network", label: "contains address/network" },
 	{ value: "contains_ip", label: "strictly contains host IP" },

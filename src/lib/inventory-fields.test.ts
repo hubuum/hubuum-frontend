@@ -60,6 +60,83 @@ it("keeps computed values separate from identically named object data", () => {
 	).toEqual(["computed:shared:cost"]);
 });
 
+it("shows only the selected object's unique values and marks missing fields", () => {
+	const host = object(1, {
+		facts: { os: "Linux", cores: 12, updated_at: "now" },
+	});
+	const peer = object(2, {
+		facts: { os: "Linux", cores: 16, serial: "peer-id" },
+	});
+	const result = unusualFields(host, [
+		host,
+		peer,
+		{ ...host, id: 3, hubuum_class_id: 9 },
+	]);
+	expect(result.peers).toBe(1);
+	expect(result.entries.map(({ label, value }) => [label, value])).toEqual([
+		["facts.cores", "12"],
+		["facts.serial", "Missing"],
+	]);
+	expect(unusualFields(host, [host]).entries).toEqual([]);
+});
+
+it("omits values already given by the object name and description from unusual fields", () => {
+	const host = {
+		...object(1, {
+			facts: {
+				identity: { fqdn: "node-1.example.org", hostname: "NODE-1" },
+				ip: "192.0.2.11",
+			},
+			fleet: { computer_name: " node-1.example.org " },
+			label: "Node-1.example.org (192.0.2.11)",
+			name: "team0",
+			otherAddress: "192.0.2.1",
+			serial: "node-1-123",
+			cores: 1,
+		}),
+		name: "Node-1.example.org",
+		description: "Node-1.example.org (192.0.2.11)",
+	};
+	const sample = [object(2, { owner: "Someone" })];
+	expect(
+		unusualFields(host, sample).entries.map((entry) => entry.label),
+	).toEqual(["cores", "name", "otherAddress", "serial", "owner"]);
+	expect(
+		compareObjects([host, ...sample]).rows.some(
+			(row) => row.label === "facts.identity.fqdn",
+		),
+	).toBe(true);
+});
+
+it("matches full descriptions without treating individual words or empty strings as identity", () => {
+	const current = {
+		...object(1, {
+			notes: "Secondary rack",
+			status: "secondary",
+			count: 1,
+			blank: "",
+		}),
+		description: " secondary RACK ",
+	};
+	const sample = [object(2, { notes: "Main rack" })];
+	expect(
+		unusualFields(current, sample).entries.map((entry) => entry.label),
+	).toEqual(["blank", "count", "status"]);
+	expect(
+		unusualFields({ ...current, description: "" }, sample).entries,
+	).toHaveLength(4);
+});
+
+it("does not flag a field outside the preview limit as missing", () => {
+	const data = Object.fromEntries(
+		Array.from({ length: 200 }, (_, i) => [`a${i}`, i]),
+	);
+	const host = object(1, { ...data, z: "present" });
+	const result = unusualFields(host, [object(2, { z: "peer" })]);
+	expect(result.truncated).toBe(true);
+	expect(result.entries.some((entry) => entry.label === "z")).toBe(false);
+});
+
 it("counts scalar categories without conflating types and bins observed numeric ranges", () => {
 	expect(distribution([null, undefined, "1", 1, false, false, {}])).toEqual([
 		{ value: false, count: 2 },

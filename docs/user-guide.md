@@ -157,8 +157,10 @@ expansion buttons are separate controls. Mobile navigation traps keyboard focus
 while open and returns it to its trigger when closed.
 
 In Objects, select the class name to switch classes. The numbers show rows
-visible on this page and the total server count. Select **+** to add an
-object in the selected class.
+visible on this page and the total server count. Select the count to change
+the page size. **MAX** uses the server's per-page limit, shown in parentheses.
+Changing the size returns to the first page and keeps your filters. Select
+**+** to add an object in the selected class.
 
 The class picker searches all accessible classes, loads more options
 with cursor pagination, and resolves selected IDs independently of the first
@@ -181,6 +183,7 @@ and Collections open as cards. **Full table** restores the scrollable grid.
 
 Use the eye button or focus a row with the arrow keys and press **Space**.
 While the preview is open, the arrow keys step through the loaded rows.
+Select the class or collection name beside the object revision to preview it.
 Follow a connection, choose a previous step to branch, or use **Back**.
 **Escape** returns to the table. On a phone, drag the sheet up to expand it
 or down to dismiss it. **Save trail** and **Copy link** keep the last 32
@@ -210,9 +213,15 @@ class. A filled funnel indicates an active server filter on that column.
 Decimal JSON values appear as individual choices because the server accepts
 only integer bounds for numeric JSON ranges. A preview opened from that
 table uses the same visible rows for distributions. Without a source
-table, distributions sample up to 100
-accessible objects from the class. **What’s unusual?** compares against
-the same class sample.
+table, distributions sample up to 100 accessible objects from the class.
+
+In Peek, the object name and **What’s unusual?** switch stay visible as
+you scroll. Turn on the switch to compare properties against a sample of
+up to 100 accessible objects in the same class. The list keeps unique
+values and marks fields missing only on this object. It skips values
+that repeat the name or description, including the short hostname and
+the address in a `hostname (address)` summary. Select a value
+to use its field actions, or turn the switch off to restore all properties.
 
 Select two to twelve objects on the current page and choose **Compare**.
 Set a reference object, toggle **Differences only**, or include volatile
@@ -279,6 +288,9 @@ into table columns. Candidate fields are discovered from the selected class
 schema when available, then augmented from the currently loaded object rows.
 Discovery is page-local and shallowly bounded, so it does not trigger an
 expensive full-dataset scan.
+
+Columns fit their headings and values by default. Drag the right edge of a
+heading to set a width on this device.
 
 Object creation stays scoped to the selected class. The default Data editor
 combines schema fields with fields observed in sampled class objects, preloads
@@ -736,7 +748,11 @@ draft. Permission-gated hierarchy moves remain a separate collection operation.
 
 ## Discover fields and suggest schemas
 
-Open a class and use **Discover fields** to search object data, shared computed
+The links at the top of a class jump to **Discover fields**, **Computed fields**,
+**Remote invocations**, and **Audit and history**. The field list scrolls within
+its panel so you can reach later sections even in classes with many fields.
+
+Use **Discover fields** to search object data, shared computed
 values, and personal computed values. Choose a sample limit of 1–250 and a depth
 of 0–32, then refresh. Object counts and value occurrences describe the authorized
 sample; repeated array items can contribute several occurrences. Truncation and

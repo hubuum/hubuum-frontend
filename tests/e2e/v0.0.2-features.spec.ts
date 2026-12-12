@@ -712,9 +712,8 @@ test.describe("v0.0.3 server features", () => {
 				);
 			});
 			await page
-				.getByRole("group", { name: "Fetch" })
-				.getByRole("button", { name: "MAX" })
-				.click();
+				.getByRole("combobox", { name: "Rows per page" })
+				.selectOption({ label: "MAX (250)" });
 			await limitedObjectRequest;
 			expect(
 				Number(new URL(page.url()).searchParams.get("limit")),

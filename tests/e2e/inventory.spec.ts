@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+
 const api = "/_hubuum-bff/hubuum/api/v1";
 const timestamp = "2025-01-01T00:00:00Z";
 const base = {
@@ -113,6 +114,125 @@ test.beforeEach(async ({ page }) => {
 	).toBeVisible();
 });
 
+test("class overview keeps discovery compact and jumps directly to computed fields", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	const description =
+		"Servers used by the operations team for incident response and scheduled maintenance. ".repeat(
+			3,
+		);
+	await page.route(`**${api}/classes/1?include=collection`, (route) =>
+		route.fulfill({ json: { ...group, description } }),
+	);
+	await page.route(`**${api}/classes/1/related/relations?*`, (route) =>
+		route.fulfill({
+			json: [2, 3].map((id) => ({
+				id,
+				from_hubuum_class_id: 1,
+				to_hubuum_class_id: id,
+			})),
+		}),
+	);
+	await page.route(`**${api}/classes/1/schema/revisions?*`, (route) =>
+		route.fulfill({ status: 404, json: {} }),
+	);
+	await page.route(`**${api}/classes/1/fields?*`, (route) =>
+		route.fulfill({
+			json: {
+				sampled_objects: 100,
+				effective_sample_limit: 100,
+				max_depth: 6,
+				truncation: [],
+				fields: Array.from({ length: 115 }, (_, i) => ({
+					field: `data.value${i}`,
+					path: [{ name: `value${i}` }],
+					source: "data",
+					types: { string: 100 },
+					object_count: 100,
+					observation_count: 100,
+					example: "Sample",
+				})),
+			},
+		}),
+	);
+	await page.goto("/classes/1");
+	const panel = page.getByRole("region", {
+		name: "Discover fields",
+		exact: true,
+	});
+	await expect(panel).toContainText("115 matching fields");
+	const relations = page.getByRole("region", { name: "Class relations" });
+	await expect(relations).toContainText("2 direct");
+	expect(await relations.evaluate((el) => el.clientHeight)).toBeLessThan(320);
+	const fieldWidth = async (field: string) =>
+		page
+			.getByRole("button", { name: new RegExp(`^Edit class ${field}\\.`) })
+			.evaluate((el) => el.clientWidth);
+	expect(await fieldWidth("description")).toBeGreaterThan(
+		(await fieldWidth("name")) * 1.5,
+	);
+	const controlBounds = async () =>
+		Promise.all(
+			[
+				panel.getByLabel("Sample limit"),
+				panel.getByLabel("Discovery depth"),
+				panel.getByRole("button", { name: "Refresh fields" }),
+				panel.getByRole("link", { name: "Suggest a schema" }),
+				panel.getByLabel("Search discovered fields"),
+				panel.getByLabel("Field source"),
+			].map((control) =>
+				control.evaluate((el) => {
+					const { top, bottom } = el.getBoundingClientRect();
+					return [Math.round(top), Math.round(bottom)];
+				}),
+			),
+		);
+	const bounds = await controlBounds();
+	for (const pair of bounds) expect(pair).toEqual(bounds[0]);
+	const results = panel.getByRole("region", { name: "Discovered fields" });
+	expect(
+		await results.evaluate(
+			(el) =>
+				el.clientHeight < el.scrollHeight &&
+				el.clientHeight <= window.innerHeight / 2,
+		),
+	).toBe(true);
+	await page
+		.getByRole("link", { name: "Computed fields", exact: true })
+		.click();
+	const computed = page.getByRole("heading", {
+		name: "Computed fields",
+		exact: true,
+	});
+	await expect(computed).toBeInViewport();
+	await expect(page).toHaveURL(/#computed-fields$/);
+	await page.reload();
+	await expect(panel).toContainText("115 matching fields");
+	await expect(computed).toBeInViewport();
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page
+		.getByRole("link", { name: "Discover fields", exact: true })
+		.click();
+	await expect(panel.getByRole("heading")).toBeInViewport();
+	const [limit, depth, refresh, suggest, search, source] =
+		await controlBounds();
+	expect(limit).toEqual(depth);
+	expect(refresh).toEqual(suggest);
+	expect(search).toEqual(source);
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	).toBe(true);
+	await panel.getByLabel("Search discovered fields").fill("value114");
+	await expect(panel).toContainText("1 matching fields");
+	await page.getByRole("button", { name: "Edit class", exact: true }).click();
+	await expect(
+		page.getByLabel("Class description", { exact: true }),
+	).toHaveValue(description);
+});
+
 test("inventory keeps the first row near the top and Dense fits more rows", async ({
 	page,
 }) => {
@@ -196,6 +316,175 @@ test("the class picker, count and add button fit alongside the tools when space 
 	await expect(
 		page.getByRole("dialog", { name: "Create Server" }),
 	).toBeVisible();
+});
+
+test("Server filters align the controls and fit the full Match label", async ({
+	page,
+}) => {
+	await page.getByRole("button", { name: "Server filters" }).click();
+	const filters = page.getByRole("dialog", { name: "Server filters" });
+	const field = filters.getByLabel("Server filter field");
+	const match = filters.getByLabel("Server filter operator");
+	const value = filters.getByLabel("Server filter value");
+	const exclude = filters.getByRole("checkbox", { name: "Exclude matches" });
+	const excludeBox = exclude.locator("..");
+	const add = filters.getByRole("button", { name: "Add filter" });
+	await page.evaluate(() => document.fonts.ready);
+
+	async function expectAligned(...controls: (typeof match)[]) {
+		const boxes = await Promise.all(
+			controls.map((control) =>
+				control.evaluate((element) => {
+					const { top, bottom } = element.getBoundingClientRect();
+					return { top, bottom };
+				}),
+			),
+		);
+		for (const edge of ["top", "bottom"] as const) {
+			const positions = boxes.map((box) => box[edge]);
+			expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(0.5);
+		}
+	}
+
+	// Native selects clip the displayed text without reporting scroll overflow.
+	// Measure the same control at its intrinsic width, including its arrow.
+	async function expectOptionsToFit(selectedOnly = false) {
+		const spareWidth = await match.evaluate(
+			(select: HTMLSelectElement, selectedOnly) => {
+				const probe = select.cloneNode(true) as HTMLSelectElement;
+				if (selectedOnly)
+					probe.replaceChildren(select.selectedOptions[0].cloneNode(true));
+				probe.style.cssText =
+					"position:absolute; visibility:hidden; width:max-content";
+				select.after(probe);
+				const spare = select.clientWidth - probe.clientWidth;
+				probe.remove();
+				return spare;
+			},
+			selectedOnly,
+		);
+		expect(spareWidth).toBeGreaterThanOrEqual(-1);
+		expect(
+			await filters.evaluate((el) => el.scrollWidth - el.clientWidth),
+		).toBeLessThanOrEqual(1);
+	}
+	for (const density of ["comfortable", "compact", "dense"]) {
+		await page
+			.locator("html")
+			.evaluate((el, mode) => el.setAttribute("data-density", mode), density);
+		await page.setViewportSize({ width: 1100, height: 780 });
+		await field.selectOption("name");
+		await expect(match).toHaveValue("icontains");
+		await expectOptionsToFit();
+		await expectAligned(field, match, value, excludeBox, add);
+		await field.selectOption("created_at");
+		await match.selectOption("between");
+		await expectAligned(
+			field,
+			match,
+			filters.getByLabel("Pick start date and time"),
+			excludeBox,
+			add,
+		);
+		await field.selectOption({ label: "Environment · string" });
+		await filters.getByText("Text", { exact: true }).click();
+		await value.fill("Production");
+		await exclude.check();
+		await expect(add).toBeEnabled();
+		await expectAligned(match, value, excludeBox, add);
+		await exclude.uncheck();
+		await filters.getByText("IP / network", { exact: true }).click();
+		await expect(match).toHaveValue("inet_equals");
+		await expectOptionsToFit();
+		await page.setViewportSize({ width: 768, height: 740 });
+		await expectAligned(excludeBox, add);
+		await page.setViewportSize({ width: 320, height: 740 });
+		await expectOptionsToFit(true);
+		await field.selectOption("name");
+		await expect(match).toHaveValue("icontains");
+		await expectOptionsToFit(true);
+		await page.setViewportSize({ width: 768, height: 740 });
+		await expectAligned(excludeBox, add);
+	}
+});
+
+test("the count sets page size, keeps the view and resets both cursors", async ({
+	page,
+}) => {
+	await page.route(`**${api}/config`, (route) =>
+		route.fulfill({
+			json: { pagination: { default_page_limit: 100, max_page_limit: 175 } },
+		}),
+	);
+	const url = new URL(page.url());
+	url.searchParams.set("limit", "75");
+	url.searchParams.set("cursor", "later-page");
+	url.searchParams.set("aggregateCursor", "later-group");
+	url.searchParams.set("search", "web");
+	url.searchParams.set("sort", "-name");
+	await page.goto(url.href);
+	const picker = page.getByRole("combobox", { name: "Rows per page" });
+	await expect(picker).toHaveValue("75");
+	await expect(picker.getByRole("option")).toHaveText([
+		"25 rows",
+		"50 rows",
+		"75 rows",
+		"100 rows",
+		"MAX (175)",
+	]);
+	const request = page.waitForRequest((request) => {
+		const target = new URL(request.url());
+		return (
+			target.pathname.endsWith("/classes/1/objects") &&
+			target.searchParams.get("limit") === "175"
+		);
+	});
+	await picker.selectOption({ label: "MAX (175)" });
+	expect(new URL((await request).url()).searchParams.has("cursor")).toBe(false);
+	const params = new URL(page.url()).searchParams;
+	expect(params.has("cursor")).toBe(false);
+	expect(params.has("aggregateCursor")).toBe(false);
+	for (const key of ["search", "sort", "columns", "classId"]) {
+		expect(params.get(key)).toBe(url.searchParams.get(key));
+	}
+	await expect(
+		page.getByRole("button", { name: "Preview db-03" }),
+	).toBeHidden();
+	await picker.selectOption("50");
+	await expect(page).toHaveURL((url) => url.searchParams.get("limit") === "50");
+});
+
+test("short fields fit their controls and retain a manual width", async ({
+	page,
+}) => {
+	const url = new URL(page.url());
+	url.searchParams.set("raw", "0");
+	await page.setViewportSize({ width: 1100, height: 800 });
+	await page.goto(url.href);
+	const header = page.getByRole("columnheader", { name: /Memory/ });
+	const environment = page.getByRole("columnheader", { name: /Environment/ });
+	const width = () =>
+		header.evaluate((cell) => cell.getBoundingClientRect().width);
+	await expect(header).toBeVisible();
+	const initial = await width();
+	expect(initial).toBeLessThan(
+		await environment.evaluate((cell) => cell.getBoundingClientRect().width),
+	);
+	const scroll = page.getByRole("region", { name: "Objects table" });
+	expect(
+		await scroll.evaluate((el) => el.scrollWidth - el.clientWidth),
+	).toBeLessThanOrEqual(1);
+	const handle = await header.locator(".resize-handle").boundingBox();
+	if (!handle) throw new Error("Missing column resize handle");
+	const x = handle.x + handle.width / 2;
+	const y = handle.y + handle.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + 45, y);
+	await page.mouse.up();
+	await expect.poll(width).toBeGreaterThan(initial + 40);
+	await page.reload();
+	await expect.poll(width).toBeGreaterThan(initial + 40);
 });
 
 test("Find keeps the current page and previous cursor when narrowing local results", async ({
@@ -283,6 +572,232 @@ test("reopening a duplicate field filter keeps a single removable condition", as
 		(current) => !current.searchParams.has("objectFilters"),
 	);
 });
+
+test("Peek filters properties in place and keeps actions and context links accessible", async ({
+	page,
+}) => {
+	const current = {
+		...objects[0],
+		data: {
+			facts: {
+				hardware: {
+					model: `Model-${"A".repeat(80)}`,
+					cores: 12,
+					os: "Linux",
+				},
+				location: { rack: "A1" },
+			},
+		},
+	};
+	const peers = objects.slice(1).map((item) => ({
+		...item,
+		data: {
+			facts: {
+				hardware: { model: "B", cores: 8, os: "Linux", serial: "peer-serial" },
+				location: { rack: "A1" },
+			},
+		},
+	}));
+	await page.route(`**${api}/classes/1/1`, (route) =>
+		route.fulfill({ json: current }),
+	);
+	await page.route("**/_hubuum-bff/classes/1/objects?*", (route) =>
+		route.fulfill({ json: [current, ...peers] }),
+	);
+	await page.getByRole("button", { name: "Preview web-01" }).click();
+	const preview = page.getByRole("dialog", { name: "Resource preview" });
+	const header = preview.locator("header");
+	await expect(header).toContainText("object #1 · Revision 1");
+	await expect(
+		header.getByRole("button", { name: /Servers class/ }),
+	).toBeVisible();
+	await expect(
+		header.getByRole("button", { name: /Operations collection/ }),
+	).toBeVisible();
+	const properties = preview.getByRole("region", { name: "Object properties" });
+	const toggle = preview.getByRole("switch", { name: "What’s unusual?" });
+	const count = properties.locator(".preview-property-count");
+	const common = properties.getByRole("button", { name: "Linux", exact: true });
+	const location = properties.getByText("facts.location", { exact: true });
+	const missing = properties.getByText("Missing", { exact: true });
+	await expect(toggle).not.toBeChecked();
+	await expect(count).toHaveText("4");
+	await expect(common).toBeVisible();
+	await expect(location).toBeVisible();
+	await expect(missing).toBeHidden();
+	await toggle.press("Enter");
+	await expect(toggle).toBeChecked();
+	await expect(
+		properties.getByText("facts.hardware", { exact: true }),
+	).toHaveCount(1);
+	await expect(count).toHaveText("3");
+	await expect(properties).toContainText("2 other objects");
+	await expect(missing).toBeVisible();
+	await expect(properties).not.toContainText("peer-serial");
+	await expect(common).toBeHidden();
+	await expect(location).toBeHidden();
+	for (const [theme, width] of [
+		["light", 1280],
+		["dark", 390],
+	] as const) {
+		await page.setViewportSize({ width, height: 780 });
+		await page
+			.locator("html")
+			.evaluate((el, theme) => el.setAttribute("data-theme", theme), theme);
+		const panelColor = await preview.evaluate(async (el) => {
+			await Promise.all(
+				el
+					.getAnimations({ subtree: true })
+					.map((animation) => animation.finished.catch(() => undefined)),
+			);
+			return getComputedStyle(el).backgroundColor;
+		});
+		await expect(
+			preview.getByRole("button", { name: "Close preview" }).locator(".."),
+		).toHaveCSS("background-color", panelColor);
+		expect(
+			await preview.evaluate((el) => el.scrollWidth - el.clientWidth),
+		).toBeLessThanOrEqual(1);
+		expect(
+			(
+				await new AxeBuilder({ page })
+					.include('[role="dialog"]')
+					.withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+					.analyze()
+			).violations,
+		).toEqual([]);
+	}
+	const cores = properties.getByRole("button", { name: "12", exact: true });
+	await cores.click();
+	const actions = page.getByRole("dialog", { name: "facts.hardware.cores" });
+	await expect(
+		actions.getByRole("button", { name: "Copy value" }),
+	).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(cores).toBeFocused();
+	await toggle.press("Space");
+	await expect(toggle).not.toBeChecked();
+	await expect(count).toHaveText("4");
+	await expect(cores).toBeVisible();
+	await expect(common).toBeVisible();
+	await expect(location).toBeVisible();
+	await expect(missing).toBeHidden();
+});
+
+test("Peek keeps the name and switch pinned while filtering repeated identity values", async ({
+	page,
+}) => {
+	const name = "web-01.example.org";
+	const current = {
+		...objects[0],
+		name,
+		description: `${name} (192.0.2.1)`,
+		data: {
+			identity: { hostname: "web-01", fqdn: name, address: "192.0.2.1" },
+			metrics: Object.fromEntries(
+				Array.from({ length: 60 }, (_, i) => [`metric_${i}`, i]),
+			),
+		},
+	};
+	await page.route(`**${api}/classes/1/1`, (route) =>
+		route.fulfill({ json: current }),
+	);
+	await page.route("**/_hubuum-bff/classes/1/objects?*", (route) =>
+		route.fulfill({
+			json: [current, { ...objects[1], data: { metrics: { metric_1: 1 } } }],
+		}),
+	);
+	await page.getByRole("button", { name: "Preview web-01" }).click();
+	const preview = page.getByRole("dialog", { name: "Resource preview" });
+	const nav = preview
+		.getByRole("button", { name: "Close preview" })
+		.locator("..");
+	const heading = preview.getByRole("heading", { name, exact: true });
+	const toggle = preview.getByRole("switch", { name: "What’s unusual?" });
+	const properties = preview.getByRole("region", { name: "Object properties" });
+	const identity = properties.getByText("identity", { exact: true });
+	await expect(identity).toBeVisible();
+	await expect(toggle).toHaveAttribute(
+		"aria-controls",
+		(await properties.getAttribute("id")) ?? "",
+	);
+	for (const width of [1280, 390]) {
+		await page.setViewportSize({ width, height: 740 });
+		await preview.evaluate((panel) => panel.scrollTo(0, 900));
+		await expect(preview.locator("header")).not.toBeInViewport();
+		await expect(heading).toBeInViewport({ ratio: 0.99 });
+		await expect(toggle).toBeInViewport({ ratio: 0.99 });
+		const bottom = await nav.evaluate(
+			(el) => el.getBoundingClientRect().bottom,
+		);
+		for (const control of [heading, toggle]) {
+			const top = await control.evaluate(
+				(el) => el.getBoundingClientRect().top,
+			);
+			expect(top).toBeGreaterThanOrEqual(bottom - 1);
+			expect(top).toBeLessThan(bottom + 40);
+		}
+		await toggle.click();
+		await expect(identity).toBeHidden();
+		await expect(properties.locator(".preview-property-count")).toHaveText(
+			"59",
+		);
+		await expect(heading).toBeInViewport();
+		expect(await preview.evaluate((panel) => panel.scrollTop)).toBeGreaterThan(
+			400,
+		);
+		await toggle.click();
+		await expect(identity).toBeVisible();
+		await expect(properties.locator(".preview-property-count")).toHaveText(
+			"63",
+		);
+	}
+});
+
+for (const scenario of [
+	{
+		name: "the comparison fails",
+		response: { status: 503 },
+		message: "Class sample unavailable",
+		visible: true,
+	},
+	{
+		name: "there are no peers",
+		response: { json: [objects[0]] },
+		message: "No other objects to compare",
+		visible: true,
+	},
+	{
+		name: "all values are shared",
+		response: { json: [objects[0], { ...objects[0], id: 2 }] },
+		message: "No unusual properties",
+		visible: false,
+	},
+]) {
+	test(`Peek explains the property list when ${scenario.name}`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.getByRole("button", { name: "Preview web-01" }).click();
+		const properties = page.getByRole("region", { name: "Object properties" });
+		const toggle = page.getByRole("switch", { name: "What’s unusual?" });
+		const os = properties.getByRole("button", { name: "Fedora" });
+		await expect(os).toBeVisible();
+		await page.route("**/_hubuum-bff/classes/1/objects?*", (route) =>
+			route.fulfill(scenario.response),
+		);
+		await toggle.click();
+		await expect(properties.getByRole("status")).toContainText(
+			scenario.message,
+		);
+		await expect(os).toBeVisible({ visible: scenario.visible });
+		await expect(properties.locator(".preview-property-count")).toHaveText(
+			scenario.visible ? "4" : "0",
+		);
+		await toggle.click();
+		await expect(os).toBeVisible();
+	});
+}
 
 test("Space previews, follows connections, branches, and restores the table position", async ({
 	page,
@@ -532,6 +1047,9 @@ test("read-only time travel keeps the instant while following a class", async ({
 		dialog.getByRole("heading", { name: "Past web-01" }),
 	).toBeVisible();
 	await expect(dialog.getByRole("link", { name: "Open" })).toHaveCount(0);
+	await expect(
+		dialog.getByRole("switch", { name: "What’s unusual?" }),
+	).toHaveCount(0);
 	await dialog.getByRole("button", { name: /Past Servers class/ }).click();
 	await expect(
 		dialog.getByRole("heading", { name: "Past Servers" }),

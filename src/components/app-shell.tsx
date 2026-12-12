@@ -730,7 +730,7 @@ export function AppShell({
 		useState<AtmospherePreset>(DEFAULT_ATMOSPHERE);
 	const [selectionCount, setSelectionCount] = useState(0);
 	const [deleteHandler, setDeleteHandler] = useState<(() => void) | null>(null);
-	const [editLabel, setEditLabel] = useState("Edit item");
+	const [editLabel, setEditLabel] = useState<string | null>("Edit item");
 	const [editHandler, setEditHandler] = useState<(() => void) | null>(null);
 	const [detailTitle, setDetailTitle] = useState<string | null>(null);
 	const [isKeyboardHelpOpen, setKeyboardHelpOpen] = useState(false);
@@ -1219,7 +1219,7 @@ export function AppShell({
 			const label = customEvent.detail?.label ?? "Edit item";
 			const handler = customEvent.detail?.editHandler;
 
-			setEditLabel(label);
+			setEditLabel(customEvent.detail?.inline ? null : label);
 
 			if (handler) {
 				setEditHandler(() => handler);
@@ -2047,7 +2047,7 @@ export function AppShell({
 						<span className="fab-badge">{selectionCount}</span>
 					) : null}
 				</button>
-			) : editHandler ? (
+			) : editHandler && editLabel ? (
 				<button
 					type="button"
 					className="fab fab--extended"

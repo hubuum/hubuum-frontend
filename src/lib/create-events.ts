@@ -18,6 +18,7 @@ export type SelectionStateEventDetail = {
 };
 
 export type EditStateEventDetail = {
+	inline?: boolean;
 	label: string;
 	editHandler: (() => void) | null;
 };

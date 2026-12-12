@@ -187,7 +187,7 @@ export function RemoteInvocationsPanel({
 	}
 
 	return (
-		<section className="stack detail-content-section">
+		<section id="remote-invocations" className="stack detail-content-section">
 			<header className="detail-section-heading">
 				<div className="detail-section-heading-copy">
 					<h2>Remote invocations</h2>

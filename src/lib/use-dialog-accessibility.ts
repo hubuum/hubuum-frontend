@@ -8,6 +8,7 @@ const FOCUSABLE_SELECTOR = [
 	"button:not([disabled])",
 	"input:not([disabled]):not([type='hidden'])",
 	"select:not([disabled])",
+	"details > summary:not([tabindex='-1'])",
 	"textarea:not([disabled])",
 	"[tabindex]:not([tabindex='-1'])",
 ].join(",");

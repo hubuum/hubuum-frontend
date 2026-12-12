@@ -1,9 +1,12 @@
 import type {
-	HubuumObject,
 	ComputedObjectScopesResponse,
+	HubuumObject,
 } from "@/lib/api/generated/models";
 import { getObjectDataValue } from "@/lib/object-data-editing";
-import { flattenObjectPropertyEntries } from "@/lib/object-property-entries";
+import {
+	flattenObjectPropertyEntries,
+	type ObjectPropertyEntry,
+} from "@/lib/object-property-entries";
 import {
 	exactFilterPattern,
 	getObjectServerFilterIdentity,
@@ -11,10 +14,10 @@ import {
 	MAX_OBJECT_SERVER_FILTERS,
 	normalizeObjectServerFilter,
 	OBJECT_SERVER_FILTERS_QUERY_KEY,
+	type ObjectServerFilterOperator,
 	parseObjectServerFilters,
 	serializeObjectServerFilters,
 	toServerFilterDataPath,
-	type ObjectServerFilterOperator,
 } from "@/lib/object-server-filters";
 
 export type Field = {
@@ -142,6 +145,7 @@ export function bucketLabel(bucket: Bucket) {
 export type ComparisonRow = {
 	id: string;
 	label: string;
+	property?: ObjectPropertyEntry;
 	values: unknown[];
 	volatile: boolean;
 };
@@ -185,6 +189,7 @@ export function compareObjects(
 			const row = paths.get(entry.id) ?? {
 				id: entry.id,
 				label: entry.label,
+				property: entry,
 				values: Array(objects.length).fill(undefined),
 				volatile:
 					/(^|[._])(timestamp|last_seen|last_modified|updated_at|created_at|revision)$/i.test(
@@ -204,24 +209,48 @@ export function differs(row: ComparisonRow) {
 	);
 }
 
+function previewIdentityValues(item: HubuumObject) {
+	const name = item.name.trim().toLowerCase();
+	const description = item.description.trim().toLowerCase();
+	const values = new Set([name, description]);
+	// Host summaries commonly use "host.domain (address)". Match whole
+	// components so partial strings like a model number don't disappear.
+	const hostname = /^([a-z0-9_-]+)\.(?:[a-z0-9_-]+\.)*[a-z][a-z0-9-]*\.?$/.exec(
+		name,
+	);
+	if (hostname) values.add(hostname[1]);
+	const summary = /^(.+?)\s+\(([^()]+)\)$/.exec(description);
+	if (summary && values.has(summary[1])) values.add(summary[2].trim());
+	values.delete("");
+	return values;
+}
+
 export function unusualFields(item: HubuumObject, sample: HubuumObject[]) {
 	const peers = sample.filter(
 		(other) =>
 			other.id !== item.id && other.hubuum_class_id === item.hubuum_class_id,
 	);
 	const { rows, truncated } = compareObjects([item, ...peers]);
-	return {
-		peers: peers.length,
-		truncated,
-		rows: rows.filter(
-			(row) =>
-				!row.volatile &&
-				row.id.startsWith("[") &&
-				row.values
-					.slice(1)
-					.every(
-						(value) => JSON.stringify(value) !== JSON.stringify(row.values[0]),
-					),
-		),
-	};
+	const identity = previewIdentityValues(item);
+	const entries: ObjectPropertyEntry[] = [];
+	for (const { property, values, volatile } of rows) {
+		if (!property || volatile || !peers.length) continue;
+		if (
+			typeof values[0] === "string" &&
+			identity.has(values[0].trim().toLowerCase())
+		)
+			continue;
+		const current = JSON.stringify(values[0]);
+		if (values.slice(1).some((value) => JSON.stringify(value) === current))
+			continue;
+		if (values[0] === undefined) {
+			// A peer supplied this path. Don't show its value or mistake a field
+			// beyond the current object's flattening limit for a missing field.
+			if (getObjectDataValue(item.data, property.segments).found) continue;
+			entries.push({ ...property, value: "Missing" });
+		} else {
+			entries.push(property);
+		}
+	}
+	return { peers: peers.length, truncated, entries };
 }

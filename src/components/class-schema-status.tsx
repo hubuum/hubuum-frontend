@@ -46,10 +46,7 @@ export function ClassSchemaStatus({ classId }: { classId: number }) {
 			aria-label="Class schema"
 		>
 			<div className="panel-header">
-				<div>
-					<h2>Schema &amp; validation</h2>
-					<p className="muted">Current setup for this class</p>
-				</div>
+				<h2>Schema &amp; validation</h2>
 				{active ? (
 					<span className="status-pill">Active revision {active.revision}</span>
 				) : null}

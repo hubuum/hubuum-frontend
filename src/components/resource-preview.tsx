@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FieldValue, LoadedObjects } from "@/components/field-actions";
 import { HistoricalResourceContext } from "@/components/historical-resource-context";
 import { HistoryComparison } from "@/components/history-comparison";
@@ -25,13 +25,17 @@ import { unusualFields } from "@/lib/inventory-fields";
 import {
 	appendStep,
 	destination,
-	resourceId,
 	type Resource,
+	resourceId,
 	type Step,
 	trailHref,
 } from "@/lib/investigation";
 import { getObjectDataValue } from "@/lib/object-data-editing";
-import { flattenObjectPropertyEntries } from "@/lib/object-property-entries";
+import {
+	flattenObjectPropertyEntries,
+	groupPropertyEntries,
+	type ObjectPropertyEntry,
+} from "@/lib/object-property-entries";
 import { resourceHistoryHref } from "@/lib/resource-history";
 import { useDialogAccessibility } from "@/lib/use-dialog-accessibility";
 
@@ -50,12 +54,34 @@ function Connection({
 	step,
 	at,
 	follow,
+	context,
 }: {
 	step: Step;
 	at?: string;
 	follow: (step: Step) => void;
+	context?: "Class" | "Collection" | "Parent";
 }) {
 	const query = useResource(step.resource, at, !step.name);
+	if (context) {
+		const id = resourceId(step.resource);
+		const name = step.name ?? query.data?.name;
+		const label = `${step.resource.type} #${id}`;
+		return (
+			<span className="preview-context">
+				<span aria-hidden="true">·</span>
+				{context}
+				<button
+					type="button"
+					className="ghost"
+					title={name ? `${name} · ${label}` : label}
+					aria-label={name ? `${name} ${label}` : label}
+					onClick={() => follow(step)}
+				>
+					{name ?? `#${id}`}
+				</button>
+			</span>
+		);
+	}
 	return (
 		<button
 			type="button"
@@ -131,49 +157,135 @@ function Connections({
 	);
 }
 
-function Unusual({ item }: { item: HubuumObject }) {
-	const [open, setOpen] = useState(false);
-	const query = useQuery({
+function PreviewPropertyValue({
+	item,
+	entry,
+	readOnly,
+}: {
+	item: HubuumObject;
+	entry: ObjectPropertyEntry;
+	readOnly: boolean;
+}) {
+	const current = getObjectDataValue(item.data, entry.segments);
+	if (!current.found) return <span className="preview-missing">Missing</span>;
+	if (readOnly || entry.kind !== "primitive") return entry.value;
+	return (
+		<FieldValue
+			item={item}
+			field={{
+				label: entry.label,
+				path: entry.segments.map((part) =>
+					typeof part === "number" ? `[${part}]` : part,
+				),
+				value: current.value,
+			}}
+		>
+			{entry.value}
+		</FieldValue>
+	);
+}
+
+function PreviewProperties({
+	id,
+	item,
+	readOnly,
+	onlyUnusual,
+}: {
+	id: string;
+	item: HubuumObject;
+	readOnly: boolean;
+	onlyUnusual: boolean;
+}) {
+	const properties = useMemo(
+		() => flattenObjectPropertyEntries(item.data),
+		[item.data],
+	);
+	const sample = useQuery({
 		queryKey: ["preview-sample", item.hubuum_class_id],
 		queryFn: () => fetchClassObjectSamples(item.hubuum_class_id),
-		enabled: open,
+		enabled: onlyUnusual && !readOnly,
+		staleTime: 30_000,
 		retry: false,
 	});
-	const result = query.data && open ? unusualFields(item, query.data) : null;
+	const result = useMemo(
+		() =>
+			sample.data && onlyUnusual ? unusualFields(item, sample.data) : null,
+		[item, onlyUnusual, sample.data],
+	);
+	const filtered = result?.peers ? result : null;
+	const visibleIds =
+		filtered && new Set(filtered.entries.map((entry) => entry.id));
+	// Keep the original rows keyed in place. Missing properties appear only in comparison mode.
+	const entries = filtered
+		? [
+				...properties.entries,
+				...filtered.entries.filter(
+					(entry) => !getObjectDataValue(item.data, entry.segments).found,
+				),
+			]
+		: properties.entries;
 	return (
-		<details onToggle={(event) => setOpen(event.currentTarget.open)}>
-			<summary>What’s unusual?</summary>
-			{query.isError ? (
-				<p role="alert">Class sample unavailable.</p>
-			) : result ? (
-				result.peers ? (
-					<>
-						<p>
-							Values unique among {result.peers} other accessible objects
-							sampled from this class, including missing fields.
-						</p>
-						{result.rows.length ? (
-							<ul>
-								{result.rows.map((row) => (
-									<li key={row.id}>
-										{row.label} · {JSON.stringify(row.values[0]) ?? "Missing"}
-									</li>
-								))}
-							</ul>
-						) : (
-							<p>No unique values found.</p>
-						)}
-						{result.truncated ? (
-							<p>Some deep or large fields were summarized.</p>
-						) : null}
-					</>
-				) : (
-					<p>No other objects available.</p>
-				)
-			) : (
-				<p>Loading sample…</p>
-			)}
-		</details>
+		<section className="preview-section" id={id} aria-label="Object properties">
+			<div className="preview-properties-heading">
+				<h4>Properties</h4>
+				<span className="preview-property-count">
+					{filtered?.entries.length ?? properties.entries.length}
+				</span>
+			</div>
+			{onlyUnusual ? (
+				<p className="preview-comparison-note" role="status">
+					{sample.isError && !result
+						? "Class sample unavailable. Showing all properties."
+						: !result
+							? "Comparing properties…"
+							: !result.peers
+								? "No other objects to compare. Showing all properties."
+								: `${result.entries.length ? "Compared" : "No unusual properties compared"} with ${result.peers} other ${result.peers === 1 ? "object" : "objects"} in this class.`}
+				</p>
+			) : null}
+			<div className="preview-property-groups">
+				{groupPropertyEntries(entries).map((group) => {
+					const hidden =
+						!!visibleIds &&
+						!group.fields.some(({ entry }) => visibleIds.has(entry.id));
+					return (
+						<div
+							className="preview-property-group"
+							key={group.id}
+							inert={hidden}
+						>
+							{group.path ? (
+								<div className="preview-property-path">{group.path}</div>
+							) : null}
+							<dl
+								className="preview-properties"
+								aria-label={group.path || undefined}
+							>
+								{group.fields.map(({ entry, name }) => {
+									const hideRow =
+										!hidden && !!visibleIds && !visibleIds.has(entry.id);
+									return (
+										<div key={entry.id} inert={hideRow}>
+											<dt title={entry.label}>{name}</dt>
+											<dd>
+												<PreviewPropertyValue
+													item={item}
+													entry={entry}
+													readOnly={readOnly}
+												/>
+											</dd>
+										</div>
+									);
+								})}
+							</dl>
+						</div>
+					);
+				})}
+			</div>
+			{properties.truncated || filtered?.truncated ? (
+				<p>Large or deep properties are summarized.</p>
+			) : null}
+		</section>
 	);
 }
 
@@ -188,6 +300,8 @@ function ResourceBody({
 }) {
 	const query = useResource(scope, at);
 	const [compare, setCompare] = useState(false);
+	const [onlyUnusual, setOnlyUnusual] = useState(false);
+	const propertiesId = useId();
 	const live = useResource(scope, undefined, !!at && compare);
 	if (query.isError)
 		return (
@@ -203,17 +317,70 @@ function ResourceBody({
 		);
 	const item = query.data;
 	if (!item) return <p role="status">Loading {scope.type}…</p>;
-	const properties =
-		"data" in item ? flattenObjectPropertyEntries(item.data) : null;
 	return (
 		<>
-			<header className="preview-title">
-				<small>
+			<header className="preview-metadata">
+				<span>
 					{scope.type} #{item.id} · Revision {item.revision}
-				</small>
-				<h2 aria-live="polite">{item.name}</h2>
-				{item.description ? <p>{item.description}</p> : null}
+				</span>
+				{"hubuum_class_id" in item ? (
+					<Connection
+						context="Class"
+						step={{
+							resource: { type: "class", classId: item.hubuum_class_id },
+						}}
+						at={at}
+						follow={follow}
+					/>
+				) : null}
+				{"collection_id" in item ? (
+					<Connection
+						context="Collection"
+						step={{
+							resource: {
+								type: "collection",
+								collectionId: item.collection_id,
+							},
+						}}
+						at={at}
+						follow={follow}
+					/>
+				) : item.parent_collection_id ? (
+					<Connection
+						context="Parent"
+						step={{
+							resource: {
+								type: "collection",
+								collectionId: item.parent_collection_id,
+							},
+						}}
+						at={at}
+						follow={follow}
+					/>
+				) : null}
 			</header>
+			<div className="preview-name">
+				<h2 aria-live="polite" title={item.name}>
+					{item.name}
+				</h2>
+				{"data" in item && !at ? (
+					<button
+						type="button"
+						role="switch"
+						className="ghost preview-unusual"
+						title="Show unique properties beyond the name and description, including missing fields"
+						aria-controls={propertiesId}
+						aria-checked={onlyUnusual}
+						onClick={() => setOnlyUnusual(!onlyUnusual)}
+					>
+						What’s unusual?
+						<span aria-hidden="true" />
+					</button>
+				) : null}
+			</div>
+			{item.description ? (
+				<p className="preview-description">{item.description}</p>
+			) : null}
 			{at ? (
 				<>
 					<button
@@ -267,80 +434,17 @@ function ResourceBody({
 					/>
 				</div>
 			)}
-			<section className="preview-section">
-				{"hubuum_class_id" in item ? (
-					<Connection
-						step={{
-							resource: { type: "class", classId: item.hubuum_class_id },
-						}}
-						at={at}
-						follow={follow}
-					/>
-				) : null}
-				{"collection_id" in item ? (
-					<Connection
-						step={{
-							resource: {
-								type: "collection",
-								collectionId: item.collection_id,
-							},
-						}}
-						at={at}
-						follow={follow}
-					/>
-				) : item.parent_collection_id ? (
-					<Connection
-						step={{
-							resource: {
-								type: "collection",
-								collectionId: item.parent_collection_id,
-							},
-						}}
-						at={at}
-						follow={follow}
-					/>
-				) : null}
-				{"validate_schema" in item ? (
-					<p>
-						Schema validation {item.validate_schema ? "enabled" : "disabled"}
-					</p>
-				) : null}
-				{"data" in item && properties ? (
-					<>
-						<h4>Properties</h4>
-						<dl className="preview-properties">
-							{properties.entries.map((entry) => (
-								<div key={entry.id}>
-									<dt>{entry.label}</dt>
-									<dd>
-										{at || entry.kind !== "primitive" ? (
-											entry.value
-										) : (
-											<FieldValue
-												item={item}
-												field={{
-													label: entry.label,
-													path: entry.segments.map((part) =>
-														typeof part === "number" ? `[${part}]` : part,
-													),
-													value: getObjectDataValue(item.data, entry.segments)
-														.value,
-												}}
-											>
-												{entry.value}
-											</FieldValue>
-										)}
-									</dd>
-								</div>
-							))}
-						</dl>
-						{properties.truncated ? (
-							<p>Large or deep properties are summarized.</p>
-						) : null}
-						{!at ? <Unusual item={item} /> : null}
-					</>
-				) : null}
-			</section>
+			{"validate_schema" in item ? (
+				<p>Schema validation {item.validate_schema ? "enabled" : "disabled"}</p>
+			) : null}
+			{"data" in item ? (
+				<PreviewProperties
+					id={propertiesId}
+					item={item}
+					readOnly={!!at}
+					onlyUnusual={onlyUnusual}
+				/>
+			) : null}
 			{at ? (
 				scope.type !== "collection" &&
 				"history_id" in item &&
@@ -394,6 +498,7 @@ export function ResourcePreview({
 			: null;
 	const overlay = useRef<HTMLDivElement>(null);
 	const panel = useRef<HTMLElement>(null);
+	const nav = useRef<HTMLDivElement>(null);
 	const drag = useRef<number | null>(null);
 	const [time, setTime] = useState(() =>
 		localDate(at ?? new Date().toISOString()),
@@ -407,6 +512,19 @@ export function ResourcePreview({
 		onClose: close,
 		initialFocusSelector: ".preview-close",
 	});
+	useEffect(() => {
+		const dialog = panel.current;
+		if (!dialog || !nav.current) return;
+		// The navigation can wrap when following a trail or browsing history.
+		const observer = new ResizeObserver(([entry]) => {
+			dialog.style.setProperty(
+				"--preview-nav-height",
+				`${entry.borderBoxSize[0].blockSize}px`,
+			);
+		});
+		observer.observe(nav.current, { box: "border-box" });
+		return () => observer.disconnect();
+	}, []);
 	useEffect(() => {
 		const keydown = (event: KeyboardEvent) => {
 			if (
@@ -506,7 +624,7 @@ export function ResourcePreview({
 				>
 					<span />
 				</button>
-				<div className="investigation-actions preview-nav">
+				<div className="investigation-actions preview-nav" ref={nav}>
 					{trail.length > 1 ? (
 						<button
 							type="button"

@@ -155,13 +155,12 @@ export function ObjectAggregateTree({
 								{expandable ? (
 									<button
 										type="button"
-										className="ghost"
+										className="ghost disclosure-toggle"
 										aria-expanded={isExpanded}
 										aria-label={`${isExpanded ? "Collapse" : "Expand"} ${fieldLabels[depth]}: ${label}`}
 										onClick={() => toggleGroup(key, depth + 1)}
 									>
 										{label}
-										<span aria-hidden="true">{isExpanded ? "▾" : "▸"}</span>
 									</button>
 								) : (
 									<span>{label}</span>

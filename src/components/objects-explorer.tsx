@@ -126,7 +126,7 @@ import {
 import { buildResourceSummary } from "@/lib/resource-summary";
 import {
 	MAX_PAGE_LIMIT_SENTINEL,
-	resolveServerPageLimit,
+	objectPageSizes,
 } from "@/lib/server-page-limit";
 import type { TableExportColumn, TableExportView } from "@/lib/table-export";
 import { useToast } from "@/lib/toast-context";
@@ -197,7 +197,7 @@ function ViewMenu({ children }: { children: ReactNode }) {
 				className="ghost"
 				aria-expanded={open}
 				ref={trigger}
-				title="Save view, download and set page size"
+				title="Save view and download"
 				onClick={() => setOpen(!open)}
 			>
 				View ▾
@@ -263,12 +263,6 @@ const DEFAULT_SELECTED_DATA_COLUMN_COUNT = 3;
 const MAX_DATA_PATH_DEPTH = 5;
 const MAX_DATA_ARRAY_ITEMS = 3;
 const CUSTOM_DATA_FIELD_ID_PREFIX = "custom:";
-const OBJECT_FETCH_LIMIT_OPTIONS = [
-	{ label: "50", value: 50 },
-	{ label: "100", value: 100 },
-	{ label: "250", value: 250 },
-	{ label: "MAX", value: MAX_PAGE_LIMIT_SENTINEL },
-] as const;
 const EMPTY_OBJECTS: HubuumObjectComputedResponse[] = [];
 
 type DataPathCandidate = {
@@ -1092,10 +1086,11 @@ export function ObjectsExplorer() {
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
 	});
-	const effectiveFetchLimit = resolveServerPageLimit(
+	const pageSizes = objectPageSizes(
 		pagination.limit,
 		clientPaginationQuery.data?.max_page_limit,
 	);
+	const effectiveFetchLimit = pageSizes.limit;
 
 	useEffect(() => {
 		if (searchParams.get("create") !== "1") {
@@ -2918,6 +2913,34 @@ export function ObjectsExplorer() {
 						title="Objects"
 						summary={resourceSummary}
 						compactSummary={compactResourceSummary}
+						pageSizePicker={
+							parsedClassId ? (
+								<select
+									aria-label="Rows per page"
+									title={`Change page size (currently ${effectiveFetchLimit} rows per page)`}
+									value={pageSizes.value}
+									onChange={(event) =>
+										updateViewQuery(
+											{
+												limit: event.target.value,
+												cursor: null,
+												aggregateCursor: null,
+											},
+											"push",
+										)
+									}
+								>
+									{pageSizes.sizes.map((size) => (
+										<option key={size} value={size}>
+											{size} rows
+										</option>
+									))}
+									<option value={MAX_PAGE_LIMIT_SENTINEL}>
+										MAX ({pageSizes.maximum})
+									</option>
+								</select>
+							) : null
+						}
 						createSection="objects"
 						createLabel={createObjectLabel}
 						context={
@@ -2938,37 +2961,6 @@ export function ObjectsExplorer() {
 							customDataFieldsReady ? (
 								<SaveInvestigation kind="view" href={viewHref(viewParams)} />
 							) : null}
-							<fieldset
-								className="object-fetch-limit"
-								disabled={parsedClassId === null}
-							>
-								<legend className="sr-only">Fetch</legend>
-								<div className="segmented-control">
-									{OBJECT_FETCH_LIMIT_OPTIONS.map((option) => (
-										<button
-											key={option.value}
-											type="button"
-											className={
-												pagination.limit === option.value ? "is-active" : ""
-											}
-											aria-pressed={pagination.limit === option.value}
-											onClick={() => {
-												updateViewQuery(
-													{
-														limit: String(option.value),
-														cursor: null,
-														aggregateCursor: null,
-													},
-													"push",
-												);
-											}}
-											title={`${option.label} objects per server request`}
-										>
-											{option.label}
-										</button>
-									))}
-								</div>
-							</fieldset>
 							{treeAggregationActive ? null : hasAggregateView ? (
 								<TableExportMenu
 									view={groupedExportView}

@@ -14,6 +14,7 @@ import "./globals.css";
 import "./stillwater.css";
 import "./workspace-controls.css";
 import "./inventory.css";
+import "./class-detail.css";
 
 export const metadata: Metadata = {
 	title: {

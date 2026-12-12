@@ -9,6 +9,7 @@ type ResourceIndexHeadingProps = {
 	context?: ReactNode;
 	createLabel: string;
 	createSection: CreateSection;
+	pageSizePicker?: ReactNode;
 	summary: readonly string[];
 	title: string;
 };
@@ -26,6 +27,7 @@ export function ResourceIndexHeading({
 	context,
 	createLabel,
 	createSection,
+	pageSizePicker,
 	summary,
 	title,
 }: ResourceIndexHeadingProps) {
@@ -78,7 +80,14 @@ export function ResourceIndexHeading({
 			{objects ? (
 				<div className="object-count-create">
 					<span aria-hidden="true">(</span>
-					{count}
+					{pageSizePicker ? (
+						<span className="object-page-size">
+							{count}
+							{pageSizePicker}
+						</span>
+					) : (
+						count
+					)}
 					{create}
 					<span aria-hidden="true">)</span>
 				</div>
