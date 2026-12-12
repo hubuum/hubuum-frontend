@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/events";
 import { formatEventActor, formatEventInitiator } from "@/lib/event-provenance";
 import { namedHistoryHref, resourceHistoryHref } from "@/lib/resource-history";
+import type { TableExportView } from "@/lib/table-export";
 import { updateViewQuery } from "@/lib/view-query";
 
 type ResourceActivityPanelProps = {
@@ -88,6 +89,50 @@ function getSnapshotValue(record: HistoryRecord): unknown {
 		actor_username: record.actor_username ?? null,
 		valid_to: record.valid_to ?? null,
 	};
+}
+
+function ActivityActions<Row>({
+	view,
+	cursor,
+	nextCursor,
+	onPage,
+	busy,
+}: {
+	view: TableExportView<Row>;
+	cursor: string;
+	nextCursor?: string | null;
+	onPage: (cursor: string) => void;
+	busy: boolean;
+}) {
+	if (!view.rows.length && !cursor && !nextCursor) return null;
+
+	return (
+		<div className="activity-actions">
+			{view.rows.length > 0 ? (
+				<TableExportMenu view={view} disabled={busy} compact />
+			) : null}
+			{cursor || nextCursor ? (
+				<>
+					<button
+						type="button"
+						className="ghost"
+						disabled={!cursor || busy}
+						onClick={() => onPage("")}
+					>
+						First page
+					</button>
+					<button
+						type="button"
+						className="ghost"
+						disabled={!nextCursor || busy}
+						onClick={() => onPage(nextCursor ?? "")}
+					>
+						Next page
+					</button>
+				</>
+			) : null}
+		</div>
+	);
 }
 
 export function ResourceActivityPanel({
@@ -320,17 +365,37 @@ export function ResourceActivityPanel({
 				}
 			/>
 			<header className="detail-section-heading">
-				<div className="detail-section-heading-copy">
-					<h2>{title}</h2>
-					<p className="muted">Audit events and stored resource history.</p>
-				</div>
+				<h2>{title}</h2>
 			</header>
 
-			<article className="card stack panel-card">
-				<section className="stack">
-					<div className="panel-header">
-						<div>
-							<strong>Recent audit events</strong>
+			<article className="card stack panel-card activity-card">
+				<section className="stack" aria-labelledby="audit-events-heading">
+					<header className="activity-toolbar">
+						<div className="activity-heading">
+							<h3 id="audit-events-heading">Recent audit events</h3>
+							{eventsQuery.data?.totalCount != null && events.length > 0 ? (
+								<span className="activity-count">
+									{eventsQuery.data.totalCount}
+									<span className="sr-only"> visible matching events</span>
+								</span>
+							) : null}
+						</div>
+						<div className="activity-filters">
+							<AuditMatchControl
+								mode={eventMatch}
+								nameDisabled={!resourceName}
+								onChange={(mode) => {
+									setSelectedEvent(null);
+									updateViewQuery(
+										{
+											auditMatch: mode === "name" ? mode : null,
+											auditName: mode === "name" ? eventName : null,
+											auditCursor: null,
+										},
+										"push",
+									);
+								}}
+							/>
 							{scope.type !== "collection" ? (
 								<label className="control-check">
 									<input
@@ -350,63 +415,22 @@ export function ResourceActivityPanel({
 									<span>Include direct relation activity</span>
 								</label>
 							) : null}
-							<AuditMatchControl
-								mode={eventMatch}
-								nameDisabled={!resourceName}
-								onChange={(mode) => {
-									setSelectedEvent(null);
-									updateViewQuery(
-										{
-											auditMatch: mode === "name" ? mode : null,
-											auditName: mode === "name" ? eventName : null,
-											auditCursor: null,
-										},
-										"push",
-									);
-								}}
-							/>
-							{eventMatch === "name" ? (
-								<p className="muted">
-									Events recorded as “{eventName}” across IDs and all visible
-									collections. Includes deleted and recreated entities; events
-									under other names are excluded.
-								</p>
-							) : null}
-							<p className="muted">
-								{eventsQuery.data?.totalCount == null
-									? "Newest visible matching events."
-									: `${eventsQuery.data.totalCount} visible matching events.`}
-							</p>
 						</div>
-						<div className="action-row">
-							<TableExportMenu
-								view={eventExportView}
-								disabled={eventsQuery.isFetching}
-								compact
-							/>
-							<button
-								type="button"
-								className="secondary"
-								disabled={!eventCursor || eventsQuery.isFetching}
-								onClick={() => setEventCursor("")}
-							>
-								First page
-							</button>
-							<button
-								type="button"
-								className="secondary"
-								disabled={
-									!eventsQuery.data?.nextCursor || eventsQuery.isFetching
-								}
-								onClick={() =>
-									setEventCursor(eventsQuery.data?.nextCursor ?? "")
-								}
-							>
-								Next page
-							</button>
-						</div>
-					</div>
-
+						<ActivityActions
+							view={eventExportView}
+							cursor={eventCursor}
+							nextCursor={eventsQuery.data?.nextCursor}
+							onPage={setEventCursor}
+							busy={eventsQuery.isFetching}
+						/>
+					</header>
+					{eventMatch === "name" ? (
+						<p className="muted">
+							Events recorded as “{eventName}” across IDs and all visible
+							collections. Includes deleted and recreated entities; events under
+							other names are excluded.
+						</p>
+					) : null}
 					{eventsQuery.isLoading ? (
 						<div className="muted">Loading audit events...</div>
 					) : null}
@@ -475,10 +499,10 @@ export function ResourceActivityPanel({
 					) : null}
 				</section>
 
-				<section className="stack">
-					<div className="panel-header">
-						<div>
-							<strong>Version history</strong>
+				<section className="stack" aria-labelledby="version-history-heading">
+					<header className="activity-toolbar">
+						<div className="activity-heading">
+							<h3 id="version-history-heading">Version history</h3>
 							{scope.type !== "collection" ? (
 								<Link
 									className="link-chip"
@@ -491,36 +515,15 @@ export function ResourceActivityPanel({
 									Browse history
 								</Link>
 							) : null}
-							<p className="muted">Stored state changes for this resource.</p>
 						</div>
-						<div className="action-row">
-							<TableExportMenu
-								view={historyExportView}
-								disabled={historyQuery.isFetching}
-								compact
-							/>
-							<button
-								type="button"
-								className="secondary"
-								disabled={!historyCursor || historyQuery.isFetching}
-								onClick={() => setHistoryCursor("")}
-							>
-								First page
-							</button>
-							<button
-								type="button"
-								className="secondary"
-								disabled={
-									!historyQuery.data?.nextCursor || historyQuery.isFetching
-								}
-								onClick={() =>
-									setHistoryCursor(historyQuery.data?.nextCursor ?? "")
-								}
-							>
-								Next page
-							</button>
-						</div>
-					</div>
+						<ActivityActions
+							view={historyExportView}
+							cursor={historyCursor}
+							nextCursor={historyQuery.data?.nextCursor}
+							onPage={setHistoryCursor}
+							busy={historyQuery.isFetching}
+						/>
+					</header>
 
 					{historyQuery.isLoading ? (
 						<div className="muted">Loading version history...</div>
@@ -586,15 +589,14 @@ export function ResourceActivityPanel({
 				</section>
 
 				<section className="stack">
-					<form className="filter-form" onSubmit={onAsOfSubmit}>
-						<label>
-							<span>Snapshot as of</span>
-							<input
-								type="datetime-local"
-								value={asOfInput}
-								onChange={(event) => setAsOfInput(event.target.value)}
-							/>
-						</label>
+					<form className="activity-snapshot" onSubmit={onAsOfSubmit}>
+						<label htmlFor="activity-snapshot-time">Snapshot as of</label>
+						<input
+							id="activity-snapshot-time"
+							type="datetime-local"
+							value={asOfInput}
+							onChange={(event) => setAsOfInput(event.target.value)}
+						/>
 						<button type="submit" disabled={!asOfInput.trim()}>
 							Load snapshot
 						</button>

@@ -233,6 +233,98 @@ test("class overview keeps discovery compact and jumps directly to computed fiel
 	).toHaveValue(description);
 });
 
+test("audit toolbar groups related controls and keeps pagination available for later pages", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await page.route(`**${api}/classes/1?include=collection`, (route) =>
+		route.fulfill({ json: group }),
+	);
+	await page.route(`**${api}/classes/1/events?*`, (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		const included = params.has("include_relations");
+		const id = params.has("cursor") ? 2 : 1;
+		return route.fulfill({
+			headers: included && id === 1 ? { "x-next-cursor": "second" } : {},
+			json: included
+				? [
+						{
+							id,
+							event_id: `event-${id}`,
+							occurred_at: timestamp,
+							entity_id: 1,
+							entity_type: "class",
+							entity_name: group.name,
+							action: "update",
+							summary: "Changed class",
+						},
+					]
+				: [],
+		});
+	});
+	await page.route(`**${api}/classes/1/history?*`, (route) =>
+		route.fulfill({
+			json: [{ ...group, history_id: 1, valid_from: timestamp, op: "INSERT" }],
+		}),
+	);
+	await page.route(`**${api}/search`, (route) =>
+		route.fulfill({ json: { kind: "audit_event", results: [], total: 0 } }),
+	);
+	await page.goto("/classes/1");
+	await page
+		.getByRole("link", { name: "Audit and history", exact: true })
+		.click();
+	const audit = page.getByRole("region", { name: "Recent audit events" });
+	const match = audit.getByRole("group", { name: "Match history by" });
+	const include = audit.getByRole("checkbox", {
+		name: "Include direct relation activity",
+	});
+	const next = audit.getByRole("button", { name: "Next page" });
+	await expect(audit).toContainText("No audit events are visible.");
+	await expect(next).toHaveCount(0);
+	await expect(audit.getByRole("button", { name: "Download" })).toHaveCount(0);
+	await include.click();
+	await expect(include).toBeChecked();
+	await expect(next).toBeEnabled();
+	for (const density of ["comfortable", "compact", "dense"]) {
+		await page
+			.locator("html")
+			.evaluate((el, mode) => el.setAttribute("data-density", mode), density);
+		const [heading, selector, checkbox, pager] = await Promise.all(
+			[audit.getByRole("heading"), match, include, next].map((locator) =>
+				locator.evaluate((el) => {
+					const { left, right, top, height } = el.getBoundingClientRect();
+					return { left, right, center: top + height / 2, height };
+				}),
+			),
+		);
+		expect(selector.left - heading.right).toBeGreaterThan(8);
+		expect(checkbox.left - selector.right).toBeGreaterThan(8);
+		expect(Math.abs(checkbox.center - selector.center)).toBeLessThan(2);
+		expect(pager.height).toBeCloseTo(selector.height, 0);
+	}
+	await next.click();
+	await expect(audit.getByRole("row", { name: /event-2/ })).toBeVisible();
+	await audit.getByRole("button", { name: "First page" }).click();
+	await expect(next).toBeEnabled();
+	await audit.getByRole("button", { name: "Recorded name" }).click();
+	await expect(include).toBeDisabled();
+	await expect(audit).toContainText("No audit events are visible.");
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(match).toBeVisible();
+	await expect(page.getByLabel("Snapshot as of")).toBeVisible();
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	).toBe(true);
+	await audit.getByRole("button", { name: "Entity ID" }).click();
+	await expect(next).toBeEnabled();
+	expect(await audit.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+		true,
+	);
+});
+
 test("inventory keeps the first row near the top and Dense fits more rows", async ({
 	page,
 }) => {

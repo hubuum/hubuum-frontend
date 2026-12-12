@@ -9761,6 +9761,8 @@ html:is([data-density="compact"], [data-density="dense"])
 		.inventory-layout,
 		.object-count-create button,
 		.object-filter-summary button,
+		.activity-toolbar button,
+		.activity-snapshot button,
 		.objects-resource-index .directory-lookup-trigger,
 		.objects-resource-index .table-tools > div > button
 	)):not(.icon-button):not(.fab):not(.sidebar-link-button):not(
