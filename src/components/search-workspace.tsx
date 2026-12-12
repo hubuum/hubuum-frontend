@@ -882,28 +882,28 @@ export function SearchWorkspace() {
 	if (!searchQuery) {
 		return (
 			<section className="stack search-page">
-				<header className="stack search-page-header">
+				<header className="workflow-bar search-page-header">
 					<h2>Unified search</h2>
-					<Link href="/search/advanced">Advanced search</Link>
+					<Link className="link-chip" href="/search/advanced">
+						Advanced search
+					</Link>
 					<p className="muted search-summary">
 						Use the top bar to search across collections, classes, and objects.
 					</p>
 				</header>
 
 				{renderControls()}
-
-				<div className="card empty-state search-empty-state search-empty-state--hero">
-					Enter a search term in the top bar to start a unified search.
-				</div>
 			</section>
 		);
 	}
 
 	return (
 		<section className="stack search-page">
-			<header className="stack search-page-header">
+			<header className="workflow-bar search-page-header">
 				<h2>Results for "{searchQuery}"</h2>
-				<Link href="/search/advanced">Advanced search</Link>
+				<Link className="link-chip" href="/search/advanced">
+					Advanced search
+				</Link>
 				<p className="muted search-summary">
 					{totalLoadedResults} loaded across {selectedGroups.length} kind
 					{selectedGroups.length === 1 ? "" : "s"}. Up to{" "}

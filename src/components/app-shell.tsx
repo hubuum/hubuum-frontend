@@ -13,6 +13,7 @@ import {
 } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { IconEdit } from "@/components/icon-edit";
+import { IconSearch } from "@/components/icon-search";
 import { KeyboardHelp } from "@/components/keyboard-help";
 import { LogoutButton } from "@/components/logout-button";
 import { ToastContainer } from "@/components/toast-container";
@@ -58,6 +59,7 @@ import {
 	type SelectionStateEventDetail,
 	TITLE_STATE_EVENT,
 	type TitleStateEventDetail,
+	usesInlineCreate,
 } from "@/lib/create-events";
 import { buildNavigationClassShortcuts } from "@/lib/navigation-class-shortcuts";
 import { buildDocumentTitle, getRouteTitle } from "@/lib/page-title";
@@ -414,17 +416,6 @@ function IconPlus() {
 	return (
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<path d="M19 11H13V5h-2v6H5v2h6v6h2v-6h6z" fill="currentColor" />
-		</svg>
-	);
-}
-
-function IconSearch() {
-	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="M10.5 4a6.5 6.5 0 1 0 4.03 11.6l4.43 4.44 1.42-1.42-4.44-4.43A6.5 6.5 0 0 0 10.5 4m0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9"
-				fill="currentColor"
-			/>
 		</svg>
 	);
 }
@@ -2048,9 +2039,7 @@ export function AppShell({
 					<IconEdit />
 					<span className="fab-text">{editLabel}</span>
 				</button>
-			) : createSection &&
-				createSection !== "objects" &&
-				createSection !== "relations" ? (
+			) : createSection && !usesInlineCreate(createSection) ? (
 				<button
 					type="button"
 					className="fab fab--extended fab--create"

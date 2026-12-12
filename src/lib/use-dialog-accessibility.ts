@@ -146,6 +146,16 @@ export function useDialogAccessibility({
 			if (openDialogCount === 0) document.body.classList.remove("modal-open");
 			const previousFocus = previousFocusRef.current;
 			window.requestAnimationFrame(() => {
+				// Respect focus moved elsewhere, but restore it from a hidden panel
+				// that stays mounted, such as mobile navigation.
+				const active = document.activeElement;
+				if (
+					active &&
+					active !== document.body &&
+					active !== document.documentElement &&
+					!overlay?.contains(active)
+				)
+					return;
 				if (previousFocus?.isConnected)
 					previousFocus.focus({ preventScroll: true });
 				if (

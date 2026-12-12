@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-import { GroupDirectoryLookup } from "@/components/group-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import {
 	GuidedFlowContinue,
 	GuidedFlowPanel,
@@ -31,7 +31,7 @@ import type {
 } from "@/lib/api/generated/models";
 import { fetchGroupDirectory } from "@/lib/api/group-directory";
 import {
-	formatScopedGroupName,
+	formatDirectoryIdentity,
 	LOCAL_IDENTITY_SCOPE,
 } from "@/lib/identity-scopes";
 import { toNaiveDateTimePayload } from "@/lib/naive-datetime";
@@ -43,10 +43,7 @@ import {
 import { canSubmitScopes } from "@/lib/token-scope-selection";
 import { toTokenScopeRequest } from "@/lib/token-scope-request";
 import { READ_ONLY_TOKEN_SCOPES } from "@/lib/token-scopes";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 
 type ServiceAccountCreateFlowProps = {
 	onCloseLockedChange: (locked: boolean) => void;
@@ -415,49 +412,16 @@ export function ServiceAccountCreateFlow({
 							/>
 						</label>
 						<div className="control-field">
-							<label htmlFor="service-account-create-owner-group">
-								Owner group ID
-							</label>
-							<div className="directory-id-lookup-control">
-								<input
-									id="service-account-create-owner-group"
-									required
-									type="number"
-									min={1}
-									value={ownerGroupId}
-									onChange={(event) => {
-										setOwnerGroupId(event.target.value);
-										groupDirectory.setSearch(event.target.value);
-									}}
-									placeholder="Group ID"
-								/>
-								<GroupDirectoryLookup
-									groups={groupDirectory.query.data?.items ?? []}
-									helperText={directoryLookupStatus({
-										count: groupDirectory.query.data?.items.length ?? 0,
-										isError: groupDirectory.query.isError,
-										isLoading: groupDirectory.query.isLoading,
-										isPartial: Boolean(groupDirectory.query.data?.isPartial),
-										isReady: groupDirectory.isReady,
-										minimumLength: groupDirectory.minimumLength,
-										resourcePlural: "groups",
-										resourceSingular: "group",
-										term: groupDirectory.term,
-									})}
-									idPrefix="service-account-create-owner-group-directory"
-									onChange={groupDirectory.setSearch}
-									onSelect={(group) => {
-										setOwnerGroupId(String(group.id));
-									}}
-									value={groupDirectory.search}
-								/>
-							</div>
-							{selectedOwner ? (
-								<small className="field-note">
-									Selected: {formatScopedGroupName(selectedOwner)} (#
-									{selectedOwner.id})
-								</small>
-							) : null}
+							<DirectoryIdField
+								id="service-account-create-owner-group"
+								label="Owner group"
+								directory={groupDirectory}
+								value={ownerGroupId}
+								required
+								nameOf={formatDirectoryIdentity}
+								placeholder="Group name, scope/name or ID"
+								onChange={setOwnerGroupId}
+							/>
 						</div>
 						<label className="control-field control-field--wide">
 							<span>Description (optional)</span>
@@ -496,7 +460,7 @@ export function ServiceAccountCreateFlow({
 						}}
 						summary={
 							detailsReady
-								? `${name.trim()} · ${selectedOwner ? formatScopedGroupName(selectedOwner) : "owner group"}`
+								? `${name.trim()} · ${selectedOwner ? formatDirectoryIdentity(selectedOwner) : "owner group"}`
 								: "Name and owner group are required"
 						}
 						title={
@@ -663,7 +627,7 @@ export function ServiceAccountCreateFlow({
 							<dt>Owner group</dt>
 							<dd>
 								{selectedOwner
-									? `${formatScopedGroupName(selectedOwner)} (#${selectedOwner.id})`
+									? `${formatDirectoryIdentity(selectedOwner)} (#${selectedOwner.id})`
 									: `#${ownerGroupId}`}
 							</dd>
 						</div>

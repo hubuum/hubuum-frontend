@@ -2,7 +2,10 @@ import { collectAllCursorPages } from "@/lib/api/cursor-pages";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { getApiV1IamGroups } from "@/lib/api/generated/client";
 import type { ResourceDirectory } from "@/lib/api/resource-directory";
-import type { ConsoleGroup } from "@/lib/identity-scopes";
+import {
+	type ConsoleGroup,
+	identityDirectoryFilters,
+} from "@/lib/identity-scopes";
 
 export const GROUP_DIRECTORY_LIMIT = 50;
 const GROUP_ID_BATCH_LIMIT = 250;
@@ -10,15 +13,11 @@ const GROUP_ID_BATCH_LIMIT = 250;
 export async function fetchGroupDirectory(
 	query: string,
 ): Promise<ResourceDirectory<ConsoleGroup>> {
-	const trimmedQuery = query.trim();
-	const filter = /^\d+$/.test(trimmedQuery)
-		? { id__in: trimmedQuery }
-		: { name__icontains: trimmedQuery };
 	// IAM list handlers accept shared dynamic filters beyond the generated
 	// pagination-only parameter type.
 	const response = await getApiV1IamGroups(
 		{
-			...filter,
+			...identityDirectoryFilters(query),
 			include_total: false,
 			limit: GROUP_DIRECTORY_LIMIT,
 			sort: "name.asc,id.asc",

@@ -16,10 +16,9 @@ import {
 	useState,
 } from "react";
 
-import { ClassDirectoryLookup } from "@/components/class-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { EmptyState } from "@/components/empty-state";
 import { IncludeRows } from "@/components/include-rows";
-import { ObjectDirectoryLookup } from "@/components/object-directory-lookup";
 import {
 	ObjectServerFilterMenu,
 	type ServerFilterComputedField,
@@ -104,7 +103,7 @@ import {
 	getReportQueryOperators,
 } from "@/lib/report-query";
 import { SCOPE_QUERY_FIELDS } from "@/lib/report-scope-fields";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 import { updateViewQuery } from "@/lib/view-query";
 
 type QueryBuilderFilter = {
@@ -251,11 +250,9 @@ export function ExportsWorkspace() {
 		useState<ReportTemplate | null>(null);
 	const [scopeKind, setScopeKind] = useState<ReportScopeKind>("collections");
 	const [classId, setClassId] = useState("");
-	const [classSearch, setClassSearch] = useState("");
 	const [selectedDirectoryClass, setSelectedDirectoryClass] =
 		useState<HubuumClassExpanded | null>(null);
 	const [objectId, setObjectId] = useState("");
-	const [objectSearch, setObjectSearch] = useState("");
 	const [advancedQueryText, setAdvancedQueryText] = useState("");
 	const [missingDataPolicy, setMissingDataPolicy] =
 		useState<ReportMissingDataPolicy>("strict");
@@ -300,41 +297,20 @@ export function ExportsWorkspace() {
 		queryFn: fetchExportClasses,
 	});
 	const parsedClassId = useMemo(() => parsePositiveInteger(classId), [classId]);
-	const classSearchTerm = classSearch.trim();
-	const debouncedClassSearchTerm = useDebouncedValue(classSearchTerm, 300);
-	const classSearchIsReady =
-		classSearchTerm.length >= 2 && debouncedClassSearchTerm === classSearchTerm;
-	const classDirectoryQuery = useQuery({
-		queryKey: ["one-off-class-directory", debouncedClassSearchTerm],
-		queryFn: () => fetchClassDirectory(debouncedClassSearchTerm),
+	const classDirectory = useDirectorySearch({
+		queryKey: ["one-off-class-directory"],
+		queryFn: fetchClassDirectory,
 		enabled:
 			activeView === "one-off" &&
-			(scopeKind === "objects_in_class" || scopeKind === "related_objects") &&
-			classSearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+			(scopeKind === "objects_in_class" || scopeKind === "related_objects"),
 	});
-	const objectSearchTerm = objectSearch.trim();
-	const objectSearchMinimum = /^\d+$/.test(objectSearchTerm) ? 1 : 2;
-	const debouncedObjectSearchTerm = useDebouncedValue(objectSearchTerm, 300);
-	const objectSearchIsReady =
-		objectSearchTerm.length >= objectSearchMinimum &&
-		debouncedObjectSearchTerm === objectSearchTerm;
-	const objectDirectoryQuery = useQuery({
-		queryKey: [
-			"one-off-object-directory",
-			parsedClassId,
-			debouncedObjectSearchTerm,
-		],
-		queryFn: () =>
-			fetchClassObjectDirectory(parsedClassId ?? 0, debouncedObjectSearchTerm),
+	const objectDirectory = useDirectorySearch({
+		queryKey: ["one-off-object-directory", parsedClassId],
+		queryFn: (term) => fetchClassObjectDirectory(parsedClassId ?? 0, term),
 		enabled:
 			activeView === "one-off" &&
 			scopeKind === "related_objects" &&
-			parsedClassId !== null &&
-			objectSearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+			parsedClassId !== null,
 	});
 	const selectedClass = useMemo(
 		() =>
@@ -1156,97 +1132,37 @@ export function ExportsWorkspace() {
 											{scopeKind === "objects_in_class" ||
 											scopeKind === "related_objects" ? (
 												<div className="control-field">
-													<label htmlFor="export-class">Class ID</label>
-													<div className="directory-id-lookup-control">
-														<input
-															id="export-class"
-															type="number"
-															min={1}
-															value={classId}
-															onChange={(event) => {
-																setClassId(event.target.value);
-																setClassSearch("");
-																setSelectedDirectoryClass(null);
-																setObjectId("");
-																setObjectSearch("");
-															}}
-															placeholder="Enter class ID"
-														/>
-														<ClassDirectoryLookup
-															classes={classDirectoryQuery.data?.items ?? []}
-															helperText={
-																classSearchTerm.length < 2
-																	? "Type at least two characters; exact Class ID always works."
-																	: classDirectoryQuery.isLoading ||
-																			!classSearchIsReady
-																		? "Searching classes visible to your account…"
-																		: classDirectoryQuery.isError
-																			? "Class lookup is unavailable; enter an exact Class ID."
-																			: classDirectoryQuery.data?.isPartial
-																				? "More than 50 classes match; type more to narrow the results."
-																				: classDirectoryQuery.data?.items
-																							.length === 0
-																					? "No matching classes are visible to your account."
-																					: "Choose a class to fill Class ID."
-															}
-															idPrefix="one-off-export-class"
-															onChange={setClassSearch}
-															onSelect={(classItem) => {
-																setClassId(String(classItem.id));
-																setClassSearch(classItem.name);
-																setSelectedDirectoryClass(classItem);
-																setObjectId("");
-																setObjectSearch("");
-															}}
-															value={classSearch}
-														/>
-													</div>
+													<DirectoryIdField
+														id="export-class"
+														label="Class"
+														directory={classDirectory}
+														value={classId}
+														selectedName={selectedClass?.name}
+														onChange={(id, item) => {
+															setClassId(id);
+															setSelectedDirectoryClass(item ?? null);
+															setObjectId("");
+															objectDirectory.setSearch("");
+														}}
+													/>
 												</div>
 											) : null}
 
 											{scopeKind === "related_objects" ? (
 												<div className="control-field">
-													<label htmlFor="export-object">Object ID</label>
-													<div className="directory-id-lookup-control">
-														<input
-															id="export-object"
-															type="number"
-															min={1}
-															value={objectId}
-															onChange={(event) => {
-																setObjectId(event.target.value);
-																setObjectSearch("");
-															}}
-															placeholder="Enter object ID"
-														/>
-														<ObjectDirectoryLookup
-															disabled={parsedClassId === null}
-															disabledHint="Choose a class first"
-															helperText={
-																objectSearchTerm.length < objectSearchMinimum
-																	? "Type at least two characters, or enter an exact object ID."
-																	: objectDirectoryQuery.isLoading ||
-																			!objectSearchIsReady
-																		? "Searching objects visible to your account…"
-																		: objectDirectoryQuery.isError
-																			? "Object lookup is unavailable; enter an exact Object ID."
-																			: objectDirectoryQuery.data?.isPartial
-																				? "More than 50 objects match; type more to narrow the results."
-																				: objectDirectoryQuery.data?.items
-																							.length === 0
-																					? "No matching objects are visible in this class."
-																					: "Choose an object to fill Object ID."
-															}
-															idPrefix="one-off-export-object"
-															objects={objectDirectoryQuery.data?.items ?? []}
-															onChange={setObjectSearch}
-															onSelect={(objectItem) => {
-																setObjectId(String(objectItem.id));
-																setObjectSearch(objectItem.name);
-															}}
-															value={objectSearch}
-														/>
-													</div>
+													<DirectoryIdField
+														id="export-object"
+														label="Object"
+														directory={objectDirectory}
+														value={objectId}
+														disabled={parsedClassId === null}
+														placeholder={
+															parsedClassId === null
+																? "Choose a class first"
+																: "Object name or ID"
+														}
+														onChange={setObjectId}
+													/>
 												</div>
 											) : null}
 

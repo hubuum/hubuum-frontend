@@ -1109,10 +1109,7 @@ test.describe("authenticated workspace", () => {
 		});
 		await expect(
 			objectDialog.getByLabel("Collection", { exact: true }),
-		).toHaveValue("351");
-		await expect(
-			objectDialog.getByText("Selected: collection-351 (#351)"),
-		).toBeVisible();
+		).toHaveValue("collection-351");
 		expect(
 			collectionRequests.some(
 				(requestUrl) =>
@@ -1123,17 +1120,16 @@ test.describe("authenticated workspace", () => {
 
 		await page.goto("/classes?create=1");
 		const classDialog = page.getByRole("dialog", { name: "Create class" });
-		await classDialog.getByRole("button", { name: "Find collection" }).click();
 		await classDialog
-			.getByRole("combobox", { name: "Collection name or ID" })
+			.getByRole("combobox", { name: "Collection", exact: true })
 			.fill("collection-351");
 		await classDialog
-			.getByRole("listbox", { name: "Find collection search results" })
+			.getByRole("listbox", { name: "Collection search results" })
 			.getByRole("option", { name: /collection-351/ })
 			.click();
 		await expect(
 			classDialog.getByLabel("Collection", { exact: true }),
-		).toHaveValue("351");
+		).toHaveValue("collection-351");
 		expect(
 			collectionRequests.some(
 				(requestUrl) =>
@@ -1351,9 +1347,9 @@ test.describe("authenticated workspace", () => {
 		await page.goto("/collections");
 		await expect(page.locator(".topbar .create-button")).toBeHidden();
 		await expect(
-			page.locator(".resource-index .resource-index-create"),
-		).toBeHidden();
-		await expect(page.locator(".fab--create")).toBeVisible();
+			page.getByRole("button", { name: "New collection", exact: true }),
+		).toBeVisible();
+		await expect(page.locator(".fab--create")).toBeHidden();
 	});
 
 	test("resource filter actions stay inside their cards", async ({ page }) => {
@@ -2426,7 +2422,10 @@ test.describe("authenticated workspace", () => {
 				const isExactLookup = requestUrl.searchParams.get("limit") === "250";
 				const normalizedSearch = nameSearch.toLocaleLowerCase();
 				let collections = [];
-				if (normalizedSearch === "unique") {
+				if (
+					normalizedSearch === "unique" ||
+					requestUrl.searchParams.get("id__in") === "252"
+				) {
 					collections = [buildCollection(252, "Unique")];
 				} else if (isExactLookup && cursor === "collection-page-2") {
 					collections = [buildCollection(251, "Shared")];
@@ -2500,8 +2499,10 @@ test.describe("authenticated workspace", () => {
 		await expect(
 			page.getByText("File groups verified: directory/late-group"),
 		).toBeVisible();
-		await page.getByRole("button", { name: "Find group" }).click();
-		await page.getByLabel("Group name or ID").fill("late-group");
+		const delegate = page.getByRole("combobox", {
+			name: "Delegate group override",
+		});
+		await delegate.fill("late-group");
 		await page
 			.getByRole("option", { name: /directory\/late-group.*#251/ })
 			.click();
@@ -2509,10 +2510,11 @@ test.describe("authenticated workspace", () => {
 			page.getByText("Selected: directory/late-group (#251)"),
 		).toBeVisible();
 
+		await expect(delegate).toHaveValue("directory/late-group");
+		await delegate.fill("");
 		await page
-			.getByRole("spinbutton", { name: "Delegate group override" })
-			.fill("");
-		await page.getByRole("combobox").selectOption("existing_override");
+			.getByRole("combobox", { name: /Collection handling/ })
+			.selectOption("existing_override");
 		await expect(
 			page.getByText(/Multiple visible collections are named Shared/),
 		).toBeVisible();
@@ -2520,10 +2522,28 @@ test.describe("authenticated workspace", () => {
 			page.getByRole("button", { name: "Continue to policies" }),
 		).toBeDisabled();
 
-		await page.getByRole("button", { name: "Find collection" }).click();
-		await page.getByLabel("Collection name or ID").fill("Unique");
+		const target = page.getByRole("combobox", {
+			name: "Target collection",
+			exact: true,
+		});
+		await target.fill("Unique");
 		await page.getByRole("option", { name: /Unique.*#252/ }).click();
 		await expect(page.getByText("Selected: Unique (#252)")).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Continue to policies" }),
+		).toBeEnabled();
+
+		await target.fill("250");
+		await target.press("Tab");
+		await expect(
+			page.getByText(/Multiple visible collections are named Shared/),
+		).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Continue to policies" }),
+		).toBeDisabled();
+		await target.fill("252");
+		await target.press("Tab");
+		await expect(target).toHaveValue("Unique");
 		await expect(
 			page.getByRole("button", { name: "Continue to policies" }),
 		).toBeEnabled();
@@ -2751,7 +2771,7 @@ test.describe("authenticated workspace", () => {
 		).toBeVisible();
 	});
 
-	test("directory popovers find group members and class-scoped export objects", async ({
+	test("directory fields find group members and class-scoped export objects", async ({
 		page,
 	}) => {
 		const suffix = globalThis.crypto.randomUUID();
@@ -2781,7 +2801,7 @@ test.describe("authenticated workspace", () => {
 				`${bffPrefix}/api/v1/collections`,
 				{
 					data: {
-						description: "Playwright directory-popover coverage",
+						description: "Playwright directory field coverage",
 						group_id: groupId,
 						name: collectionName,
 					},
@@ -2866,11 +2886,10 @@ test.describe("authenticated workspace", () => {
 			const membersHeight = await membersCard.evaluate(
 				(element) => element.getBoundingClientRect().height,
 			);
-			await page.getByRole("button", { name: "Find member" }).click();
-			const memberLookup = page
-				.locator(`#admin-group-${groupId}-member-popover`)
-				.getByRole("combobox", { name: "Name or principal ID" });
-			await expect(memberLookup).toBeFocused();
+			const memberLookup = page.getByRole("combobox", {
+				name: "Add member",
+				exact: true,
+			});
 			const principalRequest = page.waitForRequest((request) => {
 				const url = new URL(request.url());
 				return (
@@ -2882,7 +2901,7 @@ test.describe("authenticated workspace", () => {
 			await memberLookup.fill(serviceAccountName);
 			await principalRequest;
 			const memberResults = page.getByRole("listbox", {
-				name: "Find member search results",
+				name: "Add member search results",
 			});
 			await expect(memberResults).toBeVisible();
 			expect(
@@ -2916,10 +2935,10 @@ test.describe("authenticated workspace", () => {
 			const oneOffHeight = await oneOffForm.evaluate(
 				(element) => element.getBoundingClientRect().height,
 			);
-			await page.getByRole("button", { name: "Find class" }).click();
-			const classLookup = page
-				.locator("#one-off-export-class-popover")
-				.getByRole("combobox", { name: "Class name" });
+			const classLookup = oneOffForm.getByRole("combobox", {
+				name: "Class",
+				exact: true,
+			});
 			const classRequest = page.waitForRequest((request) => {
 				const url = new URL(request.url());
 				return (
@@ -2931,7 +2950,7 @@ test.describe("authenticated workspace", () => {
 			await classLookup.fill(className);
 			await classRequest;
 			const classResults = page.getByRole("listbox", {
-				name: "Find class search results",
+				name: "Class search results",
 			});
 			await expect(classResults).toBeVisible();
 			expect(
@@ -2943,14 +2962,16 @@ test.describe("authenticated workspace", () => {
 				.getByRole("option")
 				.filter({ hasText: className })
 				.click();
-			await expect(
-				page.getByRole("spinbutton", { name: "Class ID" }),
-			).toHaveValue(String(classId));
+			await expect(classLookup).toHaveValue(className);
+			await expect(classLookup).toHaveAttribute(
+				"title",
+				`${className} (#${classId})`,
+			);
 
-			await page.getByRole("button", { name: "Find object" }).click();
-			const objectLookup = page
-				.locator("#one-off-export-object-popover")
-				.getByRole("combobox", { name: "Object name or ID" });
+			const objectLookup = oneOffForm.getByRole("combobox", {
+				name: "Object",
+				exact: true,
+			});
 			const objectRequest = page.waitForRequest((request) => {
 				const url = new URL(request.url());
 				return (
@@ -2962,7 +2983,7 @@ test.describe("authenticated workspace", () => {
 			await objectLookup.fill(objectName);
 			await objectRequest;
 			const objectResults = page.getByRole("listbox", {
-				name: "Find object search results",
+				name: "Object search results",
 			});
 			await expect(objectResults).toBeVisible();
 			const accessibility = await new AxeBuilder({ page })
@@ -2977,40 +2998,46 @@ test.describe("authenticated workspace", () => {
 				.getByRole("option")
 				.filter({ hasText: objectName })
 				.click();
-			await expect(
-				page.getByRole("spinbutton", { name: "Object ID" }),
-			).toHaveValue(String(objectId));
+			await expect(objectLookup).toHaveValue(objectName);
+			await expect(objectLookup).toHaveAttribute(
+				"title",
+				`${objectName} (#${objectId})`,
+			);
 
 			await page.goto(`/exports/reports/${templateId}`);
-			await page.getByRole("button", { name: "Find object" }).click();
-			const reportLookup = page
-				.locator("#report-root-object-popover")
-				.getByRole("combobox", { name: "Object name or ID" });
+			const reportLookup = page.getByRole("combobox", {
+				name: "Root object",
+				exact: true,
+			});
 			await reportLookup.fill(objectName);
 			await page
-				.getByRole("listbox", { name: "Find object search results" })
+				.getByRole("listbox", { name: "Root object search results" })
 				.getByRole("option")
 				.filter({ hasText: objectName })
 				.click();
-			await expect(
-				page.getByRole("spinbutton", { name: "Root object ID" }),
-			).toHaveValue(String(objectId));
+			await expect(reportLookup).toHaveValue(objectName);
+			await expect(reportLookup).toHaveAttribute(
+				"title",
+				`${objectName} (#${objectId})`,
+			);
 
 			await page.goto(`/exports/templates/${templateId}`);
 			await page.getByRole("tab", { name: /6\. Design/ }).click();
-			await page.getByRole("button", { name: "Find object" }).click();
-			const testLookup = page
-				.locator("#export-template-test-object-popover")
-				.getByRole("combobox", { name: "Object name or ID" });
+			const testLookup = page.getByRole("combobox", {
+				name: "Test object",
+				exact: true,
+			});
 			await testLookup.fill(objectName);
 			await page
-				.getByRole("listbox", { name: "Find object search results" })
+				.getByRole("listbox", { name: "Test object search results" })
 				.getByRole("option")
 				.filter({ hasText: objectName })
 				.click();
-			await expect(
-				page.getByRole("spinbutton", { name: "Test object ID" }),
-			).toHaveValue(String(objectId));
+			await expect(testLookup).toHaveValue(objectName);
+			await expect(testLookup).toHaveAttribute(
+				"title",
+				`${objectName} (#${objectId})`,
+			);
 		} finally {
 			if (templateId !== null) {
 				await page.request.delete(
@@ -3513,18 +3540,20 @@ test.describe("authenticated workspace", () => {
 		await page.getByRole("button", { name: "Add include" }).click();
 
 		const selectRelatedClass = async (name: string) => {
-			await page.getByRole("button", { name: "Find class" }).click();
-			await page.getByRole("combobox", { name: "Class name" }).fill(name);
+			await relatedClass.fill(name);
 			await page
-				.getByRole("listbox", { name: "Find class search results" })
+				.getByRole("listbox", { name: "Related class search results" })
 				.getByRole("option")
 				.filter({ hasText: name })
 				.click();
 		};
-		const relatedClass = page.getByLabel("Related class");
+		const relatedClass = page.getByRole("combobox", {
+			name: "Related class",
+			exact: true,
+		});
 		const maximumDepth = page.getByLabel("Maximum path depth");
 		await selectRelatedClass("Rooms");
-		await expect(relatedClass).toHaveValue("30");
+		await expect(relatedClass).toHaveValue("Rooms");
 
 		await expect(maximumDepth).toHaveValue("2");
 		await expect(maximumDepth).toHaveAttribute("min", "2");

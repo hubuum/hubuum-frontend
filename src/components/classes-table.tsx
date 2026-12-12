@@ -10,7 +10,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { CreateModal } from "@/components/create-modal";
 import { EmptyState } from "@/components/empty-state";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
@@ -46,10 +46,7 @@ import {
 import { buildResourceSummary } from "@/lib/resource-summary";
 import type { TableExportView } from "@/lib/table-export";
 import { useCursorPagination } from "@/lib/use-cursor-pagination";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 import { useResizableTable } from "@/lib/use-resizable-table";
 import { useShiftSelect } from "@/lib/use-shift-select";
 import { useTableKeyboardNav } from "@/lib/use-table-keyboard-nav";
@@ -425,6 +422,7 @@ export function ClassesTable() {
 
 	const resourceSummary = classesQuery.data
 		? buildResourceSummary({
+				compactLoadedTotal: true,
 				shown: searchTerm ? filteredClasses.length : null,
 				loaded: classes.length,
 				total: pageData?.totalCount,
@@ -495,52 +493,18 @@ export function ClassesTable() {
 					</label>
 
 					<div className="control-field">
-						<label htmlFor="class-create-collection-id">Collection</label>
-						<div className="directory-id-lookup-control">
-							<input
-								id="class-create-collection-id"
-								required
-								type="number"
-								min={1}
-								value={collectionId}
-								onChange={(event) => {
-									setCollectionId(event.target.value);
-									setCollectionSelection(null);
-									collectionDirectory.setSearch(event.target.value);
-								}}
-								placeholder="Collection ID"
-							/>
-							<CollectionDirectoryLookup
-								collections={collectionDirectory.query.data?.items ?? []}
-								helperText={directoryLookupStatus({
-									count: collectionDirectory.query.data?.items.length ?? 0,
-									isError: collectionDirectory.query.isError,
-									isLoading: collectionDirectory.query.isLoading,
-									isPartial: Boolean(collectionDirectory.query.data?.isPartial),
-									isReady: collectionDirectory.isReady,
-									minimumLength: collectionDirectory.minimumLength,
-									resourcePlural: "collections",
-									resourceSingular: "collection",
-									term: collectionDirectory.term,
-								})}
-								idPrefix="class-create-collection-directory"
-								onChange={(value) => {
-									collectionDirectory.setSearch(value);
-									setCollectionId("");
-									setCollectionSelection(null);
-								}}
-								onSelect={(collection) => {
-									setCollectionId(String(collection.id));
-									setCollectionSelection(collection);
-								}}
-								value={collectionDirectory.search}
-							/>
-						</div>
-						{selectedCollection ? (
-							<small className="field-note">
-								Selected: {selectedCollection.name} (#{selectedCollection.id})
-							</small>
-						) : null}
+						<DirectoryIdField
+							id="class-create-collection-id"
+							label="Collection"
+							directory={collectionDirectory}
+							value={collectionId}
+							required
+							selectedName={selectedCollection?.name}
+							onChange={(id, collection) => {
+								setCollectionId(id);
+								setCollectionSelection(collection ?? null);
+							}}
+						/>
 					</div>
 
 					<label className="control-field control-field--wide">
@@ -782,17 +746,19 @@ export function ClassesTable() {
 												</td>
 												<td>{item.id}</td>
 												<td>
-													<Link
-														href={`/classes/${item.id}`}
-														className="row-link"
-													>
-														{item.name}
-													</Link>
-													<PeekButton
-														resource={{ type: "class", classId: item.id }}
-														name={item.name}
-														rows={previewRows}
-													/>
+													<div className="inventory-row-name">
+														<PeekButton
+															resource={{ type: "class", classId: item.id }}
+															name={item.name}
+															rows={previewRows}
+														/>
+														<Link
+															href={`/classes/${item.id}`}
+															className="row-link"
+														>
+															{item.name}
+														</Link>
+													</div>
 												</td>
 												<td>
 													{item.collection.name} (#{item.collection.id})

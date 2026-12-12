@@ -646,7 +646,7 @@ html[data-density="dense"]
 	.resource-index[data-stacked="true"]
 		tbody
 		td:nth-child(5):not(:last-child)::after {
-		content: " children";
+		content: attr(data-child-label);
 	}
 	.command-trigger .shortcut-hint-key {
 		display: none;
@@ -805,7 +805,7 @@ html[data-design-variant="v6"] .workspace-hero-copy h2 {
 	opacity: 0;
 	cursor: pointer;
 }
-:is(.objects-resource-index, .relations-index)
+:is(.resource-index, .relations-index)
 	.table-header
 	.object-count-create
 	.resource-index-create {
@@ -819,7 +819,7 @@ html[data-design-variant="v6"] .workspace-hero-copy h2 {
 	margin: 0 0.15rem;
 	border-radius: 50%;
 }
-:is(.objects-resource-index, .relations-index)
+:is(.resource-index, .relations-index)
 	.object-count-create
 	.resource-index-create
 	svg {
@@ -831,7 +831,7 @@ html[data-design-variant="v6"] .workspace-hero-copy h2 {
 	.object-page-size {
 		min-height: 44px;
 	}
-	:is(.objects-resource-index, .relations-index)
+	:is(.resource-index, .relations-index)
 		.table-header
 		.object-count-create
 		.resource-index-create {
@@ -913,6 +913,9 @@ html[data-design-variant="v6"] .workspace-hero-copy h2 {
 .inventory-options .table-export-trigger {
 	width: 100%;
 	justify-content: center;
+}
+#objects-table thead th:is(.check-col, .object-raw-data-heading) {
+	padding-block: 0.25rem;
 }
 #objects-table .object-data-field-heading {
 	padding-block: 0.18rem;
@@ -1053,5 +1056,42 @@ button.object-column-filter {
 		padding: 0;
 		width: 2rem;
 		font-size: 1.1rem;
+	}
+}
+
+.inventory-row-name {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.resource-index
+	:is(.classes-data-table, .collections-data-table, #objects-table)
+	thead
+	:is(th, button.table-sort-button) {
+	text-transform: none;
+	font-family: inherit;
+	font-size: 0.8rem;
+	font-weight: 650;
+	letter-spacing: normal;
+}
+@media (max-width: 720px) {
+	#objects-table .object-name-cell {
+		gap: 0.15rem;
+	}
+	#objects-table .object-name-cell .row-link {
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		white-space: normal;
+		overflow-wrap: anywhere;
+		line-height: 1.25;
+		overflow: hidden;
+	}
+	#objects-table .object-row-connections-link {
+		flex: none;
+		width: 44px;
+		height: 44px;
 	}
 }

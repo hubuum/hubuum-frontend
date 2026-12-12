@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { FieldDiscoverySummary } from "@/components/field-discovery-panel";
 import {
 	GuidedFlowContinue,
@@ -12,7 +13,6 @@ import {
 	GuidedFlowTabs,
 } from "@/components/guided-flow";
 import { IncludeRows } from "@/components/include-rows";
-import { ObjectDirectoryLookup } from "@/components/object-directory-lookup";
 import { ReportHtmlPreview } from "@/components/report-html-preview";
 import { ReportQueryBuilder } from "@/components/report-query-builder";
 import {
@@ -102,7 +102,7 @@ import {
 	includeAliasesOf,
 	newIncludeRow,
 } from "@/lib/report-include";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 
 const TemplateCodeEditor = dynamic(
 	() =>
@@ -381,7 +381,6 @@ export function ExportTemplateEditor({
 	const [editorError, setEditorError] = useState<string | null>(null);
 	const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
 	const [testObjectId, setTestObjectId] = useState("");
-	const [testObjectSearch, setTestObjectSearch] = useState("");
 	const [testObjectError, setTestObjectError] = useState<string | null>(null);
 	const [groupingExampleField, setGroupingExampleField] =
 		useState("data.environment");
@@ -518,33 +517,16 @@ export function ExportTemplateEditor({
 	const selectedClass = targetClassOptions.find(
 		(classItem) => String(classItem.id) === editorState.classId,
 	);
-	const testObjectSearchTerm = testObjectSearch.trim();
-	const testObjectSearchMinimum = /^\d+$/.test(testObjectSearchTerm) ? 1 : 2;
-	const debouncedTestObjectSearchTerm = useDebouncedValue(
-		testObjectSearchTerm,
-		300,
-	);
-	const testObjectSearchIsReady =
-		testObjectSearchTerm.length >= testObjectSearchMinimum &&
-		debouncedTestObjectSearchTerm === testObjectSearchTerm;
-	const testObjectDirectoryQuery = useQuery({
+	const testObjectDirectory = useDirectorySearch({
 		queryKey: [
 			"export-template-test-object-directory",
 			selectedClass?.id ?? null,
-			debouncedTestObjectSearchTerm,
 		],
-		queryFn: () =>
-			fetchClassObjectDirectory(
-				selectedClass?.id ?? 0,
-				debouncedTestObjectSearchTerm,
-			),
+		queryFn: (term) => fetchClassObjectDirectory(selectedClass?.id ?? 0, term),
 		enabled:
 			editorState.kind === "export" &&
 			editorState.scopeKind === "related_objects" &&
-			selectedClass != null &&
-			testObjectSearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+			selectedClass != null,
 	});
 	const relatedClassPathsQuery = useQuery({
 		queryKey: relatedClassPathsQueryKey(selectedClass?.id ?? null),
@@ -1524,52 +1506,18 @@ export function ExportTemplateEditor({
 						{editorState.scopeKind === "related_objects" &&
 						editorState.kind === "export" ? (
 							<div className="control-field">
-								<label htmlFor="export-template-test-object">
-									Test object ID
-								</label>
-								<div className="directory-id-lookup-control">
-									<input
-										id="export-template-test-object"
-										type="number"
-										min={1}
-										value={testObjectId}
-										onChange={(event) => {
-											setTestObjectId(event.target.value);
-											setTestObjectSearch("");
-											setTestObjectError(null);
-										}}
-										aria-invalid={Boolean(testObjectError)}
-										placeholder="Required for this scope"
-									/>
-									<ObjectDirectoryLookup
-										disabled={selectedClass == null}
-										disabledHint="Choose a class first"
-										helperText={
-											testObjectSearchTerm.length < testObjectSearchMinimum
-												? "Type at least two characters, or enter an exact object ID."
-												: testObjectDirectoryQuery.isLoading ||
-														!testObjectSearchIsReady
-													? "Searching objects visible to your account…"
-													: testObjectDirectoryQuery.isError
-														? "Object lookup is unavailable; enter an exact object ID."
-														: testObjectDirectoryQuery.data?.isPartial
-															? "More than 50 objects match; type more to narrow the results."
-															: testObjectDirectoryQuery.data?.items.length ===
-																	0
-																? "No matching objects are visible in this class."
-																: "Choose an object to fill Test object ID."
-										}
-										idPrefix="export-template-test-object"
-										objects={testObjectDirectoryQuery.data?.items ?? []}
-										onChange={setTestObjectSearch}
-										onSelect={(objectItem) => {
-											setTestObjectId(String(objectItem.id));
-											setTestObjectSearch(objectItem.name);
-											setTestObjectError(null);
-										}}
-										value={testObjectSearch}
-									/>
-								</div>
+								<DirectoryIdField
+									id="export-template-test-object"
+									label="Test object"
+									directory={testObjectDirectory}
+									value={testObjectId}
+									disabled={selectedClass == null}
+									invalid={Boolean(testObjectError)}
+									onChange={(id) => {
+										setTestObjectId(id);
+										setTestObjectError(null);
+									}}
+								/>
 								{testObjectError ? (
 									<small className="field-error">{testObjectError}</small>
 								) : null}
@@ -1846,7 +1794,7 @@ export function ExportTemplateEditor({
 										value={editorState.classId}
 										onChange={(event) => {
 											setTestObjectId("");
-											setTestObjectSearch("");
+											testObjectDirectory.setSearch("");
 											updateDraft({ classId: event.target.value }, ["classId"]);
 										}}
 										aria-invalid={Boolean(fieldErrors.classId)}

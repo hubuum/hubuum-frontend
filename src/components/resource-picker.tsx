@@ -57,15 +57,7 @@ export function ResourcePicker({
 			query !== search
 				? []
 				: (result.data?.pages.flatMap((page) => page.items) ?? []);
-		return [...new Map(items.map((item) => [item.id, item])).values()].map(
-			(item) => ({
-				id: String(item.id),
-				item,
-				primary: item.name,
-				secondary: `#${item.id} · ${"collection" in item ? `Collection ${item.collection.name} (#${item.collection.id})` : item.parent_collection_id ? `Parent collection #${item.parent_collection_id}` : "Root collection"}${item.description ? ` · ${item.description}` : ""}`,
-				title: `${item.name} (#${item.id})`,
-			}),
-		);
+		return [...new Map(items.map((item) => [item.id, item])).values()];
 	}, [query, search, result.data]);
 	const selectionName =
 		selectedName ??

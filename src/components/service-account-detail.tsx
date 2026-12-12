@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
-import { GroupDirectoryLookup } from "@/components/group-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { PrincipalGroupMemberships } from "@/components/principal-group-memberships";
 import { PrincipalPermissions } from "@/components/principal-permissions";
 import { PrincipalTokenManager } from "@/components/principal-token-manager";
@@ -20,13 +20,11 @@ import { fetchServiceAccountListEntry } from "@/lib/api/principal-details";
 import { useConfirm } from "@/lib/confirm-context";
 import {
 	type ConsoleServiceAccount,
+	formatDirectoryIdentity,
 	formatScopedServiceAccountName,
 } from "@/lib/identity-scopes";
 import { trackRecentItem } from "@/lib/recent-items";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 
 type ServiceAccountDetailProps = {
 	backHref?: string;
@@ -272,9 +270,6 @@ export function ServiceAccountDetail({
 		);
 	}
 
-	const selectedOwnerGroup = groupDirectory.query.data?.items.find(
-		(group) => String(group.id) === ownerGroupId,
-	);
 	const disabled = Boolean(account.disabled_at);
 	const busy =
 		updateMutation.isPending ||
@@ -323,48 +318,17 @@ export function ServiceAccountDetail({
 					</label>
 
 					<div className="control-field">
-						<label htmlFor="service-account-owner-group">Owner group ID</label>
-						<div className="directory-id-lookup-control">
-							<input
-								id="service-account-owner-group"
-								required
-								type="number"
-								min={1}
-								value={ownerGroupId}
-								onChange={(event) => {
-									setOwnerGroupId(event.target.value);
-									groupDirectory.setSearch(event.target.value);
-								}}
-								disabled={busy}
-							/>
-							<GroupDirectoryLookup
-								disabled={busy}
-								groups={groupDirectory.query.data?.items ?? []}
-								helperText={directoryLookupStatus({
-									count: groupDirectory.query.data?.items.length ?? 0,
-									isError: groupDirectory.query.isError,
-									isLoading: groupDirectory.query.isLoading,
-									isPartial: Boolean(groupDirectory.query.data?.isPartial),
-									isReady: groupDirectory.isReady,
-									minimumLength: groupDirectory.minimumLength,
-									resourcePlural: "groups",
-									resourceSingular: "group",
-									term: groupDirectory.term,
-								})}
-								idPrefix="service-account-owner-group-directory"
-								onChange={groupDirectory.setSearch}
-								onSelect={(group) => {
-									setOwnerGroupId(String(group.id));
-								}}
-								value={groupDirectory.search}
-							/>
-						</div>
-						{selectedOwnerGroup ? (
-							<small className="field-note">
-								Selected: {selectedOwnerGroup.groupname} (#
-								{selectedOwnerGroup.id})
-							</small>
-						) : null}
+						<DirectoryIdField
+							id="service-account-owner-group"
+							label="Owner group"
+							directory={groupDirectory}
+							value={ownerGroupId}
+							required
+							disabled={busy}
+							nameOf={formatDirectoryIdentity}
+							placeholder="Group name, scope/name or ID"
+							onChange={setOwnerGroupId}
+						/>
 					</div>
 
 					<label className="control-field control-field--wide">

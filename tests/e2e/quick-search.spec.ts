@@ -309,26 +309,38 @@ test("query changes cancel obsolete streams and pending navigation; Escape cance
 	await expect(page).toHaveURL(/\/classes$/);
 });
 
-for (const scenario of ["many", "more pages", "none"] as const) {
-	test(`early Enter opens full search for ${scenario}`, async ({ page }) => {
-		const input = await palette(page);
-		await input.fill("Quasar");
-		await input.press("Enter");
-		await started(page);
-		await finish(
+for (const timing of ["early", "late"]) {
+	for (const scenario of ["many", "more pages", "none"] as const) {
+		test(`${timing} Enter opens full search for ${scenario}`, async ({
 			page,
-			scenario === "none"
-				? []
-				: scenario === "many"
-					? [resource, { ...resource, id: 1000 }]
-					: [resource],
-			scenario === "more pages" ? "next-page" : null,
-		);
-		await expect(page).toHaveURL(
-			(url) =>
-				url.pathname === "/search" && url.searchParams.get("q") === "Quasar",
-		);
-	});
+		}) => {
+			const input = await palette(page);
+			await input.fill("Quasar");
+			if (timing === "early") await input.press("Enter");
+			await started(page);
+			await finish(
+				page,
+				scenario === "none"
+					? []
+					: scenario === "many"
+						? [resource, { ...resource, id: 1000 }]
+						: [resource],
+				scenario === "more pages" ? "next-page" : null,
+			);
+			if (timing === "late") {
+				await expect(
+					page.getByText(
+						/More matches available|resource matches\. Use arrow keys/,
+					),
+				).toBeVisible();
+				await input.press("Enter");
+			}
+			await expect(page).toHaveURL(
+				(url) =>
+					url.pathname === "/search" && url.searchParams.get("q") === "Quasar",
+			);
+		});
+	}
 }
 
 test("failed streams retain explicit choices and require an explicit retry", async ({
@@ -425,7 +437,9 @@ test("workspace suggestions preserve catalog and data-search filters", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
+	const initialSearch = page.waitForResponse(`**${prefix}/search?*`);
 	await page.goto("/search?q=old&kinds=object&search_object_data=true");
+	await initialSearch;
 	const input = page.getByLabel("Find a resource, destination or action");
 	await page.keyboard.press("/");
 	await expect(input).toHaveValue("old");
@@ -446,23 +460,6 @@ test("workspace suggestions preserve catalog and data-search filters", async ({
 			next.searchParams.get("q") === "Quasar" &&
 			next.searchParams.get("kinds") === "object" &&
 			next.searchParams.get("search_object_data") === "true",
-	);
-});
-
-test("a completed but paginated single match is not treated as unique", async ({
-	page,
-}) => {
-	const input = await palette(page);
-	await input.fill("Quasar");
-	await started(page);
-	await finish(page, [resource], "more");
-	await expect(
-		page.getByRole("navigation", { name: "Search suggestions" }),
-	).toContainText("More matches available");
-	await input.press("Enter");
-	await expect(page).toHaveURL(
-		(url) =>
-			url.pathname === "/search" && url.searchParams.get("q") === "Quasar",
 	);
 });
 

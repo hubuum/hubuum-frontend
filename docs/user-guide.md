@@ -33,10 +33,14 @@ filter tracked or locked entries, release one scope, or clear all tracked limits
 Clearing all applies beyond the current filter. The effective configuration is
 read-only.
 
-The same page inspects settings for any principal and effective collection
-permissions for a selected principal or group, including the source collection,
-group, and inheritance depth. Settings support replacement, JSON Merge Patch,
-JSON Patch, and reset. Edits use the loaded revision; a conflict retains the draft
+In **Principal settings**, search for a user or service account by name.
+Use `scope/name` to distinguish identical names, or type `scope/` to browse
+that identity scope. Select a match and choose **Inspect settings**.
+In **Effective permissions**, select a collection by name, then choose a
+principal or group the same way. You can also enter an ID directly in any
+of these fields. The results show the source collection, group and inheritance
+depth. Settings support replacement, JSON Merge Patch, JSON Patch, and reset.
+Edits use the loaded revision. A conflict retains the draft
 so the administrator can reload and reconcile it.
 
 User details also expose settings, direct permissions, **Revoke all tokens**, and
@@ -145,7 +149,8 @@ to five matches per resource type with IDs and class or collection context.
 Choose a result with the arrow keys and press **Enter**. Typing alone never
 navigates. Incoming results preserve focus. Enter in the input opens a matching
 action or destination first. If the resource search is still running, Enter
-waits for completion, then opens a unique result or the full search.
+waits for completion. A single resource match opens directly. Multiple matches,
+additional pages or no matches open the full search.
 
 **Show all results** opens Search and preserves any active search catalogs and
 data or schema options. Changing the query or pressing **Escape** cancels a
@@ -155,6 +160,10 @@ Up to three pinned destinations also appear as direct links below the toolbar.
 Data-menu destination links and shortcut
 expansion buttons are separate controls. Mobile navigation traps keyboard focus
 while open and returns it to its trigger when closed.
+
+In Classes and Collections, select **+** beside the count to create a new entry.
+When a total is available the count shows loaded rows over total rows. Otherwise
+it shows only the number loaded.
 
 In Objects, select the class name to switch classes. The numbers show rows
 visible on this page and the total server count. Select the count to change
@@ -170,9 +179,18 @@ ID entry. Supporting class and collection lists follow every cursor instead of
 stopping at 250 entries. Lookup popovers stay within the viewport when opened or
 resized.
 
+In a **Name or ID** field, type part of a name and choose a result with
+the mouse or the arrow keys and Enter. The field shows your selection and
+the form uses its numeric ID. You can also enter the ID directly. For users,
+service accounts and groups, use `scope/name` to narrow the search. Editing
+a selection clears its ID until you choose another match or enter an ID.
+
 **Find** searches the current page and keeps your place. Use the workspace
 search for the full catalog. On Objects, **Server filters** queries the
-whole class. Select a filter above the table to remove it. The toolbar
+whole class. When Find has no matches and other pages are available, choose
+**Clear Find and open server filters**. This starts a Name filter with your
+text. Check the field and operator before choosing **Add filter**. Select a
+filter above the table to remove it. The toolbar
 wraps automatically on smaller screens.
 While a table changes page, the previous rows stay visible and actions on
 those rows are disabled. Pagination and sort changes preserve scroll position.
@@ -239,9 +257,10 @@ viewer's account. **Copy link** includes filter values and column choices.
 Review them before sharing. Each recipient loads results with their own
 permissions.
 
-On Home, use **Customize home** to show or hide your failed tasks, recent
-work, saved views and trails, and activity since your previous visit on
-this device. Pin a saved item for quick access. The resume links remember
+On Home, use **Customize home** to show or hide recent work, saved views
+and trails, and activity since your previous visit on this device.
+To review failed tasks, choose **Task activity** and then **Open tasks**.
+Pin a saved item for quick access. The resume links remember
 the most recent table and preview during the current workspace session.
 
 ### Find a path
@@ -259,6 +278,10 @@ short typing pause; formatting runs only when requested. Error notifications and
 notifications containing actions persist until dismissed. Ordinary notifications
 pause while hovered or focused.
 
+On **Tasks**, choose the scope and sort order, then open **More filters** for
+criteria such as status, time range and affected resources. Activity counts
+describe the current page.
+
 View URLs also preserve applied Audit filters and its page cursor, Exports tabs
 and template-library filters, and Relations view/filter/depth controls. Browser
 Back and Forward restore these controls from the URL. Shared client-side query
@@ -271,7 +294,8 @@ Advanced search includes collections, classes, objects, audit events, users,
 groups, and service accounts, with the fields and sorting supported by each
 catalog. Backend permissions still determine which catalogs and records are
 visible. Audit results open the existing event inspector; principal results link
-to their administration pages.
+to their administration pages. Open **Result settings** to change sort order,
+page size or related-resource inspection.
 
 Enable **Stream results** in ordinary or advanced search to display discovery
 batches or individual structured results as they arrive. The page remains marked
@@ -510,6 +534,8 @@ Audit filters and resource audit panels offer **Entity ID** and **Recorded name*
 matching. ID mode follows one entity through renames. Name mode matches the exact
 name stored on each event, across IDs, including deleted and recreated entities.
 A rename is recorded under the new name, so it will not appear under the old name.
+Open **Actor, time and relations** in Audit to filter by actor, initiator or
+date, or include direct relation activity for an object or class ID.
 The global audit view preserves actor, action, date, and collection filters when
 switching modes; resource name searches span all visible collections. The mode
 and name are shareable in the URL. Select a name or ID in the global audit table

@@ -238,14 +238,12 @@ export function AdvancedSearchWorkspace({
 	const edited =
 		executed && JSON.stringify(executed.draft) !== JSON.stringify(draft);
 	return (
-		<section className="stack advanced-search">
-			<header className="stack">
+		<section className="stack workflow-page advanced-search">
+			<header className="workflow-bar">
 				<h1>Advanced search</h1>
-				<p>
-					Choose one resource type and build a query. Match all uses AND; match
-					any uses OR. NOT negates the complete condition or group.
-				</p>
-				<Link href="/search">Ordinary search</Link>
+				<Link className="link-chip" href="/search">
+					Ordinary search
+				</Link>
 			</header>
 			{initial.error ? (
 				<div className="error-banner" role="alert">
@@ -282,7 +280,7 @@ export function AdvancedSearchWorkspace({
 				>
 					<fieldset className="stack advanced-form" disabled={!ready}>
 						<legend className="sr-only">Query builder</legend>
-						<div className="advanced-controls">
+						<div className="advanced-controls advanced-target">
 							<label htmlFor={`${id}-target`}>
 								Search
 								<select
@@ -326,227 +324,7 @@ export function AdvancedSearchWorkspace({
 								</div>
 							)}
 						</div>
-						<SearchNodeEditor
-							node={draft.filter}
-							target={draft.target}
-							onChange={(filter) => setDraft({ ...draft, filter })}
-						/>
-						<fieldset className="stack advanced-group">
-							<legend>Result order</legend>
-							{draft.sort.map((sort, index) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: Each controlled slot represents a sort priority.
-								<div className="advanced-controls" key={`${id}-sort-${index}`}>
-									<label htmlFor={`${id}-sort-${index}`}>
-										Sort field {index + 1}
-										<select
-											id={`${id}-sort-${index}`}
-											value={sort.field}
-											onChange={(event) =>
-												setDraft({
-													...draft,
-													sort: draft.sort.map((item, i) =>
-														i === index
-															? { ...item, field: event.target.value }
-															: item,
-													),
-												})
-											}
-										>
-											{!sortsFor(draft.target).some(
-												(item) => item.field === sort.field,
-											) && (
-												<option value={sort.field}>
-													{sort.field} (incompatible)
-												</option>
-											)}
-											{sortsFor(draft.target).map((item) => (
-												<option key={item.field} value={item.field}>
-													{item.label}
-												</option>
-											))}
-										</select>
-									</label>
-									<label htmlFor={`${id}-direction-${index}`}>
-										Direction {index + 1}
-										<select
-											id={`${id}-direction-${index}`}
-											value={sort.direction}
-											onChange={(event) =>
-												setDraft({
-													...draft,
-													sort: draft.sort.map((item, i) =>
-														i === index
-															? {
-																	...item,
-																	direction: event.target.value as
-																		| "asc"
-																		| "desc",
-																}
-															: item,
-													),
-												})
-											}
-										>
-											<option value="asc">Ascending</option>
-											<option value="desc">Descending</option>
-										</select>
-									</label>
-									{draft.sort.length > 1 && (
-										<button
-											type="button"
-											className="ghost"
-											onClick={() =>
-												setDraft({
-													...draft,
-													sort: draft.sort.filter((_, i) => i !== index),
-												})
-											}
-										>
-											Remove sort {index + 1}
-										</button>
-									)}
-								</div>
-							))}
-							<button
-								type="button"
-								className="ghost"
-								disabled={draft.sort.length >= sortsFor(draft.target).length}
-								onClick={() => {
-									const field = sortsFor(draft.target).find(
-										(field) =>
-											!draft.sort.some((sort) => sort.field === field.field),
-									);
-									if (field)
-										setDraft({
-											...draft,
-											sort: [
-												...draft.sort,
-												{ field: field.field, direction: "asc" },
-											],
-										});
-								}}
-							>
-								Add sort field
-							</button>
-							<label htmlFor={`${id}-limit`}>
-								Results per page
-								<select
-									id={`${id}-limit`}
-									value={draft.limit}
-									onChange={(event) =>
-										setDraft({ ...draft, limit: Number(event.target.value) })
-									}
-								>
-									{[...new Set([25, 50, 100, draft.limit])]
-										.sort((a, b) => a - b)
-										.map((limit) => (
-											<option key={limit} value={limit}>
-												{limit}
-											</option>
-										))}
-								</select>
-							</label>
-						</fieldset>
-						<fieldset className="stack advanced-group">
-							<legend>Related-resource inspection</legend>
-							<label className="checkbox-label">
-								<input
-									type="checkbox"
-									checked={draft.hydration !== null}
-									onChange={(event) =>
-										setDraft({
-											...draft,
-											hydration: event.target.checked
-												? { classId: "", depth: 1, limit: 25 }
-												: null,
-										})
-									}
-								/>
-								Enable optional related-resource inspection
-							</label>
-							{draft.hydration && (
-								<>
-									<p>
-										Inspect all visible related objects in the selected class
-										and depth. These neighbors provide context; they are not
-										evidence that a particular related-object condition matched.
-										Resources load only when you inspect a result.
-									</p>
-									<ResourcePicker
-										kind="class"
-										label="Related-resource class"
-										value={draft.hydration.classId}
-										onChange={(classId) => {
-											if (draft.hydration)
-												setDraft({
-													...draft,
-													hydration: { ...draft.hydration, classId },
-												});
-										}}
-										showIdentity
-									/>
-									<div className="advanced-controls">
-										<label htmlFor={`${id}-hydrate-depth`}>
-											Inspection depth (1–10)
-											<input
-												id={`${id}-hydrate-depth`}
-												type="number"
-												min="1"
-												max="10"
-												value={draft.hydration.depth}
-												onChange={(event) => {
-													if (draft.hydration)
-														setDraft({
-															...draft,
-															hydration: {
-																...draft.hydration,
-																depth: Number(event.target.value),
-															},
-														});
-												}}
-											/>
-										</label>
-										<label htmlFor={`${id}-hydrate-limit`}>
-											Maximum paths per result
-											<select
-												id={`${id}-hydrate-limit`}
-												value={draft.hydration.limit}
-												onChange={(event) => {
-													if (draft.hydration)
-														setDraft({
-															...draft,
-															hydration: {
-																...draft.hydration,
-																limit: Number(event.target.value),
-															},
-														});
-												}}
-											>
-												{[...new Set([10, 25, 50, draft.hydration.limit])]
-													.sort((a, b) => a - b)
-													.map((limit) => (
-														<option key={limit} value={limit}>
-															{limit}
-														</option>
-													))}
-											</select>
-										</label>
-									</div>
-								</>
-							)}
-						</fieldset>
-						{validation && (
-							<p className="error-banner" role="status">
-								{validation}
-							</p>
-						)}
-						{request && (
-							<details>
-								<summary>Query to run (exact API expression)</summary>
-								<pre>{JSON.stringify(request, null, 2)}</pre>
-							</details>
-						)}
-						<div className="advanced-controls">
+						<div className="advanced-controls advanced-actions">
 							<label className="checkbox-label">
 								<input
 									type="checkbox"
@@ -559,11 +337,247 @@ export function AdvancedSearchWorkspace({
 								Run search
 							</button>
 							{bookmarkUrl && (
-								<Link href={bookmarkUrl} prefetch={false}>
+								<Link className="row-link" href={bookmarkUrl} prefetch={false}>
 									Bookmark this query
 								</Link>
 							)}
 						</div>
+						<SearchNodeEditor
+							node={draft.filter}
+							target={draft.target}
+							onChange={(filter) => setDraft({ ...draft, filter })}
+						/>
+						<details className="workflow-more">
+							<summary>
+								Result settings ·{" "}
+								{draft.sort
+									.map(
+										({ field, direction }) =>
+											`${sortsFor(draft.target).find((item) => item.field === field)?.label ?? field} ${direction === "asc" ? "↑" : "↓"}`,
+									)
+									.join(", ")}{" "}
+								· {draft.limit} per page
+								{draft.hydration ? " · Related resources" : ""}
+							</summary>
+							<fieldset className="stack advanced-group">
+								<legend>Result order</legend>
+								{draft.sort.map((sort, index) => (
+									<div
+										className="advanced-controls"
+										// biome-ignore lint/suspicious/noArrayIndexKey: Each controlled slot represents a sort priority.
+										key={`${id}-sort-${index}`}
+									>
+										<label htmlFor={`${id}-sort-${index}`}>
+											Sort field {index + 1}
+											<select
+												id={`${id}-sort-${index}`}
+												value={sort.field}
+												onChange={(event) =>
+													setDraft({
+														...draft,
+														sort: draft.sort.map((item, i) =>
+															i === index
+																? { ...item, field: event.target.value }
+																: item,
+														),
+													})
+												}
+											>
+												{!sortsFor(draft.target).some(
+													(item) => item.field === sort.field,
+												) && (
+													<option value={sort.field}>
+														{sort.field} (incompatible)
+													</option>
+												)}
+												{sortsFor(draft.target).map((item) => (
+													<option key={item.field} value={item.field}>
+														{item.label}
+													</option>
+												))}
+											</select>
+										</label>
+										<label htmlFor={`${id}-direction-${index}`}>
+											Direction {index + 1}
+											<select
+												id={`${id}-direction-${index}`}
+												value={sort.direction}
+												onChange={(event) =>
+													setDraft({
+														...draft,
+														sort: draft.sort.map((item, i) =>
+															i === index
+																? {
+																		...item,
+																		direction: event.target.value as
+																			| "asc"
+																			| "desc",
+																	}
+																: item,
+														),
+													})
+												}
+											>
+												<option value="asc">Ascending</option>
+												<option value="desc">Descending</option>
+											</select>
+										</label>
+										{draft.sort.length > 1 && (
+											<button
+												type="button"
+												className="ghost"
+												onClick={() =>
+													setDraft({
+														...draft,
+														sort: draft.sort.filter((_, i) => i !== index),
+													})
+												}
+											>
+												Remove sort {index + 1}
+											</button>
+										)}
+									</div>
+								))}
+								<button
+									type="button"
+									className="ghost"
+									disabled={draft.sort.length >= sortsFor(draft.target).length}
+									onClick={() => {
+										const field = sortsFor(draft.target).find(
+											(field) =>
+												!draft.sort.some((sort) => sort.field === field.field),
+										);
+										if (field)
+											setDraft({
+												...draft,
+												sort: [
+													...draft.sort,
+													{ field: field.field, direction: "asc" },
+												],
+											});
+									}}
+								>
+									Add sort field
+								</button>
+								<label htmlFor={`${id}-limit`}>
+									Results per page
+									<select
+										id={`${id}-limit`}
+										value={draft.limit}
+										onChange={(event) =>
+											setDraft({ ...draft, limit: Number(event.target.value) })
+										}
+									>
+										{[...new Set([25, 50, 100, draft.limit])]
+											.sort((a, b) => a - b)
+											.map((limit) => (
+												<option key={limit} value={limit}>
+													{limit}
+												</option>
+											))}
+									</select>
+								</label>
+							</fieldset>
+							<fieldset className="stack advanced-group">
+								<legend>Related-resource inspection</legend>
+								<label className="checkbox-label">
+									<input
+										type="checkbox"
+										checked={draft.hydration !== null}
+										onChange={(event) =>
+											setDraft({
+												...draft,
+												hydration: event.target.checked
+													? { classId: "", depth: 1, limit: 25 }
+													: null,
+											})
+										}
+									/>
+									Enable optional related-resource inspection
+								</label>
+								{draft.hydration && (
+									<>
+										<p>
+											Inspect all visible related objects in the selected class
+											and depth. These neighbors provide context; they are not
+											evidence that a particular related-object condition
+											matched. Resources load only when you inspect a result.
+										</p>
+										<ResourcePicker
+											kind="class"
+											label="Related-resource class"
+											value={draft.hydration.classId}
+											onChange={(classId) => {
+												if (draft.hydration)
+													setDraft({
+														...draft,
+														hydration: { ...draft.hydration, classId },
+													});
+											}}
+											showIdentity
+										/>
+										<div className="advanced-controls">
+											<label htmlFor={`${id}-hydrate-depth`}>
+												Inspection depth (1–10)
+												<input
+													id={`${id}-hydrate-depth`}
+													type="number"
+													min="1"
+													max="10"
+													value={draft.hydration.depth}
+													onChange={(event) => {
+														if (draft.hydration)
+															setDraft({
+																...draft,
+																hydration: {
+																	...draft.hydration,
+																	depth: Number(event.target.value),
+																},
+															});
+													}}
+												/>
+											</label>
+											<label htmlFor={`${id}-hydrate-limit`}>
+												Maximum paths per result
+												<select
+													id={`${id}-hydrate-limit`}
+													value={draft.hydration.limit}
+													onChange={(event) => {
+														if (draft.hydration)
+															setDraft({
+																...draft,
+																hydration: {
+																	...draft.hydration,
+																	limit: Number(event.target.value),
+																},
+															});
+													}}
+												>
+													{[...new Set([10, 25, 50, draft.hydration.limit])]
+														.sort((a, b) => a - b)
+														.map((limit) => (
+															<option key={limit} value={limit}>
+																{limit}
+															</option>
+														))}
+												</select>
+											</label>
+										</div>
+									</>
+								)}
+							</fieldset>
+						</details>
+						{validation && (
+							<p className="error-banner" role="status">
+								{validation}
+							</p>
+						)}
+						{request && (
+							<details>
+								<summary>Query to run (exact API expression)</summary>
+								<pre>{JSON.stringify(request, null, 2)}</pre>
+							</details>
+						)}
 						{bookmarkError && <p role="status">{bookmarkError}</p>}
 					</fieldset>
 				</form>

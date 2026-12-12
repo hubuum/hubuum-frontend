@@ -1,6 +1,11 @@
 "use client";
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import {
+	skipToken,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { JsonViewer } from "@/components/json-viewer";
 import {
 	fetchPrincipalSettings,
@@ -11,11 +16,14 @@ import type { SettingsEditMode } from "@/lib/principal-settings-edit";
 type Snapshot = Awaited<ReturnType<typeof fetchPrincipalSettings>>;
 function SettingsEditor({
 	id,
+	name,
 	snapshot: initialSnapshot,
 }: {
 	id: number;
+	name?: string;
 	snapshot: Snapshot;
 }) {
+	const target = name ? `${name} (#${id})` : `principal #${id}`;
 	const client = useQueryClient();
 	const confirm = useConfirm();
 	// Keep the revision paired with the draft until an explicit reload or save.
@@ -43,8 +51,8 @@ function SettingsEditor({
 			await confirm({
 				title:
 					operation === "reset"
-						? `Reset settings for principal #${id}?`
-						: `Save settings for principal #${id}?`,
+						? `Reset settings for ${target}?`
+						: `Save settings for ${target}?`,
 				description:
 					operation === "reset"
 						? "This removes every preference in this principal's settings document."
@@ -59,8 +67,8 @@ function SettingsEditor({
 	return (
 		<div className="stack">
 			<p>
-				Principal #{id} · revision {snapshot.revision}. Reloading discards the
-				editor draft.
+				{name ? target : `Principal #${id}`} · revision {snapshot.revision}.
+				Reloading discards the editor draft.
 			</p>
 			<details>
 				<summary>Stored settings</summary>
@@ -137,48 +145,26 @@ function SettingsEditor({
 	);
 }
 export function AdminPrincipalSettings({
-	principalId,
+	principalId: id,
+	name,
+	children,
 }: {
 	principalId?: number;
+	name?: string;
+	children?: ReactNode;
 }) {
-	const [draft, setDraft] = useState(principalId?.toString() ?? "");
-	const [selectedId, setId] = useState<number>();
-	const id = principalId ?? selectedId;
 	const [reload, setReload] = useState(0);
 	const query = useQuery({
 		queryKey: ["admin-principal-settings", id],
-		queryFn: () => fetchPrincipalSettings(id as number),
-		enabled: id !== undefined,
+		queryFn: id === undefined ? skipToken : () => fetchPrincipalSettings(id),
 	});
 	return (
 		<section className="card stack" aria-label="Principal settings">
 			<h3>Principal settings</h3>
-			{!principalId ? (
-				<form
-					className="action-row"
-					onSubmit={(e) => {
-						e.preventDefault();
-						setId(Number(draft));
-					}}
-				>
-					<label className="control-field">
-						<span>Principal ID</span>
-						<input
-							type="number"
-							required
-							min={1}
-							step={1}
-							max={2147483647}
-							value={draft}
-							onChange={(e) => setDraft(e.target.value)}
-						/>
-					</label>
-					<button type="submit">Inspect settings</button>
-				</form>
-			) : null}
 			<p className="muted">
 				Inspect and manage local preferences for a user or service account.
 			</p>
+			{children}
 			{id !== undefined ? (
 				<button
 					type="button"
@@ -194,10 +180,11 @@ export function AdminPrincipalSettings({
 			) : null}
 			{query.isFetching ? <p role="status">Loading settings…</p> : null}
 			{query.isError ? <p role="alert">{query.error.message}</p> : null}
-			{query.data ? (
+			{id !== undefined && query.data ? (
 				<SettingsEditor
 					key={`${id}-${reload}`}
-					id={id as number}
+					id={id}
+					name={name}
 					snapshot={query.data}
 				/>
 			) : null}

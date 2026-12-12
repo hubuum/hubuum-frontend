@@ -8,6 +8,7 @@ import {
 	humanMembershipCandidate,
 	serviceAccountMembershipCandidate,
 } from "@/lib/group-membership-candidates";
+import { identityDirectoryFilters } from "@/lib/identity-scopes";
 
 const GROUP_MEMBER_SEARCH_LIMIT_PER_KIND = 25;
 
@@ -17,22 +18,15 @@ export type GroupMemberDirectory = {
 	unavailableKinds: Array<"human" | "service_account">;
 };
 
-function searchParams(query: string) {
-	const filter = /^\d+$/.test(query)
-		? { id__in: query }
-		: { name__icontains: query };
-	return {
-		...filter,
+export async function fetchGroupMemberDirectory(
+	query: string,
+): Promise<GroupMemberDirectory> {
+	const params = {
+		...identityDirectoryFilters(query),
 		include_total: false,
 		limit: GROUP_MEMBER_SEARCH_LIMIT_PER_KIND,
 		sort: "name.asc,id.asc",
 	};
-}
-
-export async function fetchGroupMemberDirectory(
-	query: string,
-): Promise<GroupMemberDirectory> {
-	const params = searchParams(query.trim());
 	const kinds = ["human", "service_account"] as const;
 	const results = await Promise.allSettled([
 		getApiV1IamUsers(params, { credentials: "include" }).then((response) => {

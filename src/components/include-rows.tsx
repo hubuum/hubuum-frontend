@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ClassDirectoryLookup } from "@/components/class-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { fetchClassDirectory } from "@/lib/api/resource-directory";
 import {
 	DEFAULT_INCLUDE_MAX_DEPTH,
@@ -16,10 +16,7 @@ import type {
 	ReportIncludeRelatedSort,
 } from "@/lib/api/reporting";
 import type { HubuumClassExpanded } from "@/lib/api/generated/models";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 
 type IncludeRowsProps = {
 	rows: IncludeBuilderRow[];
@@ -78,52 +75,19 @@ function RelatedClassField({
 
 	return (
 		<div className="control-field">
-			<label htmlFor={`${prefix}-class`}>Related class</label>
-			<div className="directory-id-lookup-control">
-				<input
-					id={`${prefix}-class`}
-					type="number"
-					min={1}
-					value={value}
-					onChange={(event) => {
-						onChange(event.target.value);
-						directory.setSearch(event.target.value);
-						setSelectedDirectoryClass(null);
-					}}
-					placeholder="Class ID"
-					disabled={disabled}
-				/>
-				<ClassDirectoryLookup
-					classes={directoryClasses}
-					disabled={disabled}
-					helperText={directoryLookupStatus({
-						count: directoryClasses.length,
-						isError: directory.query.isError,
-						isLoading: directory.query.isLoading,
-						isPartial: Boolean(directory.query.data?.isPartial),
-						isReady: directory.isReady,
-						minimumLength: directory.minimumLength,
-						resourcePlural: "classes",
-						resourceSingular: "class",
-						scope: allowedClassIds
-							? "reachable from the selected class"
-							: undefined,
-						term: directory.term,
-					})}
-					idPrefix={`${prefix}-class-directory`}
-					onChange={directory.setSearch}
-					onSelect={(classItem) => {
-						onChange(String(classItem.id));
-						setSelectedDirectoryClass(classItem);
-					}}
-					value={directory.search}
-				/>
-			</div>
-			{selectedClassName ? (
-				<small className="field-note">
-					Selected: {selectedClassName} (#{parsedClassId})
-				</small>
-			) : null}
+			<DirectoryIdField
+				id={`${prefix}-class`}
+				label="Related class"
+				directory={directory}
+				value={value}
+				disabled={disabled}
+				items={directoryClasses}
+				selectedName={selectedClassName}
+				onChange={(id, item) => {
+					onChange(id);
+					setSelectedDirectoryClass(item ?? null);
+				}}
+			/>
 		</div>
 	);
 }

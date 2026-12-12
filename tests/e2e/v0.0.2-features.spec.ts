@@ -216,17 +216,11 @@ test.describe("v0.0.3 server features", () => {
 			await page
 				.getByRole("combobox", { name: "Entity type" })
 				.selectOption("collection");
-			const entityLookupTrigger = page.getByRole("button", {
-				name: "Find entity",
+			const entityLookup = page.getByRole("combobox", {
+				name: "Entity",
+				exact: true,
 			});
-			await expect(entityLookupTrigger).toBeEnabled();
-			await entityLookupTrigger.click();
-			const entityPopover = page.locator("#audit-entity-popover");
-			await expect(entityPopover).toBeVisible();
-			const entityLookup = entityPopover.getByRole("combobox", {
-				name: "Name",
-			});
-			await expect(entityLookup).toBeFocused();
+			await entityLookup.focus();
 			expect(
 				await filterCard.evaluate(
 					(element) => element.getBoundingClientRect().height,
@@ -248,27 +242,24 @@ test.describe("v0.0.3 server features", () => {
 			await entityLookup.fill(collectionName);
 			await entityLookupRequest;
 			const entityResults = page.getByRole("listbox", {
-				name: "Find entity search results",
+				name: "Entity search results",
 			});
 			await expect(entityResults).toBeVisible();
 			await entityLookup.press("ArrowDown");
 			await entityLookup.press("Enter");
 			await expect(entityResults).toBeHidden();
-			await expect(
-				page.getByRole("spinbutton", { name: "Entity ID" }),
-			).toHaveValue(String(collection.id));
+			await expect(entityLookup).toHaveValue(collectionName);
+			await expect(entityLookup).toHaveAttribute("title", /#\d+/);
 
+			await page.getByText("Actor, time and relations").click();
 			await page
 				.getByRole("combobox", { name: "Actor kind" })
 				.selectOption("user");
-			const actorLookupTrigger = page.getByRole("button", {
-				name: "Find actor",
+			const actorLookup = page.getByRole("combobox", {
+				name: "Actor",
+				exact: true,
 			});
-			await expect(actorLookupTrigger).toBeEnabled();
-			await actorLookupTrigger.click();
-			const actorPopover = page.locator("#audit-actor-popover");
-			const actorLookup = actorPopover.getByRole("combobox", { name: "Name" });
-			await expect(actorLookup).toBeFocused();
+			await actorLookup.focus();
 			const userLookupRequest = page.waitForRequest((request) => {
 				const url = new URL(request.url());
 				return (
@@ -309,15 +300,13 @@ test.describe("v0.0.3 server features", () => {
 			).toEqual([]);
 			await actorLookup.press("Enter");
 			await expect(actorResults).toBeHidden();
-			await expect(actorLookupTrigger).toBeFocused();
-			await expect(
-				page.getByRole("spinbutton", { name: "Actor ID" }),
-			).toHaveValue(/\d+/);
+			await expect(actorLookup).toBeFocused();
+			await expect(actorLookup).toHaveValue(`local/${username ?? "admin"}`);
+			await expect(actorLookup).toHaveAttribute("title", /#\d+/);
 
 			await page
 				.getByRole("combobox", { name: "Actor kind" })
 				.selectOption("service_account");
-			await actorLookupTrigger.click();
 			const serviceAccountLookupRequest = page.waitForRequest((request) => {
 				const url = new URL(request.url());
 				return (
@@ -332,17 +321,14 @@ test.describe("v0.0.3 server features", () => {
 				.filter({ hasText: serviceAccountName })
 				.first()
 				.click();
-			await expect(
-				page.getByRole("spinbutton", { name: "Actor ID" }),
-			).toHaveValue(String(serviceAccount.id));
+			await expect(actorLookup).toHaveValue(`local/${serviceAccountName}`);
+			await expect(actorLookup).toHaveAttribute("title", /#\d+/);
 
-			const initiatorLookupTrigger = page.getByRole("button", {
-				name: "Find initiator",
+			const initiatorLookup = page.getByRole("combobox", {
+				name: "Initiator",
+				exact: true,
 			});
-			await initiatorLookupTrigger.click();
-			const initiatorLookup = page
-				.locator("#audit-initiator-popover")
-				.getByRole("combobox", { name: "Name" });
+			await initiatorLookup.focus();
 			const initiatorUserRequest = page.waitForRequest((request) => {
 				const url = new URL(request.url());
 				return (
@@ -360,7 +346,7 @@ test.describe("v0.0.3 server features", () => {
 			await initiatorLookup.fill(username ?? "admin");
 			await Promise.all([initiatorUserRequest, initiatorServiceAccountRequest]);
 			const initiatorResults = page.getByRole("listbox", {
-				name: "Find initiator search results",
+				name: "Initiator search results",
 			});
 			await expect(initiatorResults).toBeVisible();
 			await initiatorResults
@@ -369,9 +355,8 @@ test.describe("v0.0.3 server features", () => {
 				.first()
 				.click();
 			await expect(initiatorResults).toBeHidden();
-			await expect(
-				page.getByRole("spinbutton", { name: "Initiator ID" }),
-			).toHaveValue(/\d+/);
+			await expect(initiatorLookup).toHaveValue(`local/${username ?? "admin"}`);
+			await expect(initiatorLookup).toHaveAttribute("title", /#\d+/);
 
 			let auditRow = page.locator("tbody tr").filter({
 				hasText: collectionName,
@@ -805,9 +790,9 @@ test.describe("v0.0.3 server features", () => {
 			await expect(
 				page.getByText("Connection paths and filters", { exact: true }),
 			).toHaveCount(0);
-			await expect(page.locator(".resource-detail-heading .eyebrow")).toHaveCount(
-				0,
-			);
+			await expect(
+				page.locator(".resource-detail-heading .eyebrow"),
+			).toHaveCount(0);
 			await expect(
 				page.locator(".object-property-section--data > header .eyebrow"),
 			).toHaveCount(0);

@@ -441,6 +441,61 @@ test("the class picker, count and add button fit alongside the tools when space 
 	).toBeVisible();
 });
 
+test("an empty page Find offers a class query only when there are other pages", async ({
+	page,
+}) => {
+	const find = page.getByRole("textbox", { name: /Find objects/ });
+	const expand = page.getByRole("button", {
+		name: "Clear Find and open server filters",
+	});
+	await find.fill("web-99");
+	await find.press("Enter");
+	await expect(page.getByText(/No loaded objects match/)).toBeVisible();
+	await expect(expand).toHaveCount(0);
+	await page.route("**/_hubuum-bff/classes/1/objects?*", (route) =>
+		route.fulfill({ json: objects, headers: { "X-Next-Cursor": "next" } }),
+	);
+	await page.reload();
+	await expand.click();
+	await expect(find).toHaveValue("");
+	const menu = page.getByRole("dialog", { name: "Server filters" });
+	await expect(menu.getByLabel("Server filter field")).toBeFocused();
+	await expect(menu.getByLabel("Server filter value")).toHaveValue("web-99");
+	await page.keyboard.press("Escape");
+	await expect(
+		page.getByRole("button", { name: "Server filters" }),
+	).toBeFocused();
+});
+
+test("compact inventory headings preserve unknown totals and a single create action", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route(`**${api}/classes?*`, (route) =>
+		route.fulfill({ json: [group], headers: { "X-Total-Count": "7" } }),
+	);
+	for (const [path, name, button, count] of [
+		["/classes", "Servers", "New class", "1/7"],
+		["/collections", "Operations", "New collection", "1 loaded"],
+	]) {
+		await page.goto(path);
+		const preview = page.getByRole("button", { name: `Preview ${name}` });
+		await expect(preview).toBeVisible();
+		const link = page
+			.getByRole("main")
+			.getByRole("link", { name, exact: true });
+		await expect(
+			page.getByRole("button", { name: button, exact: true }),
+		).toBeVisible();
+		await expect(
+			page.locator(".object-count-create .resource-index-summary-item"),
+		).toHaveText(count);
+		const eye = await preview.boundingBox();
+		const label = await link.boundingBox();
+		expect(eye && label && eye.x + eye.width <= label.x).toBeTruthy();
+	}
+});
+
 test("Server filters align the controls and fit the full Match label", async ({
 	page,
 }) => {
@@ -805,6 +860,40 @@ test("Peek filters properties in place and keeps actions and context links acces
 	await expect(common).toBeVisible();
 	await expect(location).toBeVisible();
 	await expect(missing).toBeHidden();
+});
+
+test("returning from field actions preserves an immediate focus change in Peek", async ({
+	page,
+}) => {
+	await page.getByRole("button", { name: "Preview web-01" }).click();
+	const preview = page.getByRole("dialog", { name: "Resource preview" });
+	const toggle = preview.getByRole("switch", { name: "What’s unusual?" });
+	await preview.getByRole("button", { name: "Fedora", exact: true }).click();
+	await expect(page.getByRole("button", { name: "Copy value" })).toBeVisible();
+	// Move focus as soon as Peek becomes interactive, before the next animation frame.
+	await toggle.evaluate((el) => {
+		const observer = new MutationObserver(() => {
+			if (el.closest("[inert]")) return;
+			observer.disconnect();
+			el.focus();
+		});
+		observer.observe(document.body, {
+			attributes: true,
+			attributeFilter: ["inert"],
+			subtree: true,
+		});
+	});
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("button", { name: "Copy value" })).toBeHidden();
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+			),
+	);
+	await expect(toggle).toBeFocused();
+	await page.keyboard.press("Space");
+	await expect(toggle).toBeChecked();
 });
 
 test("Peek keeps the name and switch pinned while filtering repeated identity values", async ({
@@ -1357,7 +1446,7 @@ test("collection sections show access first and keep move and permission changes
 	await expect(
 		page.getByRole("heading", { name: "Effective permissions for you" }),
 	).toBeInViewport();
-	const parent = page.getByLabel("Move under parent ID");
+	const parent = page.getByLabel("Move under parent");
 	await expect(parent).toBeHidden();
 	await page
 		.getByText("Move collection", { exact: true })
@@ -1365,6 +1454,32 @@ test("collection sections show access first and keep move and permission changes
 		.click();
 	await expect(parent).toBeVisible();
 	await nav.getByRole("link", { name: /Direct permissions/ }).click();
+	await page.route(`**${api}/iam/groups?*`, (route) =>
+		route.fulfill({
+			json: [
+				{ id: 2, identity_scope: "local", groupname: "Ops", description: "" },
+				{ id: 3, identity_scope: "campus", groupname: "Ops", description: "" },
+			],
+		}),
+	);
+	await page.getByRole("button", { name: "Add group permissions" }).click();
+	const directory = page.getByRole("combobox", {
+		name: "Group to grant permissions",
+	});
+	await directory.fill("Ops");
+	const options = page.getByRole("listbox", {
+		name: "Group to grant permissions search results",
+	});
+	await expect(options.getByRole("option")).toHaveCount(1);
+	const groupOption = options.getByRole("option", { name: /campus\/Ops.*#3/ });
+	await expect(groupOption).toBeInViewport({ ratio: 1 });
+	await groupOption.click();
+	await expect(directory).toHaveValue("campus/Ops");
+	const grant = page.getByRole("button", { name: "Grant all", exact: true });
+	await expect(grant).toBeEnabled();
+	await directory.clear();
+	await expect(grant).toBeDisabled();
+	await page.getByRole("button", { name: "Cancel", exact: true }).click();
 	await page.getByText("Edit permissions", { exact: true }).click();
 	const access = page.getByRole("button", {
 		name: "Read collection",

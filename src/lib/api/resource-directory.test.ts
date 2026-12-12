@@ -158,6 +158,8 @@ describe("fetchClassObjectDirectory", () => {
 
 		const directory = await fetchClassDirectory(" edge ");
 		await fetchCollectionClassDirectory(7, "edge");
+		await fetchCollectionClassDirectory(7, "");
+		await fetchCollectionClassDirectory(7, "10");
 
 		expect(getClasses).toHaveBeenNthCalledWith(
 			1,
@@ -167,11 +169,18 @@ describe("fetchClassObjectDirectory", () => {
 		expect(getClasses).toHaveBeenNthCalledWith(
 			2,
 			expect.objectContaining({
-				collection_id: 7,
+				collections: 7,
 				name__icontains: "edge",
 			}),
 			{ credentials: "include" },
 		);
+		expect(getClasses.mock.calls[1][0]).not.toHaveProperty("collection_id");
+		expect(getClasses.mock.calls[2][0]).toMatchObject({ collections: 7 });
+		expect(getClasses.mock.calls[2][0]).not.toHaveProperty("name__icontains");
+		expect(getClasses.mock.calls[3][0]).toMatchObject({
+			collections: 7,
+			id__in: "10",
+		});
 		expect(directory.isPartial).toBe(true);
 	});
 
@@ -183,10 +192,7 @@ describe("fetchClassObjectDirectory", () => {
 		});
 		getClasses.mockImplementation((params: { id__in?: string }) => {
 			return Promise.resolve({
-				data:
-					params.id__in === "251"
-						? [{ id: 251, name: "class-251" }]
-						: [],
+				data: params.id__in === "251" ? [{ id: 251, name: "class-251" }] : [],
 				headers: new Headers(),
 				status: 200,
 			});

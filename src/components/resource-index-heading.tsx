@@ -2,7 +2,11 @@
 
 import type { ReactNode } from "react";
 
-import { type CreateSection, OPEN_CREATE_EVENT } from "@/lib/create-events";
+import {
+	type CreateSection,
+	OPEN_CREATE_EVENT,
+	usesInlineCreate,
+} from "@/lib/create-events";
 
 type ResourceIndexHeadingProps = {
 	compactSummary?: readonly string[];
@@ -40,7 +44,7 @@ export function ResourceIndexHeading({
 	}
 
 	const objects = createSection === "objects";
-	const compact = objects || createSection === "relations";
+	const compact = usesInlineCreate(createSection);
 	const count = summary.length ? (
 		<span
 			className="resource-index-summary"

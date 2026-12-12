@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+	type Ref,
+	useImperativeHandle,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	getObjectServerFilterEditorDataFields,
 	getObjectServerFilterEditorDraft,
@@ -31,6 +39,7 @@ export type {
 } from "@/lib/object-server-filter-fields";
 
 type ObjectServerFilterMenuProps = {
+	openFromFind?: Ref<(term: string) => void>;
 	filters: readonly ObjectServerFilter[];
 	dataFields: readonly ServerFilterDataField[];
 	computedFields: readonly ServerFilterComputedField[];
@@ -193,6 +202,7 @@ function IconServerFilter() {
 }
 
 export function ObjectServerFilterMenu({
+	openFromFind,
 	filters,
 	dataFields: discoveredDataFields,
 	computedFields,
@@ -412,6 +422,12 @@ export function ObjectServerFilterMenu({
 		setOpen(true);
 		window.setTimeout(() => fieldRef.current?.focus(), 0);
 	}
+
+	useImperativeHandle(openFromFind, () => (term) => {
+		cancelEditing();
+		setValue(term);
+		openMenu();
+	});
 
 	function closeMenu({ restoreFocus = false } = {}) {
 		setOpen(false);

@@ -14,8 +14,8 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { ClassDirectoryLookup } from "@/components/class-directory-lookup";
-import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
 import { CreateModal } from "@/components/create-modal";
 import { IconEdit } from "@/components/icon-edit";
 import { InlineFieldEditTrigger } from "@/components/inline-field-edit-trigger";
@@ -2014,60 +2014,20 @@ export function ObjectDetail({
 								<div className="object-fact-value">
 									{editingFields.includes("collection") ? (
 										<div className="control-field">
-											<label
-												htmlFor="object-detail-collection"
-												className="sr-only"
-											>
-												Collection
-											</label>
-											<div className="directory-id-lookup-control">
-												<input
-													ref={collectionInputRef}
-													id="object-detail-collection"
-													required
-													type="number"
-													min={1}
-													value={collectionId}
-													onChange={(event) => {
-														setCollectionId(event.target.value);
-														collectionDirectory.setSearch(event.target.value);
-														markFieldDirty("collection");
-													}}
-													placeholder="Collection ID"
-												/>
-												<CollectionDirectoryLookup
-													collections={
-														collectionDirectory.query.data?.items ?? []
-													}
-													helperText={directoryLookupStatus({
-														count:
-															collectionDirectory.query.data?.items.length ?? 0,
-														isError: collectionDirectory.query.isError,
-														isLoading: collectionDirectory.query.isLoading,
-														isPartial: Boolean(
-															collectionDirectory.query.data?.isPartial,
-														),
-														isReady: collectionDirectory.isReady,
-														minimumLength: collectionDirectory.minimumLength,
-														resourcePlural: "collections",
-														resourceSingular: "collection",
-														term: collectionDirectory.term,
-													})}
-													idPrefix="object-detail-collection-directory"
-													onChange={collectionDirectory.setSearch}
-													onSelect={(collection) => {
-														setCollectionId(String(collection.id));
-														markFieldDirty("collection");
-													}}
-													value={collectionDirectory.search}
-												/>
-											</div>
-											{selectedCollection ? (
-												<small className="field-note">
-													Selected: {selectedCollection.name} (#
-													{selectedCollection.id})
-												</small>
-											) : null}
+											<DirectoryIdField
+												id="object-detail-collection"
+												label="Collection"
+												directory={collectionDirectory}
+												value={collectionId}
+												hideLabel
+												required
+												inputRef={collectionInputRef}
+												selectedName={selectedCollection?.name}
+												onChange={(id) => {
+													setCollectionId(id);
+													markFieldDirty("collection");
+												}}
+											/>
 										</div>
 									) : canEditObject ? (
 										<InlineFieldEditTrigger

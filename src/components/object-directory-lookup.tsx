@@ -1,10 +1,7 @@
 "use client";
 
-import { type ReactNode, useMemo } from "react";
-import {
-	DirectoryLookupPopover,
-	type DirectoryLookupOption,
-} from "@/components/directory-lookup-popover";
+import type { ReactNode } from "react";
+import { DirectoryLookupPopover } from "@/components/directory-lookup-popover";
 import type { HubuumObject } from "@/lib/api/generated/models";
 
 type ObjectDirectoryLookupProps = {
@@ -32,20 +29,6 @@ export function ObjectDirectoryLookup({
 	value,
 	variant,
 }: ObjectDirectoryLookupProps) {
-	const options = useMemo<DirectoryLookupOption<HubuumObject>[]>(
-		() =>
-			objects.map((objectItem) => ({
-				id: String(objectItem.id),
-				item: objectItem,
-				primary: objectItem.name,
-				secondary: `#${objectItem.id} · Class #${objectItem.hubuum_class_id}${
-					objectItem.description.trim() ? ` · ${objectItem.description}` : ""
-				}`,
-				title: `${objectItem.name} (#${objectItem.id})`,
-			})),
-		[objects],
-	);
-
 	return (
 		<DirectoryLookupPopover
 			disabled={disabled}
@@ -56,7 +39,7 @@ export function ObjectDirectoryLookup({
 			label="Find object"
 			onChange={onChange}
 			onSelect={onSelect}
-			options={options}
+			options={objects}
 			placeholder="Search objects in this class"
 			value={value}
 			variant={variant}

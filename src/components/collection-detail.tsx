@@ -12,12 +12,11 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { CollectionDetailTracker } from "@/components/collection-detail-tracker";
-import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
 import { CollectionEventSinksPanel } from "@/components/collection-event-sinks-panel";
 import { CollectionEventSubscriptionsPanel } from "@/components/collection-event-subscriptions-panel";
 import { EmptyState } from "@/components/empty-state";
-import { GroupDirectoryLookup } from "@/components/group-directory-lookup";
 import { InlineFieldEditTrigger } from "@/components/inline-field-edit-trigger";
 import { PeekButton } from "@/components/investigations";
 import { PinButton } from "@/components/pin-button";
@@ -69,13 +68,10 @@ import {
 } from "@/lib/create-events";
 import {
 	type ConsoleGroup,
-	formatScopedGroupName,
+	formatDirectoryIdentity,
 } from "@/lib/identity-scopes";
 import { useCurrentUserId } from "@/lib/use-current-user-id";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 import { useEscapeToCancel } from "@/lib/use-escape-to-cancel";
 
 type CollectionDetailProps = {
@@ -1559,7 +1555,7 @@ export function CollectionDetail({
 			? [
 					{
 						group: selectedNewPermissionGroup
-							? `${formatScopedGroupName(selectedNewPermissionGroup)} (#${selectedNewPermissionGroup.id})`
+							? `${formatDirectoryIdentity(selectedNewPermissionGroup)} (#${selectedNewPermissionGroup.id})`
 							: newPermissionGroupId,
 						permissions: summarizePermissions(newSelectedPermissionSet),
 						updated: "-",
@@ -1921,61 +1917,21 @@ export function CollectionDetail({
 
 								<form className="form-grid" onSubmit={onMoveCollection}>
 									<div className="control-field control-field--wide">
-										<label htmlFor="collection-move-parent">
-											Move under parent ID
-										</label>
-										<div className="directory-id-lookup-control">
-											<input
-												id="collection-move-parent"
-												type="number"
-												min={1}
-												value={moveParentId}
-												onChange={(event) => {
-													setMoveParentId(event.target.value);
-													moveParentDirectory.setSearch(event.target.value);
-												}}
-												disabled={!canMoveCollection || moveMutation.isPending}
-												placeholder={
-													isRoot
-														? "Root collection cannot be moved"
-														: "Parent collection ID"
-												}
-											/>
-											<CollectionDirectoryLookup
-												collections={moveParentOptions}
-												disabled={!canMoveCollection || moveMutation.isPending}
-												disabledHint={
-													isRoot
-														? "Root collection cannot be moved"
-														: "You do not have permission to move this collection"
-												}
-												helperText={directoryLookupStatus({
-													count: moveParentOptions.length,
-													isError: moveParentDirectory.query.isError,
-													isLoading: moveParentDirectory.query.isLoading,
-													isPartial: Boolean(
-														moveParentDirectory.query.data?.isPartial,
-													),
-													isReady: moveParentDirectory.isReady,
-													minimumLength: moveParentDirectory.minimumLength,
-													resourcePlural: "eligible collections",
-													resourceSingular: "collection",
-													term: moveParentDirectory.term,
-												})}
-												idPrefix="collection-move-parent-directory"
-												onChange={moveParentDirectory.setSearch}
-												onSelect={(collection) => {
-													setMoveParentId(String(collection.id));
-												}}
-												value={moveParentDirectory.search}
-											/>
-										</div>
-										{selectedMoveParent ? (
-											<small className="field-note">
-												Selected: {selectedMoveParent.name} (#
-												{selectedMoveParent.id})
-											</small>
-										) : null}
+										<DirectoryIdField
+											id="collection-move-parent"
+											label="Move under parent"
+											directory={moveParentDirectory}
+											value={moveParentId}
+											items={moveParentOptions}
+											selectedName={selectedMoveParent?.name}
+											disabled={!canMoveCollection || moveMutation.isPending}
+											placeholder={
+												isRoot
+													? "Root collection cannot be moved"
+													: "Collection name or ID"
+											}
+											onChange={setMoveParentId}
+										/>
 									</div>
 
 									<div className="form-actions">
@@ -2176,59 +2132,27 @@ export function CollectionDetail({
 									{canManagePermissions && addingGroupPermissions ? (
 										<tr>
 											<td>
-												<div className="directory-id-lookup-control">
-													<input
-														type="number"
-														min={1}
-														value={newPermissionGroupId}
-														onChange={(event) => {
-															setNewPermissionGroupId(event.target.value);
-															setNewPermissionGroupSelection(null);
-															permissionGroupDirectory.setSearch(
-																event.target.value,
-															);
-														}}
-														placeholder="Enter group ID"
-														aria-label="Group ID to grant permissions"
-														required
-													/>
-													<GroupDirectoryLookup
-														groups={availablePermissionGroups}
-														helperText={directoryLookupStatus({
-															count: availablePermissionGroups.length,
-															isError: permissionGroupDirectory.query.isError,
-															isLoading:
-																permissionGroupDirectory.query.isLoading,
-															isPartial: Boolean(
-																permissionGroupDirectory.query.data?.isPartial,
-															),
-															isReady: permissionGroupDirectory.isReady,
-															minimumLength:
-																permissionGroupDirectory.minimumLength,
-															resourcePlural: "unassigned groups",
-															resourceSingular: "group",
-															term: permissionGroupDirectory.term,
-														})}
-														idPrefix="collection-permission-group-directory"
-														onChange={(value) => {
-															permissionGroupDirectory.setSearch(value);
-															setNewPermissionGroupId("");
-															setNewPermissionGroupSelection(null);
-														}}
-														onSelect={(group) => {
-															setNewPermissionGroupId(String(group.id));
-															setNewPermissionGroupSelection(group);
-														}}
-														value={permissionGroupDirectory.search}
-													/>
-												</div>
-												{selectedNewPermissionGroup ? (
-													<small className="field-note">
-														Selected:{" "}
-														{formatScopedGroupName(selectedNewPermissionGroup)}{" "}
-														(#{selectedNewPermissionGroup.id})
-													</small>
-												) : null}
+												<DirectoryIdField
+													label="Group to grant permissions"
+													directory={permissionGroupDirectory}
+													value={newPermissionGroupId}
+													required
+													hideLabel
+													items={availablePermissionGroups}
+													selectedName={
+														selectedNewPermissionGroup
+															? formatDirectoryIdentity(
+																	selectedNewPermissionGroup,
+																)
+															: undefined
+													}
+													nameOf={formatDirectoryIdentity}
+													placeholder="Group name, scope/name or ID"
+													onChange={(id, group) => {
+														setNewPermissionGroupId(id);
+														setNewPermissionGroupSelection(group ?? null);
+													}}
+												/>
 											</td>
 											<td>
 												<div className="permission-summary">

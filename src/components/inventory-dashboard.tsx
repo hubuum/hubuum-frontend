@@ -9,7 +9,6 @@ import {
 } from "@/components/investigations";
 import { QuickAccessPanel } from "@/components/quick-access-panel";
 import { fetchEventsPage } from "@/lib/api/events";
-import { fetchTasks } from "@/lib/api/tasking";
 import { readStringList } from "@/lib/investigation";
 import { eventHistoryHref } from "@/lib/resource-history";
 import {
@@ -21,12 +20,11 @@ import {
 	PORTABLE_USER_SETTING_KEYS,
 } from "@/lib/user-settings-types";
 
-const sections = [
-	"Needs attention",
-	"Continue working",
-	"Saved views and trails",
-	"Activity",
-];
+const sections = {
+	work: "Continue working",
+	saved: "Saved views and trails",
+	activity: "Activity",
+};
 
 function Activity({ principalId }: { principalId: number }) {
 	const [since, setSince] = useState<string | null>();
@@ -89,42 +87,6 @@ function Activity({ principalId }: { principalId: number }) {
 	);
 }
 
-function Attention({ principalId }: { principalId: number }) {
-	const tasks = useQuery({
-		queryKey: ["dashboard-failed", principalId],
-		queryFn: () =>
-			fetchTasks({ submittedBy: principalId, status: "failed", limit: 5 }),
-		retry: false,
-	});
-	return (
-		<section className="card">
-			<h2>Needs attention</h2>
-			{tasks.isError ? (
-				<p role="status">Task status unavailable.</p>
-			) : !tasks.data ? (
-				<p>Checking your tasks…</p>
-			) : tasks.data.tasks.length ? (
-				<>
-					<p>Your latest failed tasks</p>
-					<ul className="investigation-list">
-						{tasks.data.tasks.map((task) => (
-							<li key={task.id}>
-								<Link href={`/tasks/${task.id}`}>
-									{task.kind} #{task.id}
-								</Link>{" "}
-								· {new Date(task.created_at).toLocaleDateString()}
-							</li>
-						))}
-					</ul>
-				</>
-			) : (
-				<p className="muted">You have no visible failed tasks.</p>
-			)}
-			<Link href="/tasks">Review tasks</Link>
-		</section>
-	);
-}
-
 export function InventoryDashboard({
 	principalId,
 }: {
@@ -141,7 +103,7 @@ export function InventoryDashboard({
 			<details>
 				<summary>Customize home</summary>
 				<div className="investigation-actions">
-					{sections.map((section) => (
+					{Object.values(sections).map((section) => (
 						<label key={section} className="control-check">
 							<input
 								type="checkbox"
@@ -160,12 +122,9 @@ export function InventoryDashboard({
 				</div>
 			</details>
 			<div className="dashboard-grid">
-				{principalId && !hidden.includes(sections[0]) ? (
-					<Attention principalId={principalId} />
-				) : null}
-				{!hidden.includes(sections[1]) ? (
+				{!hidden.includes(sections.work) ? (
 					<section className="card">
-						<h2>Continue working</h2>
+						<h2>{sections.work}</h2>
 						<div className="investigation-actions">
 							{lastView ? (
 								<Link className="link-chip" href={lastView}>
@@ -188,17 +147,17 @@ export function InventoryDashboard({
 						</div>
 					</section>
 				) : null}
-				{!hidden.includes(sections[2]) ? (
+				{!hidden.includes(sections.saved) ? (
 					<section className="card">
-						<h2>Saved views and trails</h2>
+						<h2>{sections.saved}</h2>
 						<SavedInvestigations />
 					</section>
 				) : null}
-				{principalId && !hidden.includes(sections[3]) ? (
+				{principalId && !hidden.includes(sections.activity) ? (
 					<Activity principalId={principalId} />
 				) : null}
 			</div>
-			{!hidden.includes(sections[1]) ? <QuickAccessPanel /> : null}
+			{!hidden.includes(sections.work) ? <QuickAccessPanel /> : null}
 		</>
 	);
 }

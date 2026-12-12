@@ -14,7 +14,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { CreateModal } from "@/components/create-modal";
 import {
 	ColumnFilter,
@@ -131,10 +131,7 @@ import {
 import type { TableExportColumn, TableExportView } from "@/lib/table-export";
 import { useToast } from "@/lib/toast-context";
 import { useCursorPagination } from "@/lib/use-cursor-pagination";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 import { useEscapeToCancel } from "@/lib/use-escape-to-cancel";
 import { useTableMenuPosition } from "@/lib/use-table-menu-position";
 import { useResizableTable } from "@/lib/use-resizable-table";
@@ -937,6 +934,7 @@ export function ObjectsExplorer() {
 	const searchParams = useSearchParams();
 	const queryClient = useQueryClient();
 	const confirm = useConfirm();
+	const openFromFind = useRef<((term: string) => void) | null>(null);
 	const columnPickerRef = useRef<HTMLDivElement | null>(null);
 	const createModalInitializedClassRef = useRef<number | null>(null);
 	const selectedClassId = searchParams.get("classId") ?? "";
@@ -1163,15 +1161,20 @@ export function ObjectsExplorer() {
 			getSortParam(),
 			serverFilterSignature,
 		],
-		queryFn: ({ signal }) =>
-			fetchObjectsByClass(
+		queryFn: async ({ signal }) => {
+			// Let an immediate unmount (including Strict Mode replay) cancel
+			// this read before it reaches the server.
+			await Promise.resolve();
+			signal.throwIfAborted();
+			return fetchObjectsByClass(
 				parsedClassId ?? 0,
 				effectiveFetchLimit,
 				pagination.cursor,
 				getSortParam(),
 				serverFilters,
 				signal,
-			),
+			);
+		},
 		placeholderData: (previous, query) =>
 			query?.queryKey[1] === parsedClassId &&
 			query?.queryKey[5] === serverFilterSignature
@@ -1411,6 +1414,7 @@ export function ObjectsExplorer() {
 		}
 		return [...dataByObjectId.values()];
 	}, [objectSamplesQuery.data, objects]);
+	const savedColumns = searchParams.get("columns");
 	const dataColumnCandidates = useMemo<DataPathCandidate[]>(() => {
 		const schemaPaths = getSchemaPropertyPaths(selectedClass?.json_schema);
 		const counts = new Map<string, number>();
@@ -1429,7 +1433,7 @@ export function ObjectsExplorer() {
 
 		// A saved field can be absent on this page. Keep the column visible and removable.
 		const saved =
-			readStringList(searchParams.get("columns"))
+			readStringList(savedColumns)
 				?.slice(0, MAX_SELECTED_DATA_COLUMNS)
 				.filter((id) => !id.startsWith(CUSTOM_DATA_FIELD_ID_PREFIX)) ?? [];
 		return [...new Set([...schemaIds, ...inferredKeys, ...saved])]
@@ -1449,7 +1453,7 @@ export function ObjectsExplorer() {
 			.filter((candidate): candidate is DataPathCandidate =>
 				Boolean(candidate),
 			);
-	}, [objects, selectedClass?.json_schema, searchParams]);
+	}, [objects, selectedClass?.json_schema, savedColumns]);
 	const activeDataColumns = useMemo<ActiveDataColumn[]>(() => {
 		const candidatesById = new Map(
 			dataColumnCandidates.map((column) => [column.id, column]),
@@ -1656,16 +1660,18 @@ export function ObjectsExplorer() {
 	const searchTerm = normalizeSearchTerm(searchParams.get("search"));
 	const filteredObjects = useMemo(
 		() =>
-			objects.filter((objectItem) =>
-				matchesFreeTextSearch(
-					searchTerm,
-					objectItem.name,
-					objectItem.description,
-					getDataSearchText(objectItem.data),
-					getDataSearchText(objectItem.computed.shared.values),
-					getDataSearchText(objectItem.computed.personal?.values),
-				),
-			),
+			!searchTerm
+				? objects
+				: objects.filter((objectItem) =>
+						matchesFreeTextSearch(
+							searchTerm,
+							objectItem.name,
+							objectItem.description,
+							getDataSearchText(objectItem.data),
+							getDataSearchText(objectItem.computed.shared.values),
+							getDataSearchText(objectItem.computed.personal?.values),
+						),
+					),
 		[objects, searchTerm],
 	);
 	const activeGroupingFields = useMemo(
@@ -2744,56 +2750,19 @@ export function ObjectsExplorer() {
 					</label>
 
 					<div className="control-field">
-						<label htmlFor="object-create-collection-id">Collection</label>
-						<div className="directory-id-lookup-control">
-							<input
-								id="object-create-collection-id"
-								required
-								type="number"
-								min={1}
-								value={collectionId}
-								onChange={(event) => {
-									setCollectionId(event.target.value);
-									setCollectionSelection(null);
-									collectionDirectory.setSearch(event.target.value);
-								}}
-								placeholder="Collection ID"
-								disabled={!createSelectedClass}
-							/>
-							<CollectionDirectoryLookup
-								collections={collectionDirectory.query.data?.items ?? []}
-								disabled={!createSelectedClass}
-								disabledHint="Select a class before choosing a collection"
-								helperText={directoryLookupStatus({
-									count: collectionDirectory.query.data?.items.length ?? 0,
-									isError: collectionDirectory.query.isError,
-									isLoading: collectionDirectory.query.isLoading,
-									isPartial: Boolean(collectionDirectory.query.data?.isPartial),
-									isReady: collectionDirectory.isReady,
-									minimumLength: collectionDirectory.minimumLength,
-									resourcePlural: "collections",
-									resourceSingular: "collection",
-									term: collectionDirectory.term,
-								})}
-								idPrefix="object-create-collection-directory"
-								onChange={(value) => {
-									collectionDirectory.setSearch(value);
-									setCollectionId("");
-									setCollectionSelection(null);
-								}}
-								onSelect={(collection) => {
-									setCollectionId(String(collection.id));
-									setCollectionSelection(collection);
-								}}
-								value={collectionDirectory.search}
-							/>
-						</div>
-						{selectedCreateCollection ? (
-							<small className="field-note">
-								Selected: {selectedCreateCollection.name} (#
-								{selectedCreateCollection.id})
-							</small>
-						) : null}
+						<DirectoryIdField
+							id="object-create-collection-id"
+							label="Collection"
+							directory={collectionDirectory}
+							value={collectionId}
+							required
+							selectedName={selectedCreateCollection?.name}
+							disabled={!createSelectedClass}
+							onChange={(id, collection) => {
+								setCollectionId(id);
+								setCollectionSelection(collection ?? null);
+							}}
+						/>
 					</div>
 
 					<label className="control-field control-field--wide">
@@ -2843,7 +2812,7 @@ export function ObjectsExplorer() {
 			: !serverAggregationActive && objectsQuery.data
 				? [
 						pageData?.totalCount == null
-							? String(filteredObjects.length)
+							? `${filteredObjects.length} ${searchTerm ? "shown" : "loaded"}`
 							: `${filteredObjects.length}/${pageData.totalCount}`,
 					]
 				: undefined;
@@ -3241,6 +3210,7 @@ export function ObjectsExplorer() {
 							disabled={parsedClassId === null}
 						/>
 						<ObjectServerFilterMenu
+							openFromFind={openFromFind}
 							filters={serverFilters}
 							dataFields={serverFilterDataFields}
 							computedFields={serverFilterComputedFields}
@@ -3442,12 +3412,28 @@ export function ObjectsExplorer() {
 						}
 						action={
 							searchTerm ? (
-								<button
-									type="button"
-									onClick={() => updateViewQuery({ search: null }, "push")}
-								>
-									Clear Find on page
-								</button>
+								<div className="action-row">
+									<button
+										type="button"
+										onClick={() => updateViewQuery({ search: null }, "push")}
+									>
+										Clear Find on page
+									</button>
+									{(pageData?.nextCursor ||
+										pageData?.prevCursor ||
+										pagination.cursor) && (
+										<button
+											type="button"
+											className="ghost"
+											onClick={() => {
+												openFromFind.current?.(searchTerm);
+												updateViewQuery({ search: null }, "push");
+											}}
+										>
+											Clear Find and open server filters
+										</button>
+									)}
+								</div>
 							) : serverFilters.length > 0 ? (
 								<button type="button" onClick={() => updateServerFilters([])}>
 									Clear server filters

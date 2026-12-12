@@ -21,9 +21,11 @@ export type ResourceDirectory<T> = {
 
 function directorySearchParams(query: string) {
 	const trimmedQuery = query.trim();
-	const filter = /^\d+$/.test(trimmedQuery)
-		? { id__in: trimmedQuery }
-		: { name__icontains: trimmedQuery };
+	const filter = !trimmedQuery
+		? {}
+		: /^\d+$/.test(trimmedQuery)
+			? { id__in: trimmedQuery }
+			: { name__icontains: trimmedQuery };
 	return {
 		...filter,
 		include_total: false,
@@ -143,7 +145,8 @@ export async function fetchCollectionClassDirectory(
 ): Promise<ResourceDirectory<HubuumClassExpanded>> {
 	const params = {
 		...directorySearchParams(query),
-		collection_id: collectionId,
+		// The class list takes the plural filter, even for a single collection.
+		collections: collectionId,
 	};
 	const response = await getApiV1Classes(params, {
 		credentials: "include",

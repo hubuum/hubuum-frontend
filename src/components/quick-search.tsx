@@ -89,6 +89,8 @@ export function QuickSearch({
 		},
 	});
 	const complete = ready && search.isSuccess && !search.incomplete;
+	const enterDestination =
+		uniqueQuickSearchDestination(search.data, complete) ?? searchHref;
 	const localHrefs = new Set(
 		localOptions.flatMap((item) => ("href" in item ? [item.href] : [])),
 	);
@@ -114,9 +116,7 @@ export function QuickSearch({
 		if (search.isError) {
 			setPending(null);
 		} else if (complete) {
-			navigate(
-				uniqueQuickSearchDestination(search.data, complete) ?? searchHref,
-			);
+			navigate(enterDestination);
 		}
 	});
 
@@ -164,11 +164,7 @@ export function QuickSearch({
 				first.onSelect();
 			}
 		} else if (complete) {
-			navigate(
-				resources.length > 1
-					? resources[0].href
-					: (uniqueQuickSearchDestination(search.data, complete) ?? searchHref),
-			);
+			navigate(enterDestination);
 		} else if (!ready) {
 			navigate(searchHref);
 		} else if (!search.isError) {

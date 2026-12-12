@@ -1,5 +1,6 @@
+import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Response, test } from "@playwright/test";
 
 const timestamp = "2026-01-01T12:00:00Z";
 const root = {
@@ -103,6 +104,160 @@ test.describe("workspace quality", () => {
 		await page.waitForURL("**/app");
 		await prepareWorkspace(page);
 	});
+
+	test("Objects starts with one list read and records startup JavaScript", async ({
+		page,
+	}, testInfo) => {
+		const scripts = new Map<string, Response>();
+		const track = (response: Response) => {
+			const url = new URL(response.url());
+			if (
+				response.ok() &&
+				url.pathname.startsWith("/_next/static/") &&
+				url.pathname.endsWith(".js") &&
+				response.request().resourceType() === "script"
+			)
+				scripts.set(url.pathname, response);
+		};
+		let reads = 0;
+		page.on("response", track);
+		page.on("request", (request) => {
+			if (new URL(request.url()).pathname === "/_hubuum-bff/classes/10/objects")
+				reads++;
+		});
+		await page.route(`**${prefix}/classes/10?*`, (route) =>
+			route.fulfill({ json: classes[0] }),
+		);
+		await page.route("**/_hubuum-bff/classes/10/objects?*", (route) =>
+			route.fulfill({
+				json: [
+					{
+						id: 100,
+						name: "compute-01",
+						description: "",
+						collection_id: 1,
+						hubuum_class_id: 10,
+						created_at: timestamp,
+						updated_at: timestamp,
+						data: {},
+						computed: { shared: { values: {}, errors: {} } },
+					},
+				],
+			}),
+		);
+		await page.goto("/objects?classId=10&limit=100");
+		await expect(
+			page.getByRole("link", { name: "compute-01", exact: true }),
+		).toBeVisible();
+		page.off("response", track);
+		expect(reads).toBe(1);
+		expect(scripts.size).toBeGreaterThan(0);
+		const sizes = await Promise.all(
+			[...scripts.values()].map(
+				async (response) =>
+					gzipSync(await response.body(), { level: 9 }).byteLength,
+			),
+		);
+		const bytes = sizes.reduce((sum, size) => sum + size, 0);
+		const description = `Objects startup JavaScript · ${scripts.size} scripts · ${bytes} bytes gzipped`;
+		testInfo.annotations.push({ type: "performance", description });
+		console.log(description);
+	});
+
+	for (const [width, height] of [
+		[1280, 720],
+		[390, 844],
+	]) {
+		test(`workflow defaults leave a complete result visible at ${width}px`, async ({
+			page,
+		}) => {
+			await page.setViewportSize({ width, height });
+			await page.route(`**${prefix}/events?*`, (route) =>
+				route.fulfill({
+					json: [
+						{
+							id: 1,
+							event_id: "event-1",
+							occurred_at: timestamp,
+							entity_id: 10,
+							entity_type: "class",
+							entity_name: "Devices",
+							action: "update",
+							summary: "Changed class",
+							actor_kind: "user",
+							provenance: { actor: { kind: "user", id: 1, name: "admin" } },
+							metadata: {},
+							schema_version: 1,
+						},
+					],
+				}),
+			);
+			await page.route(`**${prefix}/tasks?*`, (route) =>
+				route.fulfill({
+					headers: { "X-Next-Cursor": "older" },
+					json: [
+						{
+							id: 700,
+							kind: "import",
+							status: "succeeded",
+							submitted_by: Number(
+								new URL(route.request().url()).searchParams.get(
+									"submitted_by",
+								) ?? 1,
+							),
+							created_at: timestamp,
+							summary: "Import finished with 10 succeeded and 0 failed items",
+							progress: {
+								total_items: 10,
+								processed_items: 10,
+								success_items: 10,
+								failed_items: 0,
+							},
+							links: {
+								task: "/api/v1/tasks/700",
+								events: "/api/v1/tasks/700/events",
+							},
+							unattempted_items: 0,
+						},
+					],
+				}),
+			);
+			for (const path of ["/tasks", "/audit", "/imports"]) {
+				await page.goto(path);
+				const row = page.getByRole("main").locator("tbody tr").first();
+				await expect(row, path).toBeVisible();
+				await page.evaluate(() => document.fonts.ready);
+				expect(
+					await row.evaluate((node) => node.getBoundingClientRect().bottom),
+					path,
+				).toBeLessThanOrEqual(height);
+				expect(
+					await page.evaluate(() => document.documentElement.scrollWidth),
+					path,
+				).toBeLessThanOrEqual(width);
+			}
+			await expect(
+				page.getByText("Selected file", { exact: true }),
+			).toHaveCount(0);
+			await page.goto("/search/advanced");
+			await expect(
+				page.getByRole("button", { name: "Run search" }),
+			).toBeInViewport({ ratio: 1 });
+			const value = page.getByLabel("Value", { exact: true });
+			await expect(value).toBeInViewport({ ratio: 1 });
+			if (width === 1280) {
+				const top = await value.evaluate(
+					(el) => el.getBoundingClientRect().top,
+				);
+				for (const name of ["Field", "Operator"]) {
+					const field = page.getByRole("combobox", { name, exact: true });
+					expect(
+						await field.evaluate((el) => el.getBoundingClientRect().top),
+					).toBeCloseTo(top, 0);
+				}
+			}
+		});
+	}
 
 	test("audit filters wait for hydration before accepting changes", async ({
 		page,
@@ -1611,6 +1766,24 @@ test.describe("workspace quality", () => {
 			.click();
 		const input = page.getByLabel("Find a resource, destination or action");
 		const query = "router & switch / 日本語";
+		await page.route(`**${prefix}/search/stream?*`, (route) =>
+			route.fulfill({
+				contentType: "text/event-stream",
+				body: [
+					["started", { query }],
+					...["classes", "collections", "objects"].map((kind) => [
+						"batch",
+						{ kind, [kind]: [], next: null },
+					]),
+					["done", { query }],
+				]
+					.map(
+						([event, data]) =>
+							`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+					)
+					.join(""),
+			}),
+		);
 		await input.fill(`  ${query}  `);
 		await input.press("Enter");
 		await expect(page).toHaveURL(
@@ -1702,16 +1875,137 @@ test.describe("workspace quality", () => {
 	}) => {
 		await page.getByRole("button", { name: "New class", exact: true }).click();
 		const dialog = page.getByRole("dialog", { name: "Create class" });
-		const picker = dialog.getByRole("button", { name: "Find collection" });
-		await picker.click();
-		await expect(
-			page.getByRole("combobox", { name: "Collection name or ID" }),
-		).toBeFocused();
+		const picker = dialog.getByRole("combobox", {
+			name: "Collection",
+			exact: true,
+		});
+		await picker.fill("Infra");
+		const results = dialog.getByRole("listbox", {
+			name: "Collection search results",
+		});
+		await expect(results).toBeVisible();
 		await page.keyboard.press("Escape");
+		await expect(results).toBeHidden();
 		await expect(dialog).toBeVisible();
 		await expect(picker).toBeFocused();
 		await page.keyboard.press("Escape");
 		await expect(dialog).toBeHidden();
+	});
+
+	test("remote target steps and directory results fit the dialog at desktop and mobile widths", async ({
+		page,
+	}) => {
+		await page.route(`**${prefix}/remote-targets?*`, (route) =>
+			route.fulfill({ json: [] }),
+		);
+		await page.goto("/admin/remote-targets");
+		await expect(
+			page.getByText("No remote targets match this view."),
+		).toBeVisible();
+		await page.getByRole("button", { name: "New remote target" }).click();
+		const dialog = page.getByRole("dialog", { name: "Create remote target" });
+		const authentication = dialog.getByRole("tab", {
+			name: /4\. Authentication/,
+		});
+		const popup = dialog.getByRole("listbox");
+		async function checkLayout() {
+			await expect(popup).toBeInViewport({ ratio: 1 });
+			expect(
+				await dialog
+					.locator(".modal-content")
+					.evaluate(
+						(el) => el.scrollLeft === 0 && el.scrollWidth === el.clientWidth,
+					),
+			).toBe(true);
+			expect(
+				await authentication.locator("span").evaluate((label) => {
+					const range = document.createRange();
+					range.selectNodeContents(label);
+					return new Set(
+						Array.from(range.getClientRects(), (rect) => Math.round(rect.top)),
+					).size;
+				}),
+			).toBe(1);
+		}
+		await page.setViewportSize({ width: 1280, height: 900 });
+		const collection = dialog.getByRole("combobox", {
+			name: "Collection",
+			exact: true,
+		});
+		const classScope = dialog.getByRole("combobox", {
+			name: "Object class scope",
+		});
+		await expect(classScope).toBeDisabled();
+		await collection.fill("Infra");
+		const match = dialog.getByRole("option", { name: /Infrastructure/ });
+		await expect(match).toBeVisible();
+		await checkLayout();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await checkLayout();
+		await match.click();
+		await expect(collection).toHaveValue("Infrastructure");
+		await expect(classScope).toBeEnabled();
+		const scopedRequest = page.waitForRequest((request) => {
+			const url = new URL(request.url());
+			return (
+				url.pathname.endsWith("/classes") &&
+				url.searchParams.get("name__icontains") === "Dev"
+			);
+		});
+		await classScope.fill("Dev");
+		const params = new URL((await scopedRequest).url()).searchParams;
+		expect(params.get("collections")).toBe("1");
+		expect(params.has("collection_id")).toBe(false);
+		const devices = dialog.getByRole("option", { name: /Devices/ });
+		await expect(devices).toBeVisible();
+		await checkLayout();
+		await devices.click();
+		await expect(classScope).toHaveValue("Devices");
+		await expect(
+			dialog.getByRole("button", { name: "Continue to request" }),
+		).toBeEnabled();
+		await collection.fill("other");
+		await expect(classScope).toHaveValue("");
+		await expect(classScope).toBeDisabled();
+		await collection.fill("1");
+		await classScope.fill("10");
+		await classScope.press("Tab");
+		await expect(collection).toHaveValue("Infrastructure");
+		await expect(classScope).toHaveValue("Devices");
+		await classScope.focus();
+		await expect(classScope).toHaveValue("Devices");
+		await classScope.fill("99999");
+		await expect(
+			dialog.getByText("No matching selection for this ID."),
+		).toBeVisible();
+		await expect(
+			dialog.getByRole("button", { name: "Continue to request" }),
+		).toBeDisabled();
+	});
+
+	test("the suggested parent can be cleared or replaced without restoring a stale ID", async ({
+		page,
+	}) => {
+		await page.goto("/collections?create=1");
+		const dialog = page.getByRole("dialog", { name: "Create collection" });
+		const parent = dialog.getByRole("combobox", { name: "Parent collection" });
+		await expect(parent).toHaveValue("Infrastructure");
+		await parent.clear();
+		await parent.press("Tab");
+		await expect(parent).toHaveValue("");
+		await parent.fill("Infra");
+		await expect(
+			dialog.getByRole("option", { name: /Infrastructure/ }),
+		).toBeVisible();
+		expect(
+			await parent.evaluate((input: HTMLInputElement) => input.validity.valid),
+		).toBe(false);
+		await parent.press("ArrowDown");
+		await parent.press("Enter");
+		await expect(parent).toHaveValue("Infrastructure");
+		expect(
+			await parent.evaluate((input: HTMLInputElement) => input.validity.valid),
+		).toBe(true);
 	});
 
 	test("pagination preserves visible rows while disabling stale actions", async ({

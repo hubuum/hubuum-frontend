@@ -10,9 +10,8 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { AuditEntityLookup } from "@/components/audit-entity-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { AuditMatchControl } from "@/components/audit-match-control";
-import { AuditPrincipalLookup } from "@/components/audit-principal-lookup";
 import { EventDetailsModal } from "@/components/event-details-modal";
 import { TableExportMenu } from "@/components/table-export-menu";
 import {
@@ -26,18 +25,8 @@ import {
 	fetchEventsPage,
 } from "@/lib/api/events";
 import type { Collection } from "@/lib/api/generated/models";
-import {
-	auditActorCandidateInputValue,
-	auditActorCandidateMatches,
-	getAuditActorSearchTerm,
-	isAuditActorDirectoryKind,
-	resolveAuditActorCandidate,
-} from "@/lib/audit-actor-options";
-import {
-	auditEntityCandidateMatches,
-	isAuditEntityDirectoryKind,
-	resolveAuditEntityCandidate,
-} from "@/lib/audit-entity-options";
+import { isAuditActorDirectoryKind } from "@/lib/audit-actor-options";
+import { isAuditEntityDirectoryKind } from "@/lib/audit-entity-options";
 import {
 	type AuditDrilldownDimension,
 	type AuditFilterDraft,
@@ -63,8 +52,9 @@ import {
 	formatEventInitiator,
 	getProvenanceTaskId,
 } from "@/lib/event-provenance";
+import { formatDirectoryIdentity } from "@/lib/identity-scopes";
 import type { TableExportColumn, TableExportView } from "@/lib/table-export";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 import { updateViewQuery } from "@/lib/view-query";
 
 type ActiveAuditFilter = {
@@ -291,16 +281,7 @@ export function AuditWorkspace() {
 		[searchParams],
 	);
 	const [selectedEvent, setSelectedEvent] = useState<EventRecord | null>(null);
-	const [entitySearch, setEntitySearch] = useState("");
-	const [actorSearch, setActorSearch] = useState("");
-	const [initiatorSearch, setInitiatorSearch] = useState("");
 	const [draft, setDraft] = useState<AuditFilterDraft>(appliedDraft);
-	useEffect(() => {
-		setDraft(appliedDraft);
-		setEntitySearch("");
-		setActorSearch("");
-		setInitiatorSearch("");
-	}, [appliedDraft]);
 	const filters = useMemo(
 		() => buildAuditEventFilters(appliedDraft),
 		[appliedDraft],
@@ -321,111 +302,60 @@ export function AuditWorkspace() {
 	const entityDirectoryKind = isAuditEntityDirectoryKind(draft.entityType)
 		? draft.entityType
 		: null;
-	const entitySearchTerm = entitySearch.trim();
-	const debouncedEntitySearchTerm = useDebouncedValue(entitySearchTerm, 300);
-	const entitySearchIsReady =
-		entitySearchTerm.length >= 2 &&
-		debouncedEntitySearchTerm === entitySearchTerm;
-	const entityDirectoryQuery = useQuery({
-		queryKey: [
-			"audit-entity-directory",
-			entityDirectoryKind,
-			debouncedEntitySearchTerm,
-		],
-		queryFn: () => {
-			if (!entityDirectoryKind) {
-				throw new Error("Choose a searchable entity type first.");
-			}
-			return fetchAuditEntityDirectory(
-				entityDirectoryKind,
-				debouncedEntitySearchTerm,
-			);
-		},
-		enabled: entityDirectoryKind !== null && entitySearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
-	});
-	useEffect(() => {
-		const candidate = resolveAuditEntityCandidate(
-			entitySearch,
-			entityDirectoryQuery.data?.candidates ?? [],
-		);
-		if (!candidate || draft.entityMatch === "name") return;
-
-		setDraft((current) => {
-			const entityId = String(candidate.id);
-			return current.entityId === entityId ? current : { ...current, entityId };
-		});
-	}, [entityDirectoryQuery.data?.candidates, entitySearch, draft.entityMatch]);
 	const actorDirectoryKind = isAuditActorDirectoryKind(draft.actorKind)
 		? draft.actorKind
 		: null;
-	const actorSearchTerm = getAuditActorSearchTerm(actorSearch);
-	const debouncedActorSearchTerm = useDebouncedValue(actorSearchTerm, 300);
-	const actorSearchIsReady =
-		actorSearchTerm.length >= 2 && debouncedActorSearchTerm === actorSearchTerm;
-	const actorDirectoryQuery = useQuery({
-		queryKey: [
-			"audit-actor-directory",
-			actorDirectoryKind,
-			debouncedActorSearchTerm,
-		],
-		queryFn: () => {
-			if (!actorDirectoryKind) {
-				throw new Error("Choose a searchable actor kind first.");
-			}
-			return fetchAuditActorDirectory(
-				actorDirectoryKind,
-				debouncedActorSearchTerm,
+	const entityDirectory = useDirectorySearch({
+		queryKey: ["audit-entity-directory", entityDirectoryKind],
+		queryFn: async (term) => {
+			if (!entityDirectoryKind)
+				throw new Error("Choose a searchable entity type first.");
+			const { candidates, isPartial } = await fetchAuditEntityDirectory(
+				entityDirectoryKind,
+				term,
 			);
+			return { items: candidates, isPartial };
 		},
-		enabled: actorDirectoryKind !== null && actorSearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+		enabled:
+			!!entityDirectoryKind && !draft.entityId && draft.entityMatch !== "name",
 	});
-	useEffect(() => {
-		const candidate = resolveAuditActorCandidate(
-			actorSearch,
-			actorDirectoryQuery.data?.candidates ?? [],
-		);
-		if (!candidate) return;
-
-		setDraft((current) => {
-			const actorUserId = String(candidate.id);
-			return current.actorUserId === actorUserId
-				? current
-				: { ...current, actorUserId };
-		});
-	}, [actorDirectoryQuery.data?.candidates, actorSearch]);
-	const initiatorSearchTerm = getAuditActorSearchTerm(initiatorSearch);
-	const debouncedInitiatorSearchTerm = useDebouncedValue(
-		initiatorSearchTerm,
-		300,
-	);
-	const initiatorSearchIsReady =
-		initiatorSearchTerm.length >= 2 &&
-		debouncedInitiatorSearchTerm === initiatorSearchTerm;
-	const initiatorDirectoryQuery = useQuery({
-		queryKey: ["audit-initiator-directory", debouncedInitiatorSearchTerm],
-		queryFn: () => fetchAuditInitiatorDirectory(debouncedInitiatorSearchTerm),
-		enabled: initiatorSearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+	const actorDirectory = useDirectorySearch({
+		queryKey: ["audit-actor-directory", actorDirectoryKind],
+		queryFn: async (term) => {
+			if (!actorDirectoryKind)
+				throw new Error("Choose a searchable actor kind first.");
+			const { candidates, isPartial } = await fetchAuditActorDirectory(
+				actorDirectoryKind,
+				term,
+			);
+			return { items: candidates, isPartial };
+		},
+		enabled: !!actorDirectoryKind && !draft.actorUserId,
 	});
+	const initiatorDirectory = useDirectorySearch({
+		queryKey: ["audit-initiator-directory"],
+		queryFn: async (term) => {
+			const { candidates, isPartial, unavailableKinds } =
+				await fetchAuditInitiatorDirectory(term);
+			return {
+				items: candidates,
+				isPartial,
+				unavailable: unavailableKinds.length
+					? "Some principal types are unavailable."
+					: null,
+			};
+		},
+		enabled: !draft.initiatorUserId,
+	});
+	const { setSearch: setEntitySearch } = entityDirectory;
+	const { setSearch: setActorSearch } = actorDirectory;
+	const { setSearch: setInitiatorSearch } = initiatorDirectory;
 	useEffect(() => {
-		const candidate = resolveAuditActorCandidate(
-			initiatorSearch,
-			initiatorDirectoryQuery.data?.candidates ?? [],
-		);
-		if (!candidate) return;
-
-		setDraft((current) => {
-			const initiatorUserId = String(candidate.id);
-			return current.initiatorUserId === initiatorUserId
-				? current
-				: { ...current, initiatorUserId };
-		});
-	}, [initiatorDirectoryQuery.data?.candidates, initiatorSearch]);
+		setDraft(appliedDraft);
+		if (!appliedDraft.entityId) setEntitySearch("");
+		if (!appliedDraft.actorUserId) setActorSearch("");
+		if (!appliedDraft.initiatorUserId) setInitiatorSearch("");
+	}, [appliedDraft, setEntitySearch, setActorSearch, setInitiatorSearch]);
 	const collectionHierarchy = useMemo(
 		() => buildCollectionHierarchy(collectionsQuery.data ?? []),
 		[collectionsQuery.data],
@@ -461,33 +391,6 @@ export function AuditWorkspace() {
 			),
 		[appliedDraft.actorKind, draft.actorKind, events],
 	);
-	const actorCandidateOptions = useMemo(
-		() =>
-			(actorDirectoryQuery.data?.candidates ?? [])
-				.filter((candidate) =>
-					auditActorCandidateMatches(candidate, actorSearch),
-				)
-				.slice(0, 50),
-		[actorDirectoryQuery.data?.candidates, actorSearch],
-	);
-	const entityCandidateOptions = useMemo(
-		() =>
-			(entityDirectoryQuery.data?.candidates ?? [])
-				.filter((candidate) =>
-					auditEntityCandidateMatches(candidate, entitySearch),
-				)
-				.slice(0, 50),
-		[entityDirectoryQuery.data?.candidates, entitySearch],
-	);
-	const initiatorCandidateOptions = useMemo(
-		() =>
-			(initiatorDirectoryQuery.data?.candidates ?? [])
-				.filter((candidate) =>
-					auditActorCandidateMatches(candidate, initiatorSearch),
-				)
-				.slice(0, 50),
-		[initiatorDirectoryQuery.data?.candidates, initiatorSearch],
-	);
 	const activeFilters = useMemo(
 		() => getActiveAuditFilters(appliedDraft, collectionsById),
 		[appliedDraft, collectionsById],
@@ -512,33 +415,6 @@ export function AuditWorkspace() {
 			},
 			"push",
 		);
-	}
-
-	function updateActorSearch(value: string) {
-		setActorSearch(value);
-		const candidate = resolveAuditActorCandidate(
-			value,
-			actorDirectoryQuery.data?.candidates ?? [],
-		);
-		patchDraft("actorUserId", candidate ? String(candidate.id) : "");
-	}
-
-	function updateEntitySearch(value: string) {
-		setEntitySearch(value);
-		const candidate = resolveAuditEntityCandidate(
-			value,
-			entityDirectoryQuery.data?.candidates ?? [],
-		);
-		patchDraft("entityId", candidate ? String(candidate.id) : "");
-	}
-
-	function updateInitiatorSearch(value: string) {
-		setInitiatorSearch(value);
-		const candidate = resolveAuditActorCandidate(
-			value,
-			initiatorDirectoryQuery.data?.candidates ?? [],
-		);
-		patchDraft("initiatorUserId", candidate ? String(candidate.id) : "");
 	}
 
 	function onFilterSubmit(event: FormEvent<HTMLFormElement>) {
@@ -589,7 +465,7 @@ export function AuditWorkspace() {
 		: -1;
 
 	return (
-		<section className="stack audit-workspace">
+		<section className="stack workflow-page audit-workspace">
 			<EventDetailsModal
 				event={selectedEvent}
 				onClose={() => setSelectedEvent(null)}
@@ -611,28 +487,7 @@ export function AuditWorkspace() {
 						: undefined
 				}
 			/>
-			<header className="stack action-card-header audit-page-header">
-				<h2>Event stream</h2>
-				<p className="muted">
-					Explore visible audit events, then select an entity, action, actor, or
-					collection in the table to progressively narrow the dataset. Results
-					remain scoped by your account and collection permissions.
-				</p>
-			</header>
-
 			<article className="card stack panel-card audit-filter-card">
-				<div className="audit-filter-header">
-					<div className="stack action-card-header">
-						<h3>Refine events</h3>
-						<p className="muted">
-							Choose known values from the menus or enter an exact resource ID.
-						</p>
-					</div>
-					<span className="status-pill audit-filter-count">
-						{activeFilters.length} active
-					</span>
-				</div>
-
 				<form
 					className="audit-filter-form"
 					aria-label="Audit filters"
@@ -640,29 +495,32 @@ export function AuditWorkspace() {
 					onSubmit={onFilterSubmit}
 				>
 					<fieldset className="audit-filter-group" disabled={!ready}>
-						<legend>What happened</legend>
-						<AuditMatchControl
-							mode={draft.entityMatch}
-							onChange={(entityMatch) => {
-								const candidate = entityDirectoryQuery.data?.candidates.find(
-									(item) => String(item.id) === draft.entityId,
-								);
-								const event = events.find(
-									(item) =>
-										String(item.entity_id) === draft.entityId &&
-										item.entity_type === draft.entityType,
-								);
-								setDraft((current) => ({
-									...current,
-									entityMatch,
-									entityName:
-										current.entityName ||
-										candidate?.name ||
-										event?.entity_name ||
-										"",
-								}));
-							}}
-						/>
+						<legend className="sr-only">Event filters</legend>
+						<div className="workflow-bar">
+							<h2>Event stream</h2>
+							<AuditMatchControl
+								mode={draft.entityMatch}
+								onChange={(entityMatch) => {
+									const candidate = entityDirectory.query.data?.items.find(
+										(item) => String(item.id) === draft.entityId,
+									);
+									const event = events.find(
+										(item) =>
+											String(item.entity_id) === draft.entityId &&
+											item.entity_type === draft.entityType,
+									);
+									setDraft((current) => ({
+										...current,
+										entityMatch,
+										entityName:
+											current.entityName ||
+											candidate?.name ||
+											event?.entity_name ||
+											"",
+									}));
+								}}
+							/>
+						</div>
 						<div className="audit-filter-fields">
 							<label className="control-field">
 								<span>Entity type</span>
@@ -671,6 +529,7 @@ export function AuditWorkspace() {
 									onChange={(event) => {
 										setEntitySearch("");
 										patchDraft("entityType", event.target.value);
+										patchDraft("entityId", "");
 									}}
 								>
 									<option value="">Any entity type</option>
@@ -698,52 +557,20 @@ export function AuditWorkspace() {
 								</label>
 							) : (
 								<div className="control-field">
-									<label htmlFor="audit-entity-id">Entity ID</label>
-									<div className="directory-id-lookup-control">
-										<input
-											id="audit-entity-id"
-											type="number"
-											min="1"
-											step="1"
-											value={draft.entityId}
-											onChange={(event) => {
-												setEntitySearch("");
-												patchDraft("entityId", event.target.value);
-											}}
-											placeholder="Any ID"
-										/>
-										<AuditEntityLookup
-											disabled={!entityDirectoryKind}
-											disabledHint="Choose a searchable entity type first"
-											value={entitySearch}
-											candidates={entityCandidateOptions}
-											onChange={updateEntitySearch}
-											onSelect={(candidate) => {
-												setEntitySearch(candidate.inputValue);
-												patchDraft("entityId", String(candidate.id));
-											}}
-											placeholder={
-												entityDirectoryKind
-													? `Search ${entityDirectoryKind.replaceAll("_", " ")} names`
-													: "Search entity names"
-											}
-											helperText={
-												entitySearchTerm.length < 2
-													? "Type at least two characters, or enter an exact Entity ID."
-													: entityDirectoryQuery.isLoading ||
-															!entitySearchIsReady
-														? "Searching entities visible to your account…"
-														: entityDirectoryQuery.isError
-															? "Entity lookup is unavailable for your account; enter an exact Entity ID."
-															: entityDirectoryQuery.data?.isPartial
-																? "More than 50 entities match; type more to narrow the results."
-																: entityDirectoryQuery.data?.candidates
-																			.length === 0
-																	? "No matching entities are visible to your account."
-																	: "Choose a unique entity to fill Entity ID."
-											}
-										/>
-									</div>
+									<DirectoryIdField
+										id="audit-entity-id"
+										label="Entity"
+										directory={entityDirectory}
+										value={draft.entityId}
+										idOnlyHint={
+											entityDirectoryKind
+												? undefined
+												: "Choose a searchable entity type first."
+										}
+										nameOf={(item) => item.inputValue}
+										detailOf={(item) => item.details.join(" · ")}
+										onChange={(id) => patchDraft("entityId", id)}
+									/>
 								</div>
 							)}
 							<label className="control-field">
@@ -760,136 +587,6 @@ export function AuditWorkspace() {
 									))}
 								</select>
 							</label>
-						</div>
-					</fieldset>
-
-					<fieldset className="audit-filter-group" disabled={!ready}>
-						<legend>Who</legend>
-						<div className="audit-filter-fields">
-							<label className="control-field">
-								<span>Actor kind</span>
-								<select
-									value={draft.actorKind}
-									onChange={(event) => {
-										setActorSearch("");
-										patchDraft("actorKind", event.target.value);
-									}}
-								>
-									<option value="">Any actor kind</option>
-									{actorKindOptions.map((actorKind) => (
-										<option key={actorKind} value={actorKind}>
-											{actorKind}
-										</option>
-									))}
-								</select>
-							</label>
-							<div className="control-field">
-								<label htmlFor="audit-actor-id">Actor ID</label>
-								<div className="directory-id-lookup-control">
-									<input
-										id="audit-actor-id"
-										type="number"
-										min="1"
-										step="1"
-										value={draft.actorUserId}
-										onChange={(event) => {
-											setActorSearch("");
-											patchDraft("actorUserId", event.target.value);
-										}}
-										placeholder="Any actor"
-									/>
-									<AuditPrincipalLookup
-										disabled={!actorDirectoryKind}
-										disabledHint="Choose User or Service account as the actor kind first"
-										idPrefix="audit-actor"
-										label="Find actor"
-										value={actorSearch}
-										candidates={actorCandidateOptions}
-										onChange={updateActorSearch}
-										onSelect={(candidate) => {
-											setActorSearch(auditActorCandidateInputValue(candidate));
-											patchDraft("actorUserId", String(candidate.id));
-										}}
-										placeholder={
-											actorDirectoryKind === "user"
-												? "User name"
-												: "Service-account name"
-										}
-										helperText={
-											actorSearchTerm.length < 2
-												? "Type at least two characters; exact Actor ID always works."
-												: actorDirectoryQuery.isLoading || !actorSearchIsReady
-													? "Searching identities visible to your account…"
-													: actorDirectoryQuery.isError
-														? "Name lookup is unavailable for your account; enter an exact Actor ID."
-														: actorDirectoryQuery.data?.isPartial
-															? "More than 50 identities match; type more to narrow the results."
-															: actorDirectoryQuery.data?.candidates.length ===
-																	0
-																? "No matching identities are visible to your account."
-																: "Choose a unique identity to fill Actor ID."
-										}
-									/>
-								</div>
-							</div>
-							<div className="control-field">
-								<label htmlFor="audit-initiator-id">Initiator ID</label>
-								<div className="directory-id-lookup-control">
-									<input
-										id="audit-initiator-id"
-										type="number"
-										min="1"
-										step="1"
-										value={draft.initiatorUserId}
-										onChange={(event) => {
-											setInitiatorSearch("");
-											patchDraft("initiatorUserId", event.target.value);
-										}}
-										placeholder="Any initiator"
-									/>
-									<AuditPrincipalLookup
-										idPrefix="audit-initiator"
-										label="Find initiator"
-										value={initiatorSearch}
-										candidates={initiatorCandidateOptions}
-										onChange={updateInitiatorSearch}
-										onSelect={(candidate) => {
-											setInitiatorSearch(
-												auditActorCandidateInputValue(candidate),
-											);
-											patchDraft("initiatorUserId", String(candidate.id));
-										}}
-										placeholder="User or service-account name"
-										helperText={
-											initiatorSearchTerm.length < 2
-												? "Search users and service accounts, or enter an exact Initiator ID."
-												: initiatorDirectoryQuery.isLoading ||
-														!initiatorSearchIsReady
-													? "Searching identities visible to your account…"
-													: initiatorDirectoryQuery.isError
-														? "Initiator lookup is unavailable; enter an exact Initiator ID."
-														: initiatorDirectoryQuery.data?.isPartial
-															? "More than 50 identities match; type more to narrow the results."
-															: initiatorDirectoryQuery.data?.unavailableKinds
-																		.length
-																? "Some identity types are unavailable for your account; exact Initiator ID always works."
-																: initiatorDirectoryQuery.data?.candidates
-																			.length === 0
-																	? "No matching identities are visible to your account."
-																	: "Choose a unique identity to fill Initiator ID."
-										}
-									/>
-								</div>
-							</div>
-						</div>
-					</fieldset>
-
-					<fieldset
-						className="audit-filter-group audit-filter-group--wide"
-						disabled={!ready}
-					>
-						<legend>Where and when</legend>
-						<div className="audit-filter-fields audit-filter-fields--scope">
 							<label className="control-field audit-collection-field">
 								<span>Collection</span>
 								<select
@@ -902,7 +599,7 @@ export function AuditWorkspace() {
 									<option value="">
 										{collectionsQuery.isLoading
 											? "Loading collections…"
-											: "All visible collections"}
+											: "All collections"}
 									</option>
 									{draft.collectionId &&
 									!collectionsById.has(Number(draft.collectionId)) ? (
@@ -917,50 +614,116 @@ export function AuditWorkspace() {
 									))}
 								</select>
 							</label>
-							<label className="control-field">
-								<span>After</span>
-								<input
-									type="date"
-									value={draft.occurredAfter}
-									onChange={(event) =>
-										patchDraft("occurredAfter", event.target.value)
-									}
-								/>
-							</label>
-							<label className="control-field">
-								<span>Before</span>
-								<input
-									type="date"
-									value={draft.occurredBefore}
-									onChange={(event) =>
-										patchDraft("occurredBefore", event.target.value)
-									}
-								/>
-							</label>
 						</div>
 					</fieldset>
 
-					<label className="control-check">
-						<input
-							type="checkbox"
-							checked={
-								draft.includeRelations === "true" &&
-								canIncludeAuditRelations(draft)
-							}
-							disabled={!canIncludeAuditRelations(draft)}
-							onChange={(event) =>
-								patchDraft(
-									"includeRelations",
-									event.target.checked ? "true" : "",
-								)
-							}
-						/>
-						<span>Include direct relation activity</span>
-					</label>
-					<p className="muted">
-						Relation activity is available when selecting a class or object by
-						ID.
-					</p>
+					<details className="workflow-more">
+						<summary>Actor, time and relations</summary>
+						<fieldset className="audit-filter-group" disabled={!ready}>
+							<legend className="sr-only">Actor and time</legend>
+							<div className="audit-filter-fields">
+								<label className="control-field">
+									<span>Actor kind</span>
+									<select
+										value={draft.actorKind}
+										onChange={(event) => {
+											setActorSearch("");
+											patchDraft("actorKind", event.target.value);
+											patchDraft("actorUserId", "");
+										}}
+									>
+										<option value="">Any actor kind</option>
+										{actorKindOptions.map((actorKind) => (
+											<option key={actorKind} value={actorKind}>
+												{actorKind}
+											</option>
+										))}
+									</select>
+								</label>
+								<div className="control-field">
+									<DirectoryIdField
+										id="audit-actor-id"
+										label="Actor"
+										directory={actorDirectory}
+										value={draft.actorUserId}
+										nameOf={formatDirectoryIdentity}
+										detailOf={(item) =>
+											[
+												item.kind === "user" ? "User" : "Service account",
+												...item.details,
+											].join(" · ")
+										}
+										placeholder="Username, scope/name or ID"
+										idOnlyHint={
+											actorDirectoryKind
+												? undefined
+												: "Choose User or Service account as the actor kind first."
+										}
+										onChange={(id) => patchDraft("actorUserId", id)}
+									/>
+								</div>
+								<div className="control-field">
+									<DirectoryIdField
+										id="audit-initiator-id"
+										label="Initiator"
+										directory={initiatorDirectory}
+										value={draft.initiatorUserId}
+										nameOf={formatDirectoryIdentity}
+										detailOf={(item) =>
+											[
+												item.kind === "user" ? "User" : "Service account",
+												...item.details,
+											].join(" · ")
+										}
+										placeholder="Username, scope/name or ID"
+										onChange={(id) => patchDraft("initiatorUserId", id)}
+									/>
+								</div>
+								<label className="control-field">
+									<span>After</span>
+									<input
+										type="date"
+										value={draft.occurredAfter}
+										onChange={(event) =>
+											patchDraft("occurredAfter", event.target.value)
+										}
+									/>
+								</label>
+								<label className="control-field">
+									<span>Before</span>
+									<input
+										type="date"
+										value={draft.occurredBefore}
+										onChange={(event) =>
+											patchDraft("occurredBefore", event.target.value)
+										}
+									/>
+								</label>
+							</div>
+						</fieldset>
+
+						<label className="control-check">
+							<input
+								type="checkbox"
+								checked={
+									draft.includeRelations === "true" &&
+									canIncludeAuditRelations(draft)
+								}
+								disabled={!canIncludeAuditRelations(draft)}
+								onChange={(event) =>
+									patchDraft(
+										"includeRelations",
+										event.target.checked ? "true" : "",
+									)
+								}
+							/>
+							<span>Include direct relation activity</span>
+						</label>
+						<p className="muted">
+							Relation activity is available when selecting a class or object by
+							ID.
+						</p>
+					</details>
 					<div className="audit-filter-actions">
 						<button type="submit" disabled={!ready}>
 							Apply filters
@@ -982,32 +745,23 @@ export function AuditWorkspace() {
 					</div>
 				) : null}
 
-				<div className="audit-active-filters" aria-live="polite">
-					<div>
+				{activeFilters.length ? (
+					<div className="audit-filter-chips" aria-live="polite">
 						<strong>Active filters</strong>
-						<span className="muted">
-							Select a value in the table to add another.
-						</span>
+						{activeFilters.map((filter) => (
+							<button
+								key={filter.field}
+								type="button"
+								className="audit-filter-chip"
+								aria-label={`Remove ${filter.label} filter`}
+								onClick={() => removeFilter(filter.field)}
+							>
+								<span>{filter.label}</span>
+								<span aria-hidden="true">×</span>
+							</button>
+						))}
 					</div>
-					{activeFilters.length ? (
-						<div className="audit-filter-chips">
-							{activeFilters.map((filter) => (
-								<button
-									key={filter.field}
-									type="button"
-									className="audit-filter-chip"
-									aria-label={`Remove ${filter.label} filter`}
-									onClick={() => removeFilter(filter.field)}
-								>
-									<span>{filter.label}</span>
-									<span aria-hidden="true">×</span>
-								</button>
-							))}
-						</div>
-					) : (
-						<span className="muted">No filters applied.</span>
-					)}
-				</div>
+				) : null}
 			</article>
 
 			<article className="card stack panel-card audit-results-card">
@@ -1053,7 +807,7 @@ export function AuditWorkspace() {
 					</div>
 				</div>
 
-				<p className="audit-drilldown-hint muted">
+				<p className="sr-only">
 					Highlighted values add filters. Select the rest of a row to inspect
 					the complete event.
 				</p>

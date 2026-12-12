@@ -9,6 +9,7 @@ import {
 	serviceAccountAuditActorCandidate,
 	userAuditActorCandidate,
 } from "@/lib/audit-actor-options";
+import { identityDirectoryFilters } from "@/lib/identity-scopes";
 
 export const AUDIT_ACTOR_SEARCH_LIMIT = 50;
 export const AUDIT_INITIATOR_SEARCH_LIMIT_PER_KIND = 25;
@@ -32,7 +33,7 @@ export async function fetchAuditActorDirectory(
 	const params = {
 		include_total: false,
 		limit,
-		name__icontains: nameContains,
+		...identityDirectoryFilters(nameContains),
 		sort: "name.asc,id.asc",
 	};
 
