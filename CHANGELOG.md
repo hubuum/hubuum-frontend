@@ -6,38 +6,44 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.0.26] - 2026-12-12
+
+**Breaking server upgrade.** Upgrade to Hubuum Server v0.0.25 first. Stop API
+and worker replicas, back up PostgreSQL and private configuration, apply the
+offline migrations, reconcile grants and restart matching binaries. Preserve
+the deployment encryption key. Restore the snapshot before downgrading.
+Register the browser return address and verify the public origin and Valkey
+configuration before enabling external sign-in.
+
 ### Added
 
 - Runtime settings show provider ownership, activation and replica availability.
-  Administrators can duplicate supported LDAP, OIDC and OAuth definitions into
+  Administrators can duplicate runtime LDAP, OIDC and OAuth definitions into
   disabled providers and review each change to sign-in before activation.
   Scalar settings show effective limits inline and retain edits during revision
   conflicts.
 
-- Project #6 runtime LDAP, OIDC and OAuth provider administration, non-activating
+- Runtime LDAP, OIDC and OAuth provider administration, non-activating
   identity/group previews and exact local-administrator-approved activation.
   Add runtime Treetop connection controls, deployment ownership/lock visibility,
   explicit credential keep/reference/replace/clear actions and group-management
   source labels. These controls require the accepted project server capabilities.
-- Project #6 provider-aware browser login and exact-operation fresh approval.
+- Provider-aware browser login and exact-operation fresh approval.
   The original tab shows bounded progress and typed denial, expiry, unavailable
   provider and unsupported-freshness outcomes; provider exchange stays on Hubuum.
   Local/LDAP password and older-server flows remain available.
-- Project #6 server-side browser authentication: bound handoff/completion,
+- Server-side browser authentication: bound handoff/completion,
   private Valkey redemption state, ordinary rotating frontend sessions and
   exact-operation fresh approval. Provider verification keeps activation
-  receipts private and returns a non-provisioning preview. The login and
-  administrator interfaces are delivered on `project/auth-support`.
-- Optional deployment-owned browser origin and registered BFF return-target
-  settings. New authentication capabilities require the accepted project server;
-  the declared released v0.0.22 compatibility target remains unchanged.
+  receipts private and returns a non-provisioning preview.
+- Optional deployment-owned browser origin and registered BFF return target.
 - Support Server v0.0.25 OIDC ML-DSA signing algorithms and opt-in delegated
   Keycloak access. Require the current local administrator password when a
   security candidate assigns a deployment secret alias; keep it write-only.
 
 ### Changed
 
-- Advance the unreleased Server compatibility target to v0.0.25 while preserving
+- Advance the Server compatibility target to v0.0.25 while preserving
   the published Frontend v0.0.25 to Server v0.0.22 compatibility record.
 - Refresh application and development dependencies, Node.js, generated API
   tooling, workflow actions and pinned container images.

@@ -803,7 +803,7 @@ limited by deployment show their saved request and effective value inline. A suc
 Expand **Effective values** to inspect the group's applied values or reload its
 settings. Reload replaces that group's draft with the latest server values.
 
-Discovery is part of the pinned Server v0.0.22 contract. Older servers without
+Discovery is part of the pinned Server v0.0.25 contract. Older servers without
 discovery retain read-only effective configuration; upgrade the server before
 using runtime editing.
 
@@ -835,9 +835,9 @@ support inspection. On a candidate-capable server, **Duplicate** opens an
 independent, disabled runtime provider. Enter a unique login scope and any
 required credential. For LDAP, edit the directory URL, search base, filter or
 service bind DN directly. Advanced settings include attribute and group mappings.
-Deployment LDAP providers can be copied when the server supplies a non-secret
-copy definition, including when the source is locked. Older servers may supply
-copyable definitions only for runtime providers. The review lists which scopes
+Server v0.0.25 offers **Duplicate** only for runtime providers. For a
+deployment-owned LDAP provider, create a new runtime definition and supply
+the credential separately. The review lists which scopes
 will be added, enabled or disabled and which will keep their current state.
 
 Credential actions are explicit: **Keep** preserves the configured credential,
@@ -887,7 +887,7 @@ source history.
 
 ## Project #6 sign-in and approvals
 
-The `project/auth-support` interface uses the configured server's provider choices.
+The sign-in page lists the methods offered by your server.
 Choose your account's provider. Local and LDAP accounts keep their password form;
 for a browser provider, copy the displayed code and open the authentication page
 in its new tab. Enter the code, sign in and review the identity and request before
@@ -914,9 +914,9 @@ stored in browser storage. Explicit one-time API-token creation retains its
 existing reveal-and-dismiss interface.
 
 See [session security](session-security.md#project-6-browser-authentication) for
-registered return targets, verified TLS and deployment requirements. Provider
-administration is delivered separately under frontend #198. These project
-features do not change the released server compatibility target.
+registered return targets, verified TLS and deployment requirements. See
+[runtime security administration](session-security.md#runtime-security-administration)
+for provider verification and activation.
 
 Runtime Treetop activation preserves the configured local accounts. While the
 remote policy service is unavailable, privileged access fails closed; new login

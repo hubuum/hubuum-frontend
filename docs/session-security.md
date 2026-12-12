@@ -1,11 +1,13 @@
 # Interactive sessions
 
-Frontend v0.0.22 requires the `/api/v1/auth` contract in Server v0.0.20.
+Frontend v0.0.26 uses the `/api/v1/auth` contract in Server v0.0.25.
 Upgrade both components together and sign in again after deployment. No password
 is retained after login. Both credentials stay in the server-side Valkey record;
 the browser receives only the existing HttpOnly, SameSite session cookie.
 The generic BFF proxy blocks login and refresh paths, including encoded paths.
-Released-server credential-management flows require a fresh password approval.
+Credential changes require fresh approval. Local and LDAP accounts use a
+password. Eligible Keycloak accounts use browser approval. GitHub OAuth
+cannot supply this proof.
 Approvals are bound to the access credential that requested them; if rotation
 occurs before the approved write, obtain a new approval with the current session.
 
@@ -70,11 +72,8 @@ The tests use a unique key prefix and remove only their own records.
 
 ## Project #6 browser authentication
 
-These routes belong to `project/auth-support` and require the accepted project
-server. The existing local/LDAP password and rotating-session APIs remain
-available. Browser login and administrator controls are delivered in frontend
-issues #197/#198 above the accepted BFF #196 foundation. No project push
-publishes the stable website or container.
+Frontend v0.0.26 uses the browser authentication and provider administration
+APIs in Server v0.0.25. Local and LDAP password sign-in remain available.
 
 The BFF creates a purpose-bound interaction using its registered client
 `hubuum-frontend`. Hubuum owns upstream callbacks, provider requests and explicit
@@ -150,7 +149,7 @@ python3 tests/integration/authentication.py --help
 The LDAP profile provisions and verifies the directory through the server fixture;
 it qualifies hosted BFF login and fresh approval, while the dedicated browser
 candidate preview runs for OIDC/OAuth. This BFF driver does not establish React
-login/setup UI or native real GitHub acceptance; those remain part of server #581.
+login or native GitHub sign-in. Those checks used separate builds.
 
 The clean-source production matrix passed **102/102 checks**: local 17, LDAPS 20,
 Keycloak ID-token 23, UserInfo 21 and synthetic OAuth 21. This includes actual
@@ -191,7 +190,10 @@ The clean production UI source `d3fcef25660594bfeaccfd42296c36f238f42644` passed
 
 The UI fixture allows complete form interactions on a 30-second eligibility schedule, then explicitly waits past the next renewal. Concurrent OIDC tabs preserve separate frozen operations: approval creates one credential, denial creates none, and the ordinary session retains its principal after renewal. Callback denial may close the approval dialog and surface on the original operation form; poll-first denial may remain in the dialog. Temporary read-only eligibility responses use bounded fixture retries; protected writes never replay. Separate server protocol fixtures retain five-second refresh stress coverage.
 
-Browser UI #197 is accepted through PR #209, integration `09995e99197fd5ed496e16363cfa498831b00242`, after final CI, container and immutable candidate verification. This is implementing-agent acceptance, not independent approval. Provider administration #198 and the full native real GitHub/server #581 matrix remain separate required gates. Project integration does not promote main or stable.
+[Browser login](https://github.com/hubuum/hubuum-frontend/pull/209) and
+[provider administration](https://github.com/hubuum/hubuum-frontend/pull/210)
+were tested separately. The [qualification record](https://github.com/hubuum/hubuum/issues/581#issuecomment-7063706082)
+identifies the builds used for live GitHub sign-in.
 
 ## Runtime security administration
 
@@ -253,6 +255,3 @@ new login can fail because its audit snapshot consults the selected policy;
 use the server's documented offline `hubuum-admin --recover-security` procedure
 with privileged writes stopped across all replicas. Login is requalified after
 reconnect. No automatic authorization fallback is performed.
-
-Final frontend CI and immutable candidate acceptance are required before #198
-is completed. Native real GitHub and the full #581 matrix remain separate gates.

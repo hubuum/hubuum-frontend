@@ -6,6 +6,7 @@ should pin both components to explicit versions.
 | Frontend | Supported Hubuum Server | CI contract target |
 | --- | --- | --- |
 | `main` (unreleased) | `v0.0.25` | `ghcr.io/hubuum/hubuum-server:v0.0.25` |
+| `v0.0.26` | `v0.0.25` | `ghcr.io/hubuum/hubuum-server:v0.0.25` |
 | `v0.0.25` | `v0.0.22` | `ghcr.io/hubuum/hubuum-server:v0.0.22` |
 | `v0.0.24` | `v0.0.21` | `ghcr.io/hubuum/hubuum-server:v0.0.21` |
 | `v0.0.23` | `v0.0.20` | `ghcr.io/hubuum/hubuum-server:v0.0.20` |
@@ -36,7 +37,7 @@ Required pull-request and release checks use the immutable digest behind the
 listed server tag. Frontend `v0.0.20` and `v0.0.21` target
 Server `v0.0.19` at
 `sha256:6fbe91693356b8885e6b1115cea4417dbf80747ba4af3eb0a15b855ffff47225`.
-Unreleased `main` targets
+Frontend `v0.0.26` and `main` target
 `ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`;
 the 110-check live backend regression passes against this image.
 Frontend `v0.0.19` targets
