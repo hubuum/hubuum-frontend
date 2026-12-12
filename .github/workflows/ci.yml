@@ -328,15 +328,13 @@ jobs:
 
   publish-main-metadata:
     name: publish-main-metadata
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs:
-      - ci-gate
-      - validate
-      - backend-contract
-      - browser-quality
-      - visual-regression
-      - authenticated-browser-smoke
-      - package
+    # The successful gate accounts for intentionally skipped jobs, including
+    # Markdown lint on code-only pushes. Only code changes produce images.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !cancelled() && needs.ci-gate.result == 'success' &&
+      needs.changes.outputs.code == 'true'
+    needs: [changes, ci-gate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -359,7 +357,9 @@ jobs:
 
   publish-main-image:
     name: publish-main-image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !cancelled() && needs.publish-main-metadata.result == 'success'
     needs: publish-main-metadata
     uses: docker/github-builder/.github/workflows/build.yml@484676bccc2a2e573625b1b506d935e1224ee334 # v1.21.0
     permissions:
@@ -398,7 +398,10 @@ jobs:
 
   publish-main:
     name: publish-main
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !cancelled() && needs.publish-main-metadata.result == 'success' &&
+      needs.publish-main-image.result == 'success'
     needs:
       - publish-main-metadata
       - publish-main-image
