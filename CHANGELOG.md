@@ -42,6 +42,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Refresh application and development dependencies, Node.js, generated API
   tooling, workflow actions and pinned container images.
 
+### Fixed
+
+- Configuration and other guided-flow tabs now wait for their click and keyboard
+  handlers before accepting input. The first click on Connection after signing
+  in shows the current server, including on a slow page load.
+
 ### Security
 
 - Require an explicit local recovery choice after modern discovery fails or a
