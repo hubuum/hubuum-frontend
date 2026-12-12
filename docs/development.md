@@ -175,12 +175,22 @@ its own Valkey project and disables recordings containing the test setup key.
 Pixel comparisons run separately in CI so an intentional or accidental visual
 change does not hide the functional results. Both CI and baseline updates use
 the same digest-pinned Playwright 1.66.0 Noble `linux/amd64` image, bundled
-Chromium, and the fixed `v0.0.0+visual` display version. Docker is required to
-refresh intentional baselines (Apple-silicon hosts run the image through Docker
-emulation):
+Chromium, and the fixed `v0.0.0+visual` display version. To refresh intentional
+baselines locally, run the container with Docker (Apple-silicon hosts use
+emulation).
 
 ```sh
 npm run test:e2e:update
+```
+
+Without local Docker, download the **visual-regression** artifact from the
+CI run for the change. Review each intended login capture and its diff, then
+pass the selected `-actual.png` paths to the update command. Keep each
+`-expected.png` alongside the capture. The command checks that each expected
+image matches the current baseline before importing any files.
+
+```sh
+npm run test:e2e:update -- --from-ci path/to/login-desktop-light-actual.png
 ```
 
 Review every changed PNG under `tests/e2e/__screenshots__/` before committing
