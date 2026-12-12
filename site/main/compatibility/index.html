@@ -564,6 +564,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#authentication-project-transport" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Authentication project transport
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interactive-session-upgrade" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1481,6 +1492,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#authentication-project-transport" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Authentication project transport
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#interactive-session-upgrade" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1813,6 +1835,19 @@ version. This escape hatch does not expand the supported release matrix.
 Update <code>SUPPORTED_SERVER_VERSION</code> in <code>src/lib/backend-setup.ts</code> when advancing
 the supported release; its test checks alignment with the bundled OpenAPI file.
 Existing environment-configured deployments retain their current behavior.</p>
+<h2 id="authentication-project-transport">Authentication project transport<a class="headerlink" href="#authentication-project-transport" title="Permanent link">&para;</a></h2>
+<p>The <code>project/auth-support</code> BFF consumes the accepted server source and immutable
+images in <a href="../authentication-project-source.json">the source ledger</a>. The clean
+production transport matrix passed 102 checks across local accounts, verified
+LDAPS, real Keycloak ID-token/UserInfo and synthetic OAuth. The
+<a href="../assets/authentication-qualification.json">sanitized qualification ledger</a>
+records the source, compiled server, fixture and report hashes and exact checks.</p>
+<p>The released compatibility target remains v0.0.22; its full 110-check backend
+regression passes separately. These results qualify the server-side BFF transport.
+React login/setup and native real GitHub qualification remain separate deliveries
+under frontend #197/#198 and server #581. Register the exact BFF return target
+and retain verified TLS before enabling browser interactions; see
+<a href="../session-security/#project-6-browser-authentication">session security</a>.</p>
 <h2 id="interactive-session-upgrade">Interactive session upgrade<a class="headerlink" href="#interactive-session-upgrade" title="Permanent link">&para;</a></h2>
 <p>Frontend v0.0.22 requires the versioned login and rotating-refresh
 contract from <a href="https://github.com/hubuum/hubuum/pull/483">server #483</a>.
