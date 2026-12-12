@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { PeekButton } from "@/components/investigations";
 import { useRouter } from "next/navigation";
 import {
 	FormEvent,
@@ -541,6 +542,10 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 						<div className="detail-section-heading-copy">
 							<div className="detail-title-line">
 								<h1 className="detail-title">{classData.name}</h1>
+								<PeekButton
+									resource={{ type: "class", classId }}
+									name={classData.name}
+								/>
 								<PinButton
 									type="class"
 									id={classData.id}
@@ -994,22 +999,27 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 								<div className="class-detail-relations-list">
 									{visibleRelatedRelations.map(
 										({ relation, relatedClassId, direction, alias }) => (
-											<Link
-												key={relation.id}
-												className="class-detail-relation-row"
-												href={`/classes/${relatedClassId}`}
-											>
-												<span className="class-detail-relation-copy">
-													<strong>{renderClassLabel(relatedClassId)}</strong>
-													<span>
-														{alias?.trim() || `Relation #${relation.id}`}
+											<div className="investigation-actions" key={relation.id}>
+												<PeekButton
+													resource={{ type: "class", classId: relatedClassId }}
+													name={renderClassLabel(relatedClassId)}
+												/>
+												<Link
+													className="class-detail-relation-row"
+													href={`/classes/${relatedClassId}`}
+												>
+													<span className="class-detail-relation-copy">
+														<strong>{renderClassLabel(relatedClassId)}</strong>
+														<span>
+															{alias?.trim() || `Relation #${relation.id}`}
+														</span>
 													</span>
-												</span>
-												<span className="class-detail-relation-direction">
-													{direction}
-												</span>
-												<span aria-hidden="true">→</span>
-											</Link>
+													<span className="class-detail-relation-direction">
+														{direction}
+													</span>
+													<span aria-hidden="true">→</span>
+												</Link>
+											</div>
 										),
 									)}
 									{relatedRelations.length > visibleRelatedRelations.length ? (

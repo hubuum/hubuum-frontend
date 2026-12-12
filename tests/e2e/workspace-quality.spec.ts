@@ -844,7 +844,7 @@ test.describe("workspace quality", () => {
 			"host-102",
 		]);
 		await expect(
-			page.getByText("2 server filters", { exact: true }),
+			page.getByRole("button", { name: "Server filters 2", exact: true }),
 		).toBeVisible();
 		await page.goBack();
 		await expect(
@@ -1388,6 +1388,7 @@ test.describe("workspace quality", () => {
 				.getByTitle("4 groups loaded, 4 total")
 				.getByText("Complete", { exact: true }),
 		).toBeVisible();
+		await page.getByRole("button", { name: "View ▾" }).click();
 		await page.getByRole("button", { name: "Download", exact: true }).click();
 		const downloaded = page.waitForEvent("download");
 		await page.getByRole("menuitem", { name: /CSV/ }).click();
@@ -1480,7 +1481,7 @@ test.describe("workspace quality", () => {
 	});
 
 	for (const theme of ["light", "dark"] as const) {
-		test(`search shortcut hints follow focus and input in ${theme} mode`, async ({
+		test(`search shortcuts share one palette in ${theme} mode`, async ({
 			page,
 		}, testInfo) => {
 			await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1494,23 +1495,21 @@ test.describe("workspace quality", () => {
 				.click();
 			await page.keyboard.press("Escape");
 			const commands = page.getByRole("button", {
-				name: "Go to… Ctrl/⌘ K",
+				name: "Search anything… Ctrl/⌘ K",
 				exact: true,
 			});
 			const search = page.getByRole("textbox", {
-				name: "Search collections, classes, and objects",
+				name: "Find a resource, destination or action",
 			});
-			const hint = page.getByText("Type / to search", { exact: true });
 			await commands.focus();
-			await expect(hint).toBeVisible();
 			await expect(
 				commands.getByText("Ctrl/⌘ K", { exact: true }),
 			).toBeVisible();
 			await expect(commands).toHaveAttribute(
 				"aria-keyshortcuts",
-				"Control+k Meta+k",
+				"Control+k Meta+k /",
 			);
-			await expect(search).toHaveAttribute("aria-keyshortcuts", "/");
+			await expect(search).toBeHidden();
 			const violations = (
 				await new AxeBuilder({ page }).analyze()
 			).violations.filter((item) =>
@@ -1520,21 +1519,18 @@ test.describe("workspace quality", () => {
 			await page.screenshot({
 				path: testInfo.outputPath("shortcut-hints.png"),
 			});
+			await commands.focus();
 			await page.keyboard.press("/");
 			await expect(search).toBeFocused();
 			await expect(search).toHaveValue("");
-			await expect(hint).toBeHidden();
 			await search.fill("router");
 			await page.keyboard.press("/");
 			await expect(search).toHaveValue("router/");
-			await commands.focus();
-			await expect(hint).toBeHidden();
-			await search.fill("");
-			await commands.focus();
-			await expect(hint).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(commands).toBeFocused();
 			await page.keyboard.press("Control+k");
 			await expect(
-				page.getByLabel("Find a destination or action"),
+				page.getByLabel("Find a resource, destination or action"),
 			).toBeFocused();
 			await page.keyboard.press("Escape");
 			for (const width of [1024, 390]) {
@@ -1572,26 +1568,33 @@ test.describe("workspace quality", () => {
 		await page.keyboard.press("ArrowDown");
 		await expect(table.locator('[data-table-row-index="1"]')).toBeFocused();
 		await page
-			.getByRole("button", { name: "Go to… Ctrl/⌘ K", exact: true })
+			.getByRole("button", { name: "Search anything… Ctrl/⌘ K", exact: true })
 			.focus();
 		await page.keyboard.press("Enter");
 		await expect(
-			page.getByRole("dialog", { name: "Go to or create" }),
+			page.getByRole("dialog", { name: "Search workspace" }),
 		).toBeVisible();
-		await expect(page.getByLabel("Find a destination or action")).toBeFocused();
+		await expect(
+			page.getByLabel("Find a resource, destination or action"),
+		).toBeFocused();
 		await page.keyboard.press("Escape");
 		await expect(
-			page.getByRole("button", { name: "Go to… Ctrl/⌘ K", exact: true }),
+			page.getByRole("button", {
+				name: "Search anything… Ctrl/⌘ K",
+				exact: true,
+			}),
 		).toBeFocused();
 		await page.keyboard.press("Control+k");
 		await expect(
-			page.getByRole("dialog", { name: "Go to or create" }),
+			page.getByRole("dialog", { name: "Search workspace" }),
 		).toBeVisible();
-		await page.getByLabel("Find a destination or action").fill("New class");
+		await page
+			.getByLabel("Find a resource, destination or action")
+			.fill("New class");
 		await page.keyboard.press("ArrowDown");
 		await expect(
 			page
-				.getByRole("dialog", { name: "Go to or create" })
+				.getByRole("dialog", { name: "Search workspace" })
 				.getByRole("button", { name: "New class", exact: true }),
 		).toBeFocused();
 		await page.keyboard.press("Enter");
@@ -1604,9 +1607,9 @@ test.describe("workspace quality", () => {
 		page,
 	}) => {
 		await page
-			.getByRole("button", { name: "Go to… Ctrl/⌘ K", exact: true })
+			.getByRole("button", { name: "Search anything… Ctrl/⌘ K", exact: true })
 			.click();
-		const input = page.getByLabel("Find a destination or action");
+		const input = page.getByLabel("Find a resource, destination or action");
 		const query = "router & switch / 日本語";
 		await input.fill(`  ${query}  `);
 		await input.press("Enter");
@@ -1615,28 +1618,28 @@ test.describe("workspace quality", () => {
 				url.pathname === "/search" && url.searchParams.get("q") === query,
 		);
 		await expect(
-			page.getByRole("dialog", { name: "Go to or create" }),
+			page.getByRole("dialog", { name: "Search workspace" }),
 		).toBeHidden();
 	});
 
 	test("Go to Enter opens the first matching destination", async ({ page }) => {
 		await page
-			.getByRole("button", { name: "Go to… Ctrl/⌘ K", exact: true })
+			.getByRole("button", { name: "Search anything… Ctrl/⌘ K", exact: true })
 			.click();
-		const input = page.getByLabel("Find a destination or action");
+		const input = page.getByLabel("Find a resource, destination or action");
 		await input.fill("About");
 		await input.press("Enter");
 		await expect(page).toHaveURL(/\/about$/);
 		await expect(
-			page.getByRole("dialog", { name: "Go to or create" }),
+			page.getByRole("dialog", { name: "Search workspace" }),
 		).toBeHidden();
 	});
 
 	test("Go to Enter opens a matching create action", async ({ page }) => {
 		await page
-			.getByRole("button", { name: "Go to… Ctrl/⌘ K", exact: true })
+			.getByRole("button", { name: "Search anything… Ctrl/⌘ K", exact: true })
 			.click();
-		const input = page.getByLabel("Find a destination or action");
+		const input = page.getByLabel("Find a resource, destination or action");
 		await input.fill("New class");
 		await input.press("Enter");
 		await expect(
@@ -1648,10 +1651,10 @@ test.describe("workspace quality", () => {
 		page,
 	}) => {
 		await page
-			.getByRole("button", { name: "Go to… Ctrl/⌘ K", exact: true })
+			.getByRole("button", { name: "Search anything… Ctrl/⌘ K", exact: true })
 			.click();
-		const dialog = page.getByRole("dialog", { name: "Go to or create" });
-		const input = page.getByLabel("Find a destination or action");
+		const dialog = page.getByRole("dialog", { name: "Search workspace" });
+		const input = page.getByLabel("Find a resource, destination or action");
 		await input.fill("   ");
 		await input.press("Enter");
 		await expect(dialog).toBeVisible();
@@ -1825,9 +1828,11 @@ test.describe("workspace quality", () => {
 		await page
 			.getByRole("combobox", { name: "Search classes", exact: true })
 			.fill("Remote");
-		await expect(page.getByRole("option")).toHaveCount(1);
-		await expect(page.getByRole("option")).toContainText("Infrastructure (#1)");
-		await page.getByRole("option").click();
+		await expect(popover.getByRole("option")).toHaveCount(1);
+		await expect(popover.getByRole("option")).toContainText(
+			"Infrastructure (#1)",
+		);
+		await popover.getByRole("option").click();
 		await expect(picker).toBeFocused();
 	});
 

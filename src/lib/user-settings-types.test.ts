@@ -68,6 +68,15 @@ describe("user settings validation", () => {
 		expect(getUserSettingScope(DEVICE_SETTING_KEYS.tasksLastSeenAt(9))).toBe(
 			"device",
 		);
+		expect(getUserSettingScope(PORTABLE_USER_SETTING_KEYS.investigations)).toBe(
+			"portable",
+		);
+		expect(getUserSettingScope(PORTABLE_USER_SETTING_KEYS.dashboard)).toBe(
+			"portable",
+		);
+		expect(getUserSettingScope(DEVICE_SETTING_KEYS.homeVisit(9))).toBe(
+			"device",
+		);
 		expect(getUserSettingScope("hubuum.future-unknown-setting")).toBeNull();
 	});
 

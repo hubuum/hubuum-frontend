@@ -2,10 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { PeekButton, SaveInvestigation } from "@/components/investigations";
 import { TablePagination } from "@/components/table-pagination";
 import { fetchRelatedGraph } from "@/lib/api/related-graph";
+import { MAX_TRAIL, parseDestination, trailHref } from "@/lib/investigation";
 import {
+	findGraphPaths,
+	graphGapPath,
 	graphResourceHref,
 	MAX_GRAPH_NODES,
 	type GraphScope,
@@ -39,10 +43,14 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 		limit: Math.min(requested.limit ?? 250, maximum),
 	};
 	const [selectedId, setSelectedId] = useState<number | null>(null);
+	const [startId, setStartId] = useState<number | null>(null);
+	const [endId, setEndId] = useState<number | null>(null);
+	const [focusPath, setFocusPath] = useState(true);
 	const [zoom, setZoom] = useState(1);
 	const [search, setSearch] = useState("");
 	const [nodePage, setNodePage] = useState(0);
 	const [edgePage, setEdgePage] = useState(0);
+	const pathfinderRef = useRef<HTMLDetailsElement>(null);
 	const viewportRef = useRef<HTMLElement>(null);
 	const query = useQuery({
 		queryKey: ["neighborhood-graph", scope, bounds],
@@ -55,6 +63,17 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 		graph?.nodes.find((node) => node.id === selectedId) ??
 		graph?.nodes.find((node) => node.id === graph.rootId);
 	const nodesById = new Map(graph?.nodes.map((node) => [node.id, node]));
+	const start = startId ?? graph?.rootId;
+	const paths = useMemo(
+		() =>
+			graph && start && endId ? findGraphPaths(graph, start, endId) : null,
+		[graph, start, endId],
+	);
+	const pathTrail = paths?.route.flatMap((id) => {
+		const resource = parseDestination(nodesById.get(id)?.href ?? "");
+		return resource ? [{ resource }] : [];
+	});
+	const selectedResource = selected && parseDestination(selected.href);
 	const matchingNodes =
 		graph?.nodes.filter((node) =>
 			`${node.name} #${node.id}`
@@ -78,23 +97,15 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 		});
 	}
 	return (
-		<section
-			className={`stack ${styles.workspace}`}
-			aria-label="Neighborhood graph"
-		>
-			<header className="stack">
+		<section className={styles.workspace} aria-label="Neighborhood graph">
+			<header className={styles.heading}>
 				<h1>
 					{scope.type === "class" ? "Class" : "Object"} neighborhood graph
 				</h1>
 				<Link href={graphResourceHref(scope)}>Back to {scope.type}</Link>
-				<p>
-					Explore visible connections from this {scope.type}. Columns show the
-					shortest distance from the root; lines show direct relations within
-					the returned neighborhood.
-				</p>
 			</header>
 			<form
-				className={`card ${styles.controls}`}
+				className={`${styles.bounds} ${styles.controls}`}
 				onSubmit={(event) => {
 					event.preventDefault();
 					const next = {
@@ -105,6 +116,8 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 					setNodePage(0);
 					setEdgePage(0);
 					setSelectedId(null);
+					setStartId(null);
+					setEndId(null);
 					if (
 						next.depth === bounds.depth &&
 						next.limit === bounds.limit &&
@@ -114,7 +127,7 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 					else setRequested(next);
 				}}
 			>
-				<label className="stack">
+				<label className={styles.boundField}>
 					Maximum depth
 					<input
 						type="number"
@@ -125,7 +138,7 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 						onChange={(event) => setDepth(event.target.value)}
 					/>
 				</label>
-				<label className="stack">
+				<label className={styles.boundField}>
 					Maximum related nodes
 					<select
 						value={Math.min(limit ?? 250, maximum)}
@@ -153,7 +166,7 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 					</select>
 				</label>
 				{scope.type === "object" ? (
-					<label className="control-check">
+					<label className={styles.includePeers}>
 						<input
 							type="checkbox"
 							checked={includeSameClass}
@@ -165,11 +178,13 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 				<button type="submit" disabled={query.isFetching}>
 					Load graph
 				</button>
-				<p className="muted">
-					Up to {maximum} related nodes with this server. Reduce the depth
-					{scope.type === "object" ? " or exclude same-class objects" : ""} if
-					the neighborhood exceeds that bound.
-				</p>
+				<details className="muted">
+					<summary>Graph limits</summary>
+					This server allows up to {maximum} related nodes. Reduce the depth
+					{scope.type === "object" ? " or exclude same-class objects" : ""} to
+					stay within the limit. Columns show distance from the root. Solid
+					lines show direct relations.
+				</details>
 			</form>
 			{query.isFetching ? <p role="status">Loading neighborhood…</p> : null}
 			{query.isError ? (
@@ -179,64 +194,164 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 			) : null}
 			{graph && !query.isError ? (
 				<>
-					<p role="status">
-						{graph.nodes.length} nodes, including the root ·{" "}
-						{graph.edges.length} direct relations · maximum depth {bounds.depth}
+					<p role="status" className={styles.stats}>
+						<span>
+							{graph.nodes.length} nodes, including the root ·{" "}
+							{graph.edges.length} direct relations · maximum depth{" "}
+							{bounds.depth}
+						</span>
+						{graph.gaps.length > 0 ? (
+							<span className={styles.legend}>
+								Dotted lines pass through hidden nodes
+							</span>
+						) : null}
 					</p>
-					{scope.type === "object" && !bounds.includeSameClass ? (
-						<p className="muted">
-							Objects in the root&apos;s class are excluded; the root stays
-							visible. Shortest paths may pass through excluded objects.
+					<div className={styles.toolbar}>
+						<details ref={pathfinderRef} className={styles.pathfinder}>
+							<summary>Pathfinder</summary>
+							<p>
+								Pathfinder follows direct relations in either direction and
+								skips hidden nodes.
+							</p>
+							<div className={styles.controls}>
+								<label>
+									From node
+									<select
+										value={start}
+										onChange={(event) => setStartId(Number(event.target.value))}
+									>
+										{graph.nodes.map((node) => (
+											<option key={node.id} value={node.id}>
+												{node.name} (#{node.id})
+											</option>
+										))}
+									</select>
+								</label>
+								<label>
+									To node
+									<select
+										value={endId ?? ""}
+										onChange={(event) =>
+											setEndId(Number(event.target.value) || null)
+										}
+									>
+										<option value="">Choose a node</option>
+										{graph.nodes.map((node) => (
+											<option key={node.id} value={node.id}>
+												{node.name} (#{node.id})
+											</option>
+										))}
+									</select>
+								</label>
+								<label>
+									<input
+										type="checkbox"
+										checked={focusPath}
+										onChange={(event) => setFocusPath(event.target.checked)}
+									/>
+									Focus on paths
+								</label>
+								{endId ? (
+									<button
+										type="button"
+										className="ghost"
+										onClick={() => setEndId(null)}
+									>
+										Clear path
+									</button>
+								) : null}
+							</div>
+							{paths && pathTrail ? (
+								<div className="investigation-actions">
+									<strong>{paths.route.length - 1} hops</strong>
+									{paths.route.map((id, i) => (
+										<button
+											type="button"
+											className="ghost"
+											key={id}
+											onClick={() => focusNode(id)}
+										>
+											{i ? "→ " : ""}
+											{nodesById.get(id)?.name}
+										</button>
+									))}
+									{pathTrail.length <= MAX_TRAIL ? (
+										<SaveInvestigation
+											kind="trail"
+											href={trailHref(pathTrail)}
+										/>
+									) : null}
+									{paths.nodes.size > paths.route.length ? (
+										<p>
+											One route is shown here. The diagram highlights all
+											equally short paths.
+										</p>
+									) : null}
+								</div>
+							) : endId ? (
+								<p role="status">
+									No route connects these nodes using only visible relations.{" "}
+									{graph.gaps.length > 0 &&
+									scope.type === "object" &&
+									!bounds.includeSameClass
+										? "Try including objects of the same class and reload the graph."
+										: "Try increasing the depth or node limit."}
+								</p>
+							) : null}
+						</details>
+						<div className={`${styles.controls} ${styles.zoom}`}>
+							<button
+								type="button"
+								className="ghost"
+								aria-label="Zoom out"
+								disabled={zoom <= 0.1}
+								onClick={() => setZoom(Math.max(0.1, zoom - 0.1))}
+							>
+								<span>Zoom out</span>
+								<span aria-hidden="true">−</span>
+							</button>
+							<output aria-label="Graph zoom">{Math.round(zoom * 100)}%</output>
+							<button
+								type="button"
+								className="ghost"
+								aria-label="Zoom in"
+								disabled={zoom >= 2}
+								onClick={() => setZoom(Math.min(2, zoom + 0.1))}
+							>
+								<span>Zoom in</span>
+								<span aria-hidden="true">+</span>
+							</button>
+							<button
+								type="button"
+								className="ghost"
+								onClick={() =>
+									setZoom(
+										Math.min(
+											1,
+											(viewportRef.current?.clientWidth ?? graph.width) /
+												graph.width,
+										),
+									)
+								}
+							>
+								Fit width
+							</button>
+							<button
+								type="button"
+								className="ghost"
+								onClick={() => {
+									setZoom(1);
+									if (selected) focusNode(selected.id);
+								}}
+							>
+								Actual size
+							</button>
+						</div>
+						<p className="muted" id="graph-keyboard-help">
+							<kbd>↑ ↓</kbd> to inspect · <kbd>Home</kbd> / <kbd>End</kbd> to
+							jump · <kbd>Tab</kbd> to leave
 						</p>
-					) : null}
-					<div className={styles.controls}>
-						<button
-							type="button"
-							className="ghost"
-							disabled={zoom <= 0.1}
-							onClick={() => setZoom(Math.max(0.1, zoom - 0.1))}
-						>
-							Zoom out
-						</button>
-						<output aria-label="Graph zoom">{Math.round(zoom * 100)}%</output>
-						<button
-							type="button"
-							className="ghost"
-							disabled={zoom >= 2}
-							onClick={() => setZoom(Math.min(2, zoom + 0.1))}
-						>
-							Zoom in
-						</button>
-						<button
-							type="button"
-							className="ghost"
-							onClick={() =>
-								setZoom(
-									Math.min(
-										1,
-										(viewportRef.current?.clientWidth ?? graph.width) /
-											graph.width,
-									),
-								)
-							}
-						>
-							Fit width
-						</button>
-						<button
-							type="button"
-							className="ghost"
-							onClick={() => {
-								setZoom(1);
-								if (selected) focusNode(selected.id);
-							}}
-						>
-							Actual size
-						</button>
 					</div>
-					<p className="muted" id="graph-keyboard-help">
-						Use ↑ and ↓ to inspect nodes, Home and End to reach the first and
-						last node, and Tab to leave the diagram.
-					</p>
 					<section
 						className={styles.viewport}
 						aria-label="Neighborhood diagram"
@@ -298,6 +413,25 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 									height={graph.height}
 									aria-hidden="true"
 								>
+									{graph.gaps.map((gap) => {
+										const from = nodesById.get(gap.from);
+										const to = nodesById.get(gap.to);
+										if (!from || !to) return null;
+										const incident =
+											gap.from === selected?.id || gap.to === selected?.id;
+										return (
+											<path
+												key={gap.to}
+												d={graphGapPath(from, to)}
+												className={`${styles.edge} ${styles.gap} ${paths ? (focusPath ? styles.dim : "") : incident ? styles.incident : ""}`}
+											>
+												<title>
+													{from.name} → {to.name} via {gap.hiddenCount} hidden{" "}
+													{gap.hiddenCount === 1 ? "node" : "nodes"}
+												</title>
+											</path>
+										);
+									})}
 									{graph.edges.map((edge) => {
 										const from = nodesById.get(edge.from);
 										const to = nodesById.get(edge.to);
@@ -305,7 +439,7 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 										return (
 											<line
 												key={edge.id}
-												className={`${styles.edge} ${edge.from === selected?.id || edge.to === selected?.id ? styles.incident : ""}`}
+												className={`${styles.edge} ${paths ? (paths.edges.has(edge.id) ? styles.pathEdge : focusPath ? styles.dim : "") : edge.from === selected?.id || edge.to === selected?.id ? styles.incident : ""}`}
 												x1={from.x + 106}
 												y1={from.y + 30}
 												x2={to.x + 106}
@@ -319,7 +453,7 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 										key={node.id}
 										data-node-id={node.id}
 										type="button"
-										className={styles.node}
+										className={`${styles.node} ${paths ? (paths.nodes.has(node.id) ? styles.pathNode : focusPath ? styles.dim : "") : ""}`}
 										style={{ left: node.x, top: node.y }}
 										aria-label={`Inspect ${node.name} (#${node.id})`}
 										aria-pressed={selected?.id === node.id}
@@ -351,10 +485,45 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 							<p>
 								Shortest path:{" "}
 								{selected.path
-									.map((id) => nodesById.get(id)?.name ?? `#${id}`)
+									.map((id) => nodesById.get(id)?.name ?? `#${id} (hidden)`)
 									.join(" → ")}
 							</p>
-							<Link href={selected.href}>Open {scope.type}</Link>
+							<div className="investigation-actions">
+								<Link href={selected.href}>Open {scope.type}</Link>
+								{selectedResource ? (
+									<PeekButton
+										resource={selectedResource}
+										name={selected.name}
+									/>
+								) : null}
+
+								{selected.id !== graph.rootId ? (
+									<Link className="link-chip" href={`${selected.href}/graph`}>
+										Explore from here
+									</Link>
+								) : null}
+								<button
+									type="button"
+									className="ghost"
+									onClick={() => setStartId(selected.id)}
+								>
+									Set as start
+								</button>
+								<button
+									type="button"
+									className="ghost"
+									onClick={() => {
+										setEndId(selected.id);
+										const details = pathfinderRef.current;
+										if (details) {
+											details.open = true;
+											details.scrollIntoView({ block: "nearest" });
+										}
+									}}
+								>
+									Find path here
+								</button>
+							</div>
 						</section>
 					) : null}
 					<details className="card stack">

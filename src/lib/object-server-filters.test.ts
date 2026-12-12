@@ -55,6 +55,53 @@ describe("object server filters", () => {
 		expect(params.get("json_data__gte")).toBe("metrics,cpu_count=4");
 	});
 
+	it.each([
+		["equals", "regex"],
+		["not_equals", "not_regex"],
+	] as const)(
+		"preserves literal versions from %s links when querying Hubuum",
+		(operator, wireOperator) => {
+			const path = ["facts", "operating_system", "version"];
+			const filters = parseObjectServerFilters(
+				JSON.stringify([{ field: "json_data", operator, value: "8.10", path }]),
+			);
+			const params = new URLSearchParams();
+			appendObjectServerFilters(params, filters);
+			expect([...params]).toEqual([
+				[
+					`json_data__${wireOperator}`,
+					"facts,operating_system,version=^8\\.10$",
+				],
+			]);
+			expect(filters[0]).toMatchObject({ operator, value: "8.10" });
+		},
+	);
+
+	it("only adapts ambiguous or unsupported JSON equality operands", () => {
+		const params = new URLSearchParams();
+		const json = {
+			field: "json_data" as const,
+			path: ["v"],
+			operator: "equals" as const,
+		};
+		appendObjectServerFilters(params, [
+			{ ...json, value: "0009" },
+			{ ...json, value: "1e+6" },
+			{ ...json, value: "2147483648" },
+			{ ...json, value: "-2147483648" },
+			{ ...json, value: "8.10", operator: "contains" },
+			{ field: "name", operator: "equals", value: "8.10" },
+		]);
+		expect([...params]).toEqual([
+			["json_data__regex", "v=^0009$"],
+			["json_data__regex", "v=^1e\\+6$"],
+			["json_data__regex", "v=^2147483648$"],
+			["json_data__equals", "v=-2147483648"],
+			["json_data__contains", "v=8.10"],
+			["name__equals", "8.10"],
+		]);
+	});
+
 	it("recognizes date and IP data fields from schema formats and values", () => {
 		const schema = {
 			type: "object",

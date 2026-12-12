@@ -148,7 +148,7 @@ async function finish(
 }
 async function palette(page: Page) {
 	await page.keyboard.press("Control+k");
-	const input = page.getByLabel("Find a destination or action");
+	const input = page.getByLabel("Find a resource, destination or action");
 	await expect(input).toBeFocused();
 	return input;
 }
@@ -224,12 +224,7 @@ for (const width of [1440, 390]) {
 	}, testInfo) => {
 		await page.setViewportSize({ width, height: 900 });
 		await page.keyboard.press("/");
-		const input =
-			width === 1440
-				? page.getByLabel("Search collections, classes, and objects")
-				: page
-						.getByRole("dialog", { name: "Search workspace" })
-						.getByRole("textbox");
+		const input = page.getByLabel("Find a resource, destination or action");
 		await expect(input).toBeFocused();
 		await input.fill("Quasar");
 		await started(page);
@@ -303,7 +298,7 @@ test("query changes cancel obsolete streams and pending navigation; Escape cance
 	await input.press("Enter");
 	await input.press("Escape");
 	await expect(
-		page.getByRole("dialog", { name: "Go to or create" }),
+		page.getByRole("dialog", { name: "Search workspace" }),
 	).toBeHidden();
 	await expect
 		.poll(async () => (await requests(page)).at(-1)?.aborted)
@@ -390,13 +385,13 @@ test("desktop Escape dismisses suggestions without reopening them", async ({
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.keyboard.press("/");
-	const input = page.getByLabel("Search collections, classes, and objects");
+	const input = page.getByLabel("Find a resource, destination or action");
 	await input.fill("Quasar");
 	await started(page);
 	await batch(page, "classes", [resource]);
 	await input.press("ArrowDown");
 	await page.keyboard.press("Escape");
-	await expect(input).toBeFocused();
+	await expect(input).toBeHidden();
 	await expect(
 		page.getByRole("navigation", { name: "Search suggestions" }),
 	).toBeHidden();
@@ -431,9 +426,9 @@ test("workspace suggestions preserve catalog and data-search filters", async ({
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/search?q=old&kinds=object&search_object_data=true");
-	const input = page.getByLabel("Search collections, classes, and objects");
-	await expect(input).toHaveValue("old");
+	const input = page.getByLabel("Find a resource, destination or action");
 	await page.keyboard.press("/");
+	await expect(input).toHaveValue("old");
 	await input.fill("Quasar");
 	await started(page);
 	const url = new URL(
@@ -478,7 +473,7 @@ test("Command+K suggestions remain accessible in dark mode", async ({
 	await page.getByRole("button", { name: "Dark", exact: true }).click();
 	await page.keyboard.press("Escape");
 	await page.keyboard.press("Meta+k");
-	const input = page.getByLabel("Find a destination or action");
+	const input = page.getByLabel("Find a resource, destination or action");
 	await input.fill("Quasar");
 	await started(page);
 	await finish(page);

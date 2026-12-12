@@ -2,10 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import {
-	type CreateSection,
-	OPEN_CREATE_EVENT,
-} from "@/lib/create-events";
+import { type CreateSection, OPEN_CREATE_EVENT } from "@/lib/create-events";
 
 type ResourceIndexHeadingProps = {
 	compactSummary?: readonly string[];
@@ -40,38 +37,57 @@ export function ResourceIndexHeading({
 		);
 	}
 
+	const objects = createSection === "objects";
+	const count = summary.length ? (
+		<span
+			className="resource-index-summary"
+			aria-live="polite"
+			title={compactSummary ? summary.join(", ") : undefined}
+		>
+			<span className="sr-only">{summary.join(", ")}</span>
+			{(compactSummary ?? summary).map((segment) => (
+				<span
+					aria-hidden="true"
+					className="resource-index-summary-item"
+					key={segment}
+				>
+					{segment}
+				</span>
+			))}
+		</span>
+	) : null;
+	const create = (
+		<button
+			type="button"
+			className="create-button resource-index-create"
+			onClick={openCreateModal}
+			aria-label={createLabel}
+			title={createLabel}
+		>
+			<IconPlus />
+			{!objects ? (
+				<span className="create-button-text">{createLabel}</span>
+			) : null}
+		</button>
+	);
+
 	return (
 		<div className="resource-index-heading">
-			<h2>{title}</h2>
+			<h2 className={objects ? "sr-only" : undefined}>{title}</h2>
 			{context}
-			{summary.length ? (
-				<span
-					className="resource-index-summary"
-					aria-live="polite"
-					title={compactSummary ? summary.join(", ") : undefined}
-				>
-					<span className="sr-only">{summary.join(", ")}</span>
-					{(compactSummary ?? summary).map((segment) => (
-						<span
-							aria-hidden="true"
-							className="resource-index-summary-item"
-							key={segment}
-						>
-							{segment}
-						</span>
-					))}
-				</span>
-			) : null}
-			<button
-				type="button"
-				className="create-button resource-index-create"
-				onClick={openCreateModal}
-				aria-label={createLabel}
-				title={createLabel}
-			>
-				<IconPlus />
-				<span className="create-button-text">{createLabel}</span>
-			</button>
+			{objects ? (
+				<div className="object-count-create">
+					<span aria-hidden="true">(</span>
+					{count}
+					{create}
+					<span aria-hidden="true">)</span>
+				</div>
+			) : (
+				<>
+					{count}
+					{create}
+				</>
+			)}
 		</div>
 	);
 }

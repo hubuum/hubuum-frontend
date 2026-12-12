@@ -85,6 +85,7 @@ test.describe("public accessibility", () => {
 		await expect(
 			page.getByRole("heading", { name: "Sign in to Hubuum" }),
 		).toBeVisible();
+		await expect(page.getByText("Hubuum", { exact: true })).toHaveCount(0);
 		await expect(
 			page.getByRole("form", { name: "Login form" }),
 		).toHaveAttribute("data-provider-discovery", "available");

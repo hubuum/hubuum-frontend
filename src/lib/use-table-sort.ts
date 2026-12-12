@@ -27,8 +27,9 @@ export function useTableSort() {
 	}, [searchParams]);
 
 	const setSort = useCallback(
-		(column: string) => {
+		(column: string, clearKeys: readonly string[] = []) => {
 			const params = new URLSearchParams(searchParams.toString());
+			for (const key of clearKeys) params.delete(key);
 
 			// Toggle direction if clicking the same column
 			if (sortState.column === column) {

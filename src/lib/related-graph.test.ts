@@ -3,7 +3,7 @@ import type {
 	HubuumClassWithPath,
 	RelatedClassGraph,
 } from "@/lib/api/generated/models";
-import { layoutRelatedGraph } from "@/lib/related-graph";
+import { findGraphPaths, layoutRelatedGraph } from "@/lib/related-graph";
 
 const node = (id: number, path: number[]): HubuumClassWithPath => ({
 	id,
@@ -43,11 +43,39 @@ it("deduplicates alternate paths and lays out stable shortest-distance columns w
 	expect(result.nodes[1].x).toBe(result.nodes[2].x);
 	expect(result.nodes[1].y).toBeLessThan(result.nodes[2].y);
 	expect(result.edges).toEqual([{ id: 10, from: 2, to: 3 }]);
+	expect(result.gaps).toEqual([]);
 	expect(
 		result.nodes.every(
 			(node) => node.x < result.width && node.y < result.height,
 		),
 	).toBe(true);
+});
+it("bridges only hidden steps of the retained path, back to the closest visible node", () => {
+	const result = layoutRelatedGraph(
+		{
+			classes: [
+				node(7, [1, 2, 32, 7]),
+				node(29, [1, 2, 126, 29]),
+				node(1, [1]),
+				node(2, [1, 2]),
+				node(3, [1, 2, 3]),
+				node(4, [1, 33, 34, 4]),
+				node(5, [1, 33, 34, 4, 5]),
+				node(6, [1, 32, 6]),
+				node(6, [1, 6]),
+			],
+			relations: graph.relations,
+		},
+		scope,
+		{ ...bounds, depth: 4 },
+	);
+	expect(result.gaps).toHaveLength(3);
+	expect(result.gaps).toContainEqual({ from: 2, to: 7, hiddenCount: 1 });
+	expect(result.gaps).toContainEqual({ from: 2, to: 29, hiddenCount: 1 });
+	expect(result.gaps).toContainEqual({ from: 1, to: 4, hiddenCount: 2 });
+	expect(result.edges).toEqual([{ id: 10, from: 2, to: 3 }]);
+	expect(findGraphPaths(result, 2, 7)).toBeNull();
+	expect(findGraphPaths(result, 7, 29)).toBeNull();
 });
 it("links each object using its own class", () => {
 	const result = layoutRelatedGraph(
@@ -131,4 +159,33 @@ it("rejects missing roots, invalid paths, and edges outside the neighborhood", (
 	expect(() =>
 		layoutRelatedGraph({ ...graph, classes: [node(1, [1])] }, scope, bounds),
 	).toThrow("direct relation");
+});
+
+it("finds every shortest route in either direction without inventing unloaded links", () => {
+	const neighborhood = layoutRelatedGraph(
+		{
+			...graph,
+			classes: [
+				node(1, [1]),
+				node(2, [1, 2]),
+				node(3, [1, 3]),
+				node(4, [1, 2, 4]),
+				node(5, [1, 5]),
+			],
+		},
+		scope,
+		bounds,
+	);
+	neighborhood.edges = [
+		[1, 2],
+		[1, 3],
+		[4, 2],
+		[3, 4],
+		[3, 2],
+	].map(([from, to], id) => ({ id, from, to }));
+	const found = findGraphPaths(neighborhood, 1, 4);
+	expect(found?.route).toEqual([1, 2, 4]);
+	expect(found?.edges).toEqual(new Set([0, 1, 2, 3]));
+	expect(findGraphPaths(neighborhood, 1, 5)).toBeNull();
+	expect(findGraphPaths(neighborhood, 5, 5)?.route).toEqual([5]);
 });

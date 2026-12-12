@@ -10,11 +10,17 @@ import {
 	getAtmospherePreset,
 	isAccentPreference,
 	isFontSizePreference,
+	isDensityPreference,
 	normalizeAccentPreference,
 	resolveAtmospherePreset,
 } from "@/lib/appearance-preferences";
 
 describe("appearance preferences", () => {
+	it("accepts dense table spacing independently of text scale", () => {
+		expect(isDensityPreference("dense")).toBe(true);
+		expect(isDensityPreference("90")).toBe(false);
+	});
+
 	it("accepts only the supported relative text sizes", () => {
 		expect(isFontSizePreference("90")).toBe(true);
 		expect(isFontSizePreference("100")).toBe(true);

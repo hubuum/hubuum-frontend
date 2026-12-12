@@ -14,7 +14,9 @@ import { CollectionDirectoryLookup } from "@/components/collection-directory-loo
 import { CreateModal } from "@/components/create-modal";
 import { EmptyState } from "@/components/empty-state";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
+import { PeekButton, useInvestigation } from "@/components/investigations";
 import { TableExportMenu } from "@/components/table-export-menu";
+import { TableFind } from "@/components/table-find";
 import { TablePagination } from "@/components/table-pagination";
 import { TableQueryStatus } from "@/components/table-query-status";
 import { getApiErrorMessage } from "@/lib/api/errors";
@@ -57,17 +59,6 @@ const JsonEditor = dynamic(
 	() => import("@/components/json-editor").then((module) => module.JsonEditor),
 	{ loading: () => <p role="status">Loading editor…</p> },
 );
-
-function IconSearch() {
-	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="M10.5 4a6.5 6.5 0 1 0 4.03 11.6l4.43 4.44 1.42-1.42-4.44-4.43A6.5 6.5 0 0 0 10.5 4m0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9"
-				fill="currentColor"
-			/>
-		</svg>
-	);
-}
 
 type ClassesPageData = {
 	classes: HubuumClassExpanded[];
@@ -130,11 +121,11 @@ export function ClassesTable() {
 	const [tableError, setTableError] = useState<string | null>(null);
 	const [tableSuccess, setTableSuccess] = useState<string | null>(null);
 	const [isCreateModalOpen, setCreateModalOpen] = useState(false);
-	const [searchInput, setSearchInput] = useState(
-		searchParams.get("search") ?? "",
-	);
 
-	const pagination = useCursorPagination({ defaultLimit: 100 });
+	const pagination = useCursorPagination({
+		defaultLimit: 100,
+		pageSearch: true,
+	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: selections belong to the current page.
 	useEffect(() => {
 		setSelectedClassIds([]);
@@ -174,10 +165,6 @@ export function ClassesTable() {
 			params.toString() ? `${pathname}?${params.toString()}` : pathname,
 		);
 	}, [pathname, router, searchParams]);
-
-	useEffect(() => {
-		setSearchInput(searchParams.get("search") ?? "");
-	}, [searchParams]);
 
 	const createMutation = useMutation({
 		mutationFn: async (payload: NewHubuumClass) => {
@@ -362,7 +349,18 @@ export function ClassesTable() {
 		getId: (classItem) => classItem.id,
 	});
 
+	const { peek } = useInvestigation();
+	const [stacked, setStacked] = useState(true);
+	const previewRows = filteredClasses.map((item) => ({
+		resource: { type: "class" as const, classId: item.id },
+		name: item.name,
+	}));
 	const keyboardNav = useTableKeyboardNav({
+		onPreview: (item) =>
+			peek(
+				{ resource: { type: "class", classId: item.id }, name: item.name },
+				previewRows,
+			),
 		enabled: !classesQuery.isPlaceholderData,
 		items: filteredClasses,
 		getId: (classItem) => classItem.id,
@@ -482,32 +480,6 @@ export function ClassesTable() {
 		return sortState.direction === "asc" ? "ascending" : "descending";
 	}
 
-	function onFilterSubmit(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-
-		const trimmedSearchTerm = normalizeSearchTerm(searchInput);
-		const params = new URLSearchParams(searchParams.toString());
-		if (trimmedSearchTerm) {
-			params.set("search", trimmedSearchTerm);
-		} else {
-			params.delete("search");
-		}
-		params.delete("cursor");
-
-		const query = params.toString();
-		router.push(query ? `${pathname}?${query}` : pathname);
-	}
-
-	function clearFilter() {
-		setSearchInput("");
-		const params = new URLSearchParams(searchParams.toString());
-		params.delete("search");
-		params.delete("cursor");
-
-		const query = params.toString();
-		router.push(query ? `${pathname}?${query}` : pathname);
-	}
-
 	function renderCreateClassForm() {
 		return (
 			<form className="stack" onSubmit={onSubmit}>
@@ -544,9 +516,7 @@ export function ClassesTable() {
 									count: collectionDirectory.query.data?.items.length ?? 0,
 									isError: collectionDirectory.query.isError,
 									isLoading: collectionDirectory.query.isLoading,
-									isPartial: Boolean(
-										collectionDirectory.query.data?.isPartial,
-									),
+									isPartial: Boolean(collectionDirectory.query.data?.isPartial),
 									isReady: collectionDirectory.isReady,
 									minimumLength: collectionDirectory.minimumLength,
 									resourcePlural: "collections",
@@ -631,7 +601,7 @@ export function ClassesTable() {
 				{renderCreateClassForm()}
 			</CreateModal>
 
-			<div className="card resource-index">
+			<div className="card resource-index" data-stacked={stacked}>
 				<TableQueryStatus query={classesQuery} />
 				<div className="table-header">
 					<ResourceIndexHeading
@@ -643,45 +613,41 @@ export function ClassesTable() {
 					<div className="table-tools classes-table-tools">
 						<TableExportMenu
 							view={exportView}
+							scope="visible"
 							compact
 							disabled={classesQuery.isFetching}
 						/>
-						<Link
-							className="link-chip"
-							href={`/search?kinds=class&q=${encodeURIComponent(searchInput.trim())}`}
+						<button
+							className="ghost inventory-layout"
+							type="button"
+							onClick={() => setStacked(!stacked)}
 						>
-							Search all classes
-						</Link>
-						<form className="table-filter-form" onSubmit={onFilterSubmit}>
-							<div className="table-filter-field">
-								<input
-									aria-label="Find classes on this loaded page"
-									className="table-filter-input"
-									value={searchInput}
-									onChange={(event) => setSearchInput(event.target.value)}
-									placeholder="Find on this page"
-								/>
-								{normalizeSearchTerm(searchInput) ? (
-									<button
-										type="button"
-										className="ghost table-filter-clear"
-										onClick={clearFilter}
-										aria-label="Clear class filter"
-									>
-										Clear
-									</button>
-								) : null}
-							</div>
-							<button
-								type="submit"
-								className="ghost icon-button"
-								aria-label="Find classes on this page"
-							>
-								<IconSearch />
-							</button>
-						</form>
+							{stacked ? "Full table" : "Cards"}
+						</button>
+						<TableFind resource="classes" />
 					</div>
 				</div>
+				{selectedClassIds.length > 0 ? (
+					<div className="investigation-actions selection-toolbar">
+						<strong>{selectedClassIds.length} selected</strong>
+						<TableExportMenu
+							view={{
+								...exportView,
+								rows: exportView.rows.filter((row) =>
+									selectedClassIds.includes(row.id),
+								),
+							}}
+							scope="selected"
+						/>
+						<button
+							type="button"
+							className="ghost"
+							onClick={() => setSelectedClassIds([])}
+						>
+							Clear selection
+						</button>
+					</div>
+				) : null}
 				{tableError ? <div className="error-banner">{tableError}</div> : null}
 				{tableSuccess ? <div className="muted">{tableSuccess}</div> : null}
 				{filteredClasses.length === 0 ? (
@@ -696,12 +662,9 @@ export function ClassesTable() {
 								? "Clear Find on page or search all accessible classes."
 								: "Create a class in a collection before adding objects."
 						}
-							action={
-								searchTerm ? null : (
-									<button
-										type="button"
-										onClick={() => setCreateModalOpen(true)}
-									>
+						action={
+							searchTerm ? null : (
+								<button type="button" onClick={() => setCreateModalOpen(true)}>
 									New class
 								</button>
 							)
@@ -825,6 +788,11 @@ export function ClassesTable() {
 													>
 														{item.name}
 													</Link>
+													<PeekButton
+														resource={{ type: "class", classId: item.id }}
+														name={item.name}
+														rows={previewRows}
+													/>
 												</td>
 												<td>
 													{item.collection.name} (#{item.collection.id})

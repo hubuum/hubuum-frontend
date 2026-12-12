@@ -147,9 +147,9 @@ test("About shows both versions and works on desktop and mobile", async ({
 	}
 
 	await page
-		.getByRole("button", { name: "Go to… Ctrl/⌘ K", exact: true })
+		.getByRole("button", { name: "Search anything… Ctrl/⌘ K", exact: true })
 		.click();
-	await page.getByLabel("Find a destination or action").fill("About");
+	await page.getByLabel("Find a resource, destination or action").fill("About");
 	await expect(
 		page.getByRole("dialog").getByRole("link", { name: "About", exact: true }),
 	).toBeVisible();

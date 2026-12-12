@@ -13,6 +13,7 @@ import "@fontsource-variable/space-grotesk";
 import "./globals.css";
 import "./stillwater.css";
 import "./workspace-controls.css";
+import "./inventory.css";
 
 export const metadata: Metadata = {
 	title: {

@@ -1,6 +1,6 @@
 export type ThemePreference = "system" | "light" | "dark";
 
-export type DensityPreference = "comfortable" | "compact";
+export type DensityPreference = "comfortable" | "compact" | "dense";
 
 export type FontSizePreference = "90" | "100" | "110" | "120";
 
@@ -84,7 +84,7 @@ export function isThemePreference(
 export function isDensityPreference(
 	value: string | null,
 ): value is DensityPreference {
-	return value === "comfortable" || value === "compact";
+	return value === "comfortable" || value === "compact" || value === "dense";
 }
 
 export function isFontSizePreference(

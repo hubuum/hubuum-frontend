@@ -39,6 +39,9 @@ import type {
 	Permission,
 	UpdateHubuumObject,
 } from "@/lib/api/generated/models";
+import { FieldValue } from "@/components/field-actions";
+import { PeekButton } from "@/components/investigations";
+import { objectResource } from "@/lib/investigation";
 import { fetchRelatedObjects } from "@/lib/api/object-relations";
 import {
 	fetchClassDirectory,
@@ -501,7 +504,7 @@ function ObjectDataEditTrigger({
 			onClick={onClick}
 			disabled={disabled}
 		>
-			{value}
+			Edit
 		</InlineFieldEditTrigger>
 	);
 }
@@ -1686,15 +1689,34 @@ export function ObjectDetail({
 						onCommit={(value) => commitInlineDataField(entry.segments, value)}
 						onCancel={cancelInlineDataField}
 					/>
-				) : canEditInline ? (
-					<ObjectDataEditTrigger
-						path={entry.label}
-						value={entry.value}
-						disabled={isSavingOrDeleting}
-						onClick={() => beginInlineDataField(entry.id)}
-					/>
 				) : (
-					<span title={entry.value}>{entry.value}</span>
+					<>
+						{objectData && entry.kind === "primitive" ? (
+							<FieldValue
+								item={objectData}
+								field={{
+									label: entry.label,
+									path: entry.segments.map((key) =>
+										typeof key === "number" ? `[${key}]` : key,
+									),
+									value: getObjectDataValue(objectData.data, entry.segments)
+										.value,
+								}}
+							>
+								{entry.value}
+							</FieldValue>
+						) : (
+							<span title={entry.value}>{entry.value}</span>
+						)}
+						{canEditInline ? (
+							<ObjectDataEditTrigger
+								path={entry.label}
+								value={entry.value}
+								disabled={isSavingOrDeleting}
+								onClick={() => beginInlineDataField(entry.id)}
+							/>
+						) : null}
+					</>
 				)}
 			</ObjectPropertyItem>
 		);
@@ -1807,6 +1829,10 @@ export function ObjectDetail({
 								</span>
 								<span>{objectData.name}</span>
 							</h1>
+							<PeekButton
+								resource={objectResource(objectData)}
+								name={objectData.name}
+							/>
 							<PinButton
 								type="object"
 								id={objectData.id}
@@ -2472,9 +2498,7 @@ export function ObjectDetail({
 												Exclude noisy classes from this view.
 											</span>
 											<ClassDirectoryLookup
-												classes={
-													ignoreClassDirectory.query.data?.items ?? []
-												}
+												classes={ignoreClassDirectory.query.data?.items ?? []}
 												helperText={directoryLookupStatus({
 													count:
 														ignoreClassDirectory.query.data?.items.length ?? 0,
@@ -2580,6 +2604,10 @@ export function ObjectDetail({
 														>
 															{relatedObject.name}
 														</Link>
+														<PeekButton
+															resource={objectResource(relatedObject)}
+															name={relatedObject.name}
+														/>
 														{relatedObject.description ? (
 															<span
 																className="object-connection-description"

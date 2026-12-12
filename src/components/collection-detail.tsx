@@ -19,6 +19,7 @@ import { CollectionEventSubscriptionsPanel } from "@/components/collection-event
 import { EmptyState } from "@/components/empty-state";
 import { GroupDirectoryLookup } from "@/components/group-directory-lookup";
 import { InlineFieldEditTrigger } from "@/components/inline-field-edit-trigger";
+import { PeekButton } from "@/components/investigations";
 import { PinButton } from "@/components/pin-button";
 import { RemoteInvocationsPanel } from "@/components/remote-invocations-panel";
 import { ResourceActivityPanel } from "@/components/resource-activity-panel";
@@ -1646,6 +1647,10 @@ export function CollectionDetail({
 			<section className="stack">
 				<div className="detail-title-line">
 					<h1 className="detail-title">{collectionData.name}</h1>
+					<PeekButton
+						resource={{ type: "collection", collectionId }}
+						name={collectionData.name}
+					/>
 					<PinButton
 						type="collection"
 						id={collectionData.id}

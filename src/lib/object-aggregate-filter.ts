@@ -1,5 +1,6 @@
 import type { ObjectAggregateDimensionValue } from "@/lib/api/generated/models";
 import {
+	exactFilterPattern,
 	getObjectServerFilterIdentity,
 	MAX_OBJECT_COMPUTED_FILTERS,
 	MAX_OBJECT_SERVER_FILTERS,
@@ -9,10 +10,6 @@ import {
 	type ObjectServerFilter,
 	serializeObjectServerFilters,
 } from "@/lib/object-server-filters";
-
-function escapeRegex(value: string): string {
-	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 function dimensionFilter({
 	field,
@@ -31,24 +28,14 @@ function dimensionFilter({
 				);
 			}
 			operator = "regex";
-			let pattern = escapeRegex(text);
-			if (typeof value === "number") {
-				// JSONB expands exponents and can retain trailing fractional zeroes.
-				const decimal = value.toLocaleString("en-US", {
-					useGrouping: false,
-					maximumSignificantDigits: 21,
-				});
-				pattern = `${escapeRegex(decimal)}${decimal.includes(".") ? "0*" : "(\\.0+)?"}`;
-				if (/[eE]/.test(text)) pattern = `(${pattern}|${escapeRegex(text)})`;
-			}
-			text = `${field.slice(10)}=^${pattern}$`;
+			text = `${field.slice(10)}=${exactFilterPattern(value)}`;
 		}
 		field = "json_data";
 	} else if (state === "value") {
 		text = typeof value === "string" ? value : JSON.stringify(value);
 		if (typeof value === "string" && (!text || text !== text.trim())) {
 			operator = "regex";
-			text = `^${escapeRegex(text)}$`;
+			text = exactFilterPattern(text);
 		} else if (
 			(field === "created_at" || field === "updated_at") &&
 			!/(?:Z|[+-]\d{2}:\d{2})$/i.test(text)

@@ -688,19 +688,24 @@ export function parseObjectServerFilterQueryParameter(
 	});
 }
 
+function normalizeFilterList(
+	filters: readonly unknown[],
+): ObjectServerFilter[] {
+	const unique = new Map<string, ObjectServerFilter>();
+	for (const item of filters.slice(0, MAX_OBJECT_SERVER_FILTERS)) {
+		const filter = normalizeObjectServerFilter(item);
+		if (filter) unique.set(getObjectServerFilterIdentity(filter), filter);
+	}
+	return limitComputedFilters([...unique.values()]);
+}
+
 export function parseObjectServerFilters(
 	serialized: string | null | undefined,
 ): ObjectServerFilter[] {
 	if (!serialized) return [];
 	try {
 		const parsed = JSON.parse(serialized);
-		if (!Array.isArray(parsed)) return [];
-		return limitComputedFilters(
-			parsed
-				.slice(0, MAX_OBJECT_SERVER_FILTERS)
-				.map(normalizeObjectServerFilter)
-				.filter((filter): filter is ObjectServerFilter => filter !== null),
-		);
+		return Array.isArray(parsed) ? normalizeFilterList(parsed) : [];
 	} catch {
 		return [];
 	}
@@ -709,14 +714,30 @@ export function parseObjectServerFilters(
 export function serializeObjectServerFilters(
 	filters: readonly ObjectServerFilter[],
 ): string {
-	return JSON.stringify(
-		limitComputedFilters(
-			filters
-				.slice(0, MAX_OBJECT_SERVER_FILTERS)
-				.map(normalizeObjectServerFilter)
-				.filter((filter): filter is ObjectServerFilter => filter !== null),
-		),
-	);
+	return JSON.stringify(normalizeFilterList(filters));
+}
+
+function escapeRegex(value: string): string {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function exactFilterPattern(value: unknown): string {
+	const text = String(value);
+	let pattern = escapeRegex(text);
+	if (typeof value === "number") {
+		// JSONB expands exponents and can retain trailing fractional zeroes.
+		const decimal = value.toLocaleString("en-US", {
+			useGrouping: false,
+			maximumSignificantDigits: 21,
+		});
+		pattern = `${escapeRegex(decimal)}${decimal.includes(".") ? "0*" : "(\\.0+)?"}`;
+		if (/[eE]/.test(text)) pattern = `(${pattern}|${escapeRegex(text)})`;
+	}
+	return `^${pattern}$`;
+}
+
+export function isJsonFilterInteger(value: number): boolean {
+	return Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
 }
 
 export function appendObjectServerFilters(
@@ -730,14 +751,25 @@ export function appendObjectServerFilters(
 			normalized.field === "computed"
 				? `computed.${normalized.computedScope}.${normalized.computedKey}`
 				: normalized.field;
-		const key = `${field}__${normalized.operator}`;
-		const value =
-			normalized.field === "json_data"
-				? getBaseOperator(normalized.operator) === "is_null"
-					? (normalized.path?.join(",") ?? "")
-					: `${normalized.path?.join(",")}=${normalized.value}`
-				: normalized.value;
-		params.append(key, value);
+		let { operator, value } = normalized;
+		if (field === "json_data") {
+			const path = normalized.path?.join(",") ?? "";
+			const base = getBaseOperator(operator);
+			// JSON equality infers numbers but accepts only signed 32-bit integers.
+			// Match other numeric literals (e.g. version "8.10") verbatim, including
+			// filters restored from existing links and saved views.
+			const number = Number(value);
+			if (
+				base === "equals" &&
+				Number.isFinite(number) &&
+				(!isJsonFilterInteger(number) || String(number) !== value)
+			) {
+				operator = operator === "equals" ? "regex" : "not_regex";
+				value = exactFilterPattern(value);
+			}
+			value = base === "is_null" ? path : `${path}=${value}`;
+		}
+		params.append(`${field}__${operator}`, value);
 	}
 }
 

@@ -2250,6 +2250,31 @@ body.modal-open {
 	padding-bottom: 0.35rem;
 }
 
+.modal-panel.security-activation-dialog {
+	width: min(34rem, 100%);
+	max-height: calc(100dvh - 2rem);
+	grid-template-columns: minmax(0, 1fr);
+	overflow-wrap: anywhere;
+}
+
+.security-activation-dialog .modal-content {
+	overscroll-behavior: contain;
+}
+
+.security-activation-dialog .stack {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.75rem;
+}
+
+.security-activation-dialog ul {
+	margin-block: 0;
+	padding-inline-start: 1.25rem;
+}
+
+.security-activation-dialog input {
+	min-width: 0;
+}
+
 .runtime-settings-editor,
 .runtime-settings-editor .stack {
 	min-width: 0;
@@ -9942,25 +9967,35 @@ html[data-theme="dark"] .status-pill--accent {
 
 /* ---------- Compact density (opt-in) ---------- */
 /* Comfortable = default values above. Compact is strictly additive. */
-html[data-density="compact"] {
+html:is([data-density="compact"], [data-density="dense"]) {
 	font-size: var(--app-font-size-compact);
 	--single-line-control-height: calc(1.5em + 1rem + 2px);
 }
 
-html[data-density="compact"] input,
-html[data-density="compact"] select,
-html[data-density="compact"] textarea {
+html:is([data-density="compact"], [data-density="dense"]) input,
+html:is([data-density="compact"], [data-density="dense"]) select,
+html:is([data-density="compact"], [data-density="dense"]) textarea {
 	padding: 0.5rem 0.65rem;
 	border-radius: 10px;
 }
 
-html[data-density="compact"] .audit-static-value {
+html:is([data-density="compact"], [data-density="dense"]) .audit-static-value {
 	padding: 0.55rem 0.8rem;
 }
 
 /* Normal content/menu/form buttons only — exclude fixed-size icon buttons. */
-html[data-density="compact"]
-	button:not(.icon-button):not(.fab):not(.sidebar-link-button):not(
+html:is([data-density="compact"], [data-density="dense"])
+	button:where(:not(
+		.peek-trigger,
+		.field-trigger,
+		.object-column-sort,
+		.object-column-filter,
+		.inventory-layout,
+		.object-count-create button,
+		.object-filter-summary button,
+		.objects-resource-index .directory-lookup-trigger,
+		.objects-resource-index .table-tools > div > button
+	)):not(.icon-button):not(.fab):not(.sidebar-link-button):not(
 		.topbar-search-clear
 	):not(.topbar-search-submit):not(.field-hint-button):not(
 		.pin-button-inline
@@ -9968,66 +10003,66 @@ html[data-density="compact"]
 	padding: 0.55rem 0.8rem;
 }
 
-html[data-density="compact"] .content {
+html:is([data-density="compact"], [data-density="dense"]) .content {
 	gap: 0.7rem;
 }
 
 /* Data-table surfaces only — never `.content .card` (catches modal panels). */
-html[data-density="compact"] .card.table-wrap {
+html:is([data-density="compact"], [data-density="dense"]) .card.table-wrap {
 	padding: 0.75rem;
 }
 
-html[data-density="compact"] th,
-html[data-density="compact"] td {
+html:is([data-density="compact"], [data-density="dense"]) th,
+html:is([data-density="compact"], [data-density="dense"]) td {
 	padding: 0.3rem 0.5rem;
 }
 
-html[data-density="compact"] .audit-table-wrap th.audit-value-header {
+html:is([data-density="compact"], [data-density="dense"]) .audit-table-wrap th.audit-value-header {
 	padding-inline-start: 1.3rem;
 }
 
-html[data-density="compact"] .audit-table-wrap th.audit-action-header {
+html:is([data-density="compact"], [data-density="dense"]) .audit-table-wrap th.audit-action-header {
 	padding-inline-start: 1.8rem;
 }
 
-html[data-density="compact"] #objects-table {
+html:is([data-density="compact"], [data-density="dense"]) #objects-table {
 	min-width: 1040px;
 }
 
-html[data-density="compact"] #objects-table .object-name-column {
+html:is([data-density="compact"], [data-density="dense"]) #objects-table .object-name-column {
 	width: 12rem;
 }
 
-html[data-density="compact"] #objects-table .object-collection-column {
+html:is([data-density="compact"], [data-density="dense"]) #objects-table .object-collection-column {
 	width: 12rem;
 }
 
-html[data-density="compact"] #objects-table .object-description-column {
+html:is([data-density="compact"], [data-density="dense"]) #objects-table .object-description-column {
 	width: 14rem;
 }
 
-html[data-density="compact"] #objects-table .object-promoted-data-column {
+html:is([data-density="compact"], [data-density="dense"]) #objects-table .object-promoted-data-column {
 	width: 11rem;
 }
 
-html[data-density="compact"] .data-cell {
+html:is([data-density="compact"], [data-density="dense"]) .data-cell {
 	min-width: 0;
 }
 
-html[data-density="compact"] #objects-table .object-data-column {
+html:is([data-density="compact"], [data-density="dense"]) #objects-table .object-data-column {
 	width: 34rem;
 }
 
-html[data-density="compact"] .object-data-preview {
+html:is([data-density="compact"], [data-density="dense"]) .object-data-preview {
 	min-width: 30rem;
 	gap: 0.2rem;
 }
 
-html[data-density="compact"] .object-data-chip {
+html:is([data-density="compact"], [data-density="dense"]) .object-data-chip {
 	padding: 0.08rem 0.32rem;
 }
 
-html[data-density="compact"] .object-column-picker-trigger {
+html:is([data-density="compact"], [data-density="dense"]) .object-column-picker-trigger {
 	padding: 0.35rem 0.5rem;
 }
 
@@ -10806,11 +10841,11 @@ table:not(#objects-table) thead .check-col input[type="checkbox"] {
 	margin: auto;
 }
 
-html[data-density="compact"] table:not(#objects-table) thead th {
+html:is([data-density="compact"], [data-density="dense"]) table:not(#objects-table) thead th {
 	padding-block: 0.3rem;
 }
 
-html[data-density="compact"]
+html:is([data-density="compact"], [data-density="dense"])
 	table:not(#objects-table)
 	thead
 	button.table-sort-button {
@@ -12220,6 +12255,10 @@ html[data-theme="dark"][data-login-background="mounted"] {
 	padding: clamp(0.75rem, 2vw, 1.5rem);
 	background: #dbe3e6;
 	color: var(--ink);
+}
+
+.auth-page.login-page {
+	grid-template-rows: minmax(min-content, 1fr) auto;
 }
 
 .auth-background {

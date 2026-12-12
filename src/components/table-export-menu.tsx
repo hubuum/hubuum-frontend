@@ -1,12 +1,6 @@
 "use client";
 
-import {
-	type KeyboardEvent,
-	useEffect,
-	useId,
-	useRef,
-	useState,
-} from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import {
 	createTableExportFile,
 	createTableExportSnapshot,
@@ -37,12 +31,14 @@ type TableExportMenuProps<Row> = {
 	view: TableExportView<Row>;
 	disabled?: boolean;
 	compact?: boolean;
+	scope?: "selected" | "visible";
 };
 
 export function TableExportMenu<Row>({
 	view,
 	disabled = false,
 	compact = false,
+	scope,
 }: TableExportMenuProps<Row>) {
 	const menuId = useId();
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -53,7 +49,8 @@ export function TableExportMenu<Row>({
 		null,
 	);
 	const { showToast } = useToast();
-	const isDisabled = disabled || view.rows.length === 0 || view.columns.length === 0;
+	const isDisabled =
+		disabled || view.rows.length === 0 || view.columns.length === 0;
 	useEscapeToCancel({
 		enabled: isOpen,
 		onCancel: () => {
@@ -143,7 +140,13 @@ export function TableExportMenu<Row>({
 				onClick={() => (isOpen ? setOpen(false) : openMenu())}
 			>
 				<IconDownload />
-				<span>{activeFormat ? "Preparing…" : "Download"}</span>
+				<span>
+					{activeFormat
+						? "Preparing…"
+						: scope
+							? `Download ${view.rows.length} ${scope} row${view.rows.length === 1 ? "" : "s"}`
+							: "Download"}
+				</span>
 			</button>
 			{isOpen ? (
 				<div
@@ -153,7 +156,9 @@ export function TableExportMenu<Row>({
 					onKeyDown={onMenuKeyDown}
 				>
 					<div className="table-export-summary">
-						<strong>Current view</strong>
+						<strong>
+							{scope === "selected" ? "Selected rows" : "Current view"}
+						</strong>
 						<span>
 							{view.rows.length} row{view.rows.length === 1 ? "" : "s"} ·{" "}
 							{view.columns.length} column{view.columns.length === 1 ? "" : "s"}

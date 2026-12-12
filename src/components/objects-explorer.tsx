@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
 	FormEvent,
 	type KeyboardEvent as ReactKeyboardEvent,
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -15,6 +16,22 @@ import {
 } from "react";
 import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
 import { CreateModal } from "@/components/create-modal";
+import {
+	ColumnFilter,
+	FieldValue,
+	LoadedObjects,
+} from "@/components/field-actions";
+import {
+	PeekButton,
+	SaveInvestigation,
+	useInvestigation,
+} from "@/components/investigations";
+import {
+	MAX_SELECTED_DATA_COLUMNS,
+	readStringList,
+	objectResource,
+	viewHref,
+} from "@/lib/investigation";
 import { EmptyState } from "@/components/empty-state";
 import { ObjectAggregateCount } from "@/components/object-aggregate-count";
 import { ObjectAggregateTree } from "@/components/object-aggregate-tree";
@@ -28,6 +45,7 @@ import { ObjectServerFilterMenu } from "@/components/object-server-filter-menu";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
 import { ResourcePicker } from "@/components/resource-picker";
 import { TableExportMenu } from "@/components/table-export-menu";
+import { TableFind } from "@/components/table-find";
 import { TablePagination } from "@/components/table-pagination";
 import { TableQueryStatus } from "@/components/table-query-status";
 import {
@@ -92,6 +110,8 @@ import {
 	resolveObjectServerFilterDataFields,
 } from "@/lib/object-server-filter-fields";
 import {
+	getObjectServerFilterIdentity,
+	getObjectServerFilterLabel,
 	OBJECT_SERVER_FILTERS_QUERY_KEY,
 	type ObjectComputedResultType,
 	type ObjectServerFilter,
@@ -116,6 +136,7 @@ import {
 	useDirectorySearch,
 } from "@/lib/use-directory-search";
 import { useEscapeToCancel } from "@/lib/use-escape-to-cancel";
+import { useTableMenuPosition } from "@/lib/use-table-menu-position";
 import { useResizableTable } from "@/lib/use-resizable-table";
 import { useShiftSelect } from "@/lib/use-shift-select";
 import { useTableKeyboardNav } from "@/lib/use-table-keyboard-nav";
@@ -127,6 +148,12 @@ import {
 import { PORTABLE_USER_SETTING_KEYS } from "@/lib/user-settings-types";
 import { updateViewQuery, type ViewQueryPatch } from "@/lib/view-query";
 
+const ObjectComparison = dynamic(() =>
+	import("@/components/object-comparison").then(
+		(module) => module.ObjectComparison,
+	),
+);
+
 const ObjectCreateDataEditor = dynamic(
 	() =>
 		import("@/components/object-create-data-editor").then(
@@ -135,14 +162,50 @@ const ObjectCreateDataEditor = dynamic(
 	{ loading: () => <p role="status">Loading editor…</p> },
 );
 
-function IconSearch() {
+function ViewMenu({ children }: { children: ReactNode }) {
+	const [open, setOpen] = useState(false);
+	const root = useRef<HTMLDivElement>(null);
+	const trigger = useRef<HTMLButtonElement>(null);
+	useEscapeToCancel({
+		enabled: open,
+		onCancel: () => {
+			setOpen(false);
+			trigger.current?.focus();
+		},
+	});
+	useEffect(() => {
+		if (!open) return;
+		function outside(event: Event) {
+			if (
+				event.target instanceof Node &&
+				!root.current?.contains(event.target) &&
+				!document.querySelector('[aria-modal="true"]')
+			)
+				setOpen(false);
+		}
+		document.addEventListener("pointerdown", outside);
+		document.addEventListener("focusin", outside);
+		return () => {
+			document.removeEventListener("pointerdown", outside);
+			document.removeEventListener("focusin", outside);
+		};
+	}, [open]);
 	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="M10.5 4a6.5 6.5 0 1 0 4.03 11.6l4.43 4.44 1.42-1.42-4.44-4.43A6.5 6.5 0 0 0 10.5 4m0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9"
-				fill="currentColor"
-			/>
-		</svg>
+		<div ref={root} className="inventory-view">
+			<button
+				type="button"
+				className="ghost"
+				aria-expanded={open}
+				ref={trigger}
+				title="Save view, download and set page size"
+				onClick={() => setOpen(!open)}
+			>
+				View ▾
+			</button>
+			{open ? (
+				<div className="card inventory-options stack">{children}</div>
+			) : null}
+		</div>
 	);
 }
 
@@ -197,7 +260,6 @@ function IconConnections() {
 }
 
 const DEFAULT_SELECTED_DATA_COLUMN_COUNT = 3;
-const MAX_SELECTED_DATA_COLUMNS = 6;
 const MAX_DATA_PATH_DEPTH = 5;
 const MAX_DATA_ARRAY_ITEMS = 3;
 const CUSTOM_DATA_FIELD_ID_PREFIX = "custom:";
@@ -447,7 +509,7 @@ function getValueAtDataPath(data: unknown, path: string[]): unknown {
 			continue;
 		}
 
-		if (!isPlainObject(current) || !(segment in current)) {
+		if (!isPlainObject(current) || !Object.hasOwn(current, segment)) {
 			return undefined;
 		}
 		current = current[segment];
@@ -776,7 +838,11 @@ function formatDataPreviewValue(value: unknown): string {
 	return String(value);
 }
 
-function renderObjectDataPreview(data: unknown, omittedPaths: string[][] = []) {
+function renderObjectDataPreview(
+	item: HubuumObjectComputedResponse,
+	omittedPaths: string[][] = [],
+) {
+	const data = item.data;
 	if (data === null || data === undefined) {
 		return (
 			<span className="object-data-chip object-data-chip--empty muted">
@@ -817,7 +883,9 @@ function renderObjectDataPreview(data: unknown, omittedPaths: string[][] = []) {
 						title={`${formattedLabel}: ${formattedValue}`}
 					>
 						<span className="object-data-key">{formattedLabel}</span>
-						<span className="object-data-value">{formattedValue}</span>
+						<FieldValue item={item} field={{ ...entry, label: formattedLabel }}>
+							<span className="object-data-value">{formattedValue}</span>
+						</FieldValue>
 					</span>
 				);
 			})}
@@ -887,15 +955,17 @@ export function ObjectsExplorer() {
 	const [selectedObjectIds, setSelectedObjectIds] = useState<number[]>([]);
 	const [isCreateModalOpen, setCreateModalOpen] = useState(false);
 	const [isColumnPickerOpen, setColumnPickerOpen] = useState(false);
-	const [selectedDataColumns, setSelectedDataColumns] = useState<string[]>([]);
-	const [hiddenComputedColumnIds, setHiddenComputedColumnIds] = useState<
-		string[]
-	>([]);
+	const columnMenuRef = useTableMenuPosition(
+		columnPickerRef,
+		isColumnPickerOpen,
+	);
+	const [preferredColumns, setSelectedDataColumns] = useState<string[]>([]);
+	const [preferredHidden, setHiddenComputedColumnIds] = useState<string[]>([]);
 	const [
 		loadedHiddenComputedColumnsStorageKey,
 		setLoadedHiddenComputedColumnsStorageKey,
 	] = useState<string | null>(null);
-	const [showRawDataColumn, setShowRawDataColumn] = useState(true);
+	const [preferredRaw, setShowRawDataColumn] = useState(true);
 	const [loadedRawDataColumnStorageKey, setLoadedRawDataColumnStorageKey] =
 		useState<string | null>(null);
 	const [customDataFields, setCustomDataFields] = useState<CustomDataField[]>(
@@ -908,19 +978,62 @@ export function ObjectsExplorer() {
 	const [customDataFieldLabel, setCustomDataFieldLabel] = useState("");
 	const [customDataFieldExpression, setCustomDataFieldExpression] =
 		useState("");
-	const [dataColumnSort, setDataColumnSort] = useState<DataColumnSortState>({
-		columnId: null,
-		direction: "asc",
-	});
+	const [comparison, setComparison] = useState<HubuumObjectComputedResponse[]>(
+		[],
+	);
+	const selectedDataColumns = useMemo(
+		() =>
+			readStringList(searchParams.get("columns"))?.slice(
+				0,
+				MAX_SELECTED_DATA_COLUMNS,
+			) ?? preferredColumns,
+		[searchParams, preferredColumns],
+	);
+	const hiddenComputedColumnIds = useMemo(
+		() => readStringList(searchParams.get("hidden")) ?? preferredHidden,
+		[searchParams, preferredHidden],
+	);
+	const showRawDataColumn = searchParams.has("raw")
+		? searchParams.get("raw") === "1"
+		: preferredRaw;
+	const dataColumnSort = useMemo<DataColumnSortState>(() => {
+		const value = searchParams.get("columnSort");
+		return {
+			columnId: value?.slice(1) || null,
+			direction: value?.startsWith("-") ? "desc" : "asc",
+		};
+	}, [searchParams]);
+	function changeColumns(next: string[] | ((current: string[]) => string[])) {
+		const columns =
+			typeof next === "function" ? next(selectedDataColumns) : next;
+		const clearSort =
+			dataColumnSort.columnId && !columns.includes(dataColumnSort.columnId);
+		if (searchParams.has("columns")) {
+			updateViewQuery({
+				columns: JSON.stringify(columns),
+				...(clearSort ? { columnSort: null } : {}),
+			});
+		} else {
+			setSelectedDataColumns(columns);
+			if (clearSort) updateViewQuery({ columnSort: null });
+			if (dataColumnStorageKey && isUserSettingsSyncInitialized()) {
+				writeUserSetting(dataColumnStorageKey, JSON.stringify(columns));
+			}
+		}
+	}
+	function changeHidden(next: string[] | ((current: string[]) => string[])) {
+		const hidden =
+			typeof next === "function" ? next(hiddenComputedColumnIds) : next;
+		if (searchParams.has("hidden"))
+			updateViewQuery({ hidden: JSON.stringify(hidden) });
+		else setHiddenComputedColumnIds(hidden);
+	}
 	const { groupFieldIds, groupSort, aggregateLayout, aggregateMeasures } =
 		useMemo(() => parseObjectAggregationView(searchParams), [searchParams]);
 	const aggregatePagination = useCursorPagination({
 		cursorKey: "aggregateCursor",
 	});
 	const aggregateCursor = aggregatePagination.cursor;
-	const [searchInput, setSearchInput] = useState(
-		searchParams.get("search") ?? "",
-	);
 	const parsedClassId = useMemo(() => {
 		const value = Number.parseInt(selectedClassId, 10);
 		return Number.isFinite(value) && value > 0 ? value : null;
@@ -949,16 +1062,30 @@ export function ObjectsExplorer() {
 		() => serializeObjectServerFilters(serverFilters),
 		[serverFilters],
 	);
+	useEffect(() => {
+		if (
+			serverFilters.length &&
+			searchParams.get(OBJECT_SERVER_FILTERS_QUERY_KEY) !==
+				serverFilterSignature
+		) {
+			updateViewQuery({
+				[OBJECT_SERVER_FILTERS_QUERY_KEY]: serverFilterSignature,
+			});
+		}
+	}, [searchParams, serverFilters, serverFilterSignature]);
 
 	const { showToast } = useToast();
 
-	const pagination = useCursorPagination({ defaultLimit: 100 });
+	const pagination = useCursorPagination({
+		defaultLimit: 100,
+		pageSearch: true,
+	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: selections belong to the current page.
 	useEffect(() => {
 		setSelectedObjectIds([]);
 	}, [pagination.cursor, pagination.limit]);
 
-	const { sortState, setSort, clearSort, getSortParam } = useTableSort();
+	const { sortState, setSort, getSortParam } = useTableSort();
 	const clientPaginationQuery = useQuery({
 		queryKey: ["client-config", "pagination"],
 		queryFn: fetchClientPaginationConfig,
@@ -982,10 +1109,6 @@ export function ObjectsExplorer() {
 			params.toString() ? `${pathname}?${params.toString()}` : pathname,
 		);
 	}, [pathname, router, searchParams]);
-
-	useEffect(() => {
-		setSearchInput(searchParams.get("search") ?? "");
-	}, [searchParams]);
 
 	const selectedClass = selectedClassQuery.data ?? undefined;
 	const createObjectLabel = getObjectCreateLabel(selectedClass?.name);
@@ -1255,11 +1378,7 @@ export function ObjectsExplorer() {
 			[],
 		).initialData;
 		setDataInput(JSON.stringify(initialData, null, 2));
-	}, [
-		collectionDirectory.setSearch,
-		createSelectedClass,
-		isCreateModalOpen,
-	]);
+	}, [collectionDirectory.setSearch, createSelectedClass, isCreateModalOpen]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: selected object ids must reset when the server result scope changes.
 	useEffect(() => {
@@ -1313,7 +1432,12 @@ export function ObjectsExplorer() {
 				return countDelta || left.localeCompare(right);
 			});
 
-		return [...schemaIds, ...inferredKeys]
+		// A saved field can be absent on this page. Keep the column visible and removable.
+		const saved =
+			readStringList(searchParams.get("columns"))
+				?.slice(0, MAX_SELECTED_DATA_COLUMNS)
+				.filter((id) => !id.startsWith(CUSTOM_DATA_FIELD_ID_PREFIX)) ?? [];
+		return [...new Set([...schemaIds, ...inferredKeys, ...saved])]
 			.map((id) => {
 				const path = parseDataPathId(id);
 				if (!path) {
@@ -1330,7 +1454,7 @@ export function ObjectsExplorer() {
 			.filter((candidate): candidate is DataPathCandidate =>
 				Boolean(candidate),
 			);
-	}, [objects, selectedClass?.json_schema]);
+	}, [objects, selectedClass?.json_schema, searchParams]);
 	const activeDataColumns = useMemo<ActiveDataColumn[]>(() => {
 		const candidatesById = new Map(
 			dataColumnCandidates.map((column) => [column.id, column]),
@@ -1925,6 +2049,7 @@ export function ObjectsExplorer() {
 
 	useEffect(() => {
 		if (
+			searchParams.has("hidden") ||
 			!hiddenComputedColumnsStorageKey ||
 			loadedHiddenComputedColumnsStorageKey !==
 				hiddenComputedColumnsStorageKey ||
@@ -1942,6 +2067,7 @@ export function ObjectsExplorer() {
 			// Ignore unavailable localStorage.
 		}
 	}, [
+		searchParams,
 		hiddenComputedColumnIds,
 		hiddenComputedColumnsStorageKey,
 		loadedHiddenComputedColumnsStorageKey,
@@ -2070,34 +2196,6 @@ export function ObjectsExplorer() {
 	]);
 
 	useEffect(() => {
-		if (
-			!dataColumnStorageKey ||
-			!customDataFieldsReady ||
-			!isUserSettingsSyncInitialized()
-		) {
-			return;
-		}
-		if (dataColumnCandidates.length === 0 && customDataFields.length === 0) {
-			return;
-		}
-
-		try {
-			writeUserSetting(
-				dataColumnStorageKey,
-				JSON.stringify(activeDataColumns.map((column) => column.id)),
-			);
-		} catch {
-			// Ignore unavailable localStorage.
-		}
-	}, [
-		activeDataColumns,
-		customDataFields.length,
-		customDataFieldsReady,
-		dataColumnCandidates.length,
-		dataColumnStorageKey,
-	]);
-
-	useEffect(() => {
 		setLoadedRawDataColumnStorageKey(null);
 		if (!rawDataColumnStorageKey || !isUserSettingsSyncInitialized()) {
 			setShowRawDataColumn((current) => (current ? current : true));
@@ -2126,6 +2224,7 @@ export function ObjectsExplorer() {
 
 	useEffect(() => {
 		if (
+			searchParams.has("raw") ||
 			!rawDataColumnStorageKey ||
 			loadedRawDataColumnStorageKey !== rawDataColumnStorageKey ||
 			!isUserSettingsSyncInitialized()
@@ -2142,22 +2241,11 @@ export function ObjectsExplorer() {
 			// Ignore unavailable localStorage.
 		}
 	}, [
+		searchParams,
 		loadedRawDataColumnStorageKey,
 		rawDataColumnStorageKey,
 		showRawDataColumn,
 	]);
-
-	useEffect(() => {
-		if (!dataColumnSort.columnId) {
-			return;
-		}
-		if (
-			activeDataColumns.some((column) => column.id === dataColumnSort.columnId)
-		) {
-			return;
-		}
-		setDataColumnSort({ columnId: null, direction: "asc" });
-	}, [activeDataColumns, dataColumnSort.columnId]);
 
 	useEffect(() => {
 		if (!isColumnPickerOpen) {
@@ -2195,7 +2283,23 @@ export function ObjectsExplorer() {
 		setSelectedIds: setSelectedObjectIds,
 		getId: (objectItem) => objectItem.id,
 	});
+	const { peek } = useInvestigation();
+	const tableContext = { rows: displayedObjects, columns: selectedDataColumns };
+	const previewRows = displayedObjects.map((item) => ({
+		table: tableContext,
+		resource: objectResource(item),
+		name: item.name,
+	}));
+	const selected = displayedObjects.filter((item) =>
+		selectedObjectIds.includes(item.id),
+	);
+	const viewParams = new URLSearchParams(searchParams);
+	viewParams.set("columns", JSON.stringify(selectedDataColumns));
+	viewParams.set("hidden", JSON.stringify(hiddenComputedColumnIds));
+	viewParams.set("raw", showRawDataColumn ? "1" : "0");
 	const keyboardNav = useTableKeyboardNav({
+		onPreview: (item) =>
+			peek({ resource: objectResource(item), name: item.name }, previewRows),
 		items: displayedObjects,
 		enabled: !objectsQuery.isPlaceholderData,
 		getId: (objectItem) => objectItem.id,
@@ -2324,22 +2428,20 @@ export function ObjectsExplorer() {
 	}
 
 	function setServerSort(column: string) {
-		setDataColumnSort({ columnId: null, direction: "asc" });
-		setSort(column);
+		setSort(column, ["columnSort"]);
 	}
 
 	function setDataSort(columnId: string) {
-		if (sortState.column) {
-			clearSort();
-		}
-		setDataColumnSort((current) => {
-			if (current.columnId !== columnId) {
-				return { columnId, direction: "asc" };
-			}
-			if (current.direction === "asc") {
-				return { columnId, direction: "desc" };
-			}
-			return { columnId: null, direction: "asc" };
+		const next =
+			dataColumnSort.columnId !== columnId
+				? `+${columnId}`
+				: dataColumnSort.direction === "asc"
+					? `-${columnId}`
+					: null;
+		updateViewQuery({
+			columnSort: next,
+			sort: null,
+			...(sortState.column ? { cursor: null } : {}),
 		});
 	}
 
@@ -2401,7 +2503,6 @@ export function ObjectsExplorer() {
 				patch.groupBy = null;
 			patch.search = null;
 			patch.cursor = null;
-			setSearchInput("");
 		}
 		updateAggregation(patch);
 	}
@@ -2410,17 +2511,15 @@ export function ObjectsExplorer() {
 		const nextFields = nextFieldIds.flatMap((id) =>
 			groupingFields.filter((field) => field.id === id),
 		);
-		const patch: ViewQueryPatch = { groupBy: nextFieldIds };
+		const patch: ViewQueryPatch = { groupBy: nextFieldIds, columnSort: null };
 		if (nextFields.some((field) => !field.serverGroupBy))
 			patch.aggregate = null;
 		if (nextFields.some((field) => field.serverGroupBy)) {
 			patch.search = null;
 			patch.cursor = null;
-			setSearchInput("");
 		}
 		updateAggregation(patch);
 		if (nextFieldIds.length > 0) {
-			setDataColumnSort({ columnId: null, direction: "asc" });
 			setSelectedObjectIds([]);
 		}
 	}
@@ -2482,22 +2581,6 @@ export function ObjectsExplorer() {
 		event.currentTarget.requestSubmit(submitButton);
 	}
 
-	function onFilterSubmit(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-
-		const trimmedSearchTerm = normalizeSearchTerm(searchInput);
-		const params = new URLSearchParams(searchParams.toString());
-		if (trimmedSearchTerm) {
-			params.set("search", trimmedSearchTerm);
-		} else {
-			params.delete("search");
-		}
-		params.delete("cursor");
-
-		const query = params.toString();
-		router.push(query ? `${pathname}?${query}` : pathname);
-	}
-
 	function onClassContextChange(nextClassId: string) {
 		const params = new URLSearchParams(searchParams.toString());
 
@@ -2509,17 +2592,9 @@ export function ObjectsExplorer() {
 		params.delete("cursor");
 		params.delete("search");
 		params.delete(OBJECT_SERVER_FILTERS_QUERY_KEY);
+		for (const key of ["columns", "hidden", "raw", "columnSort"])
+			params.delete(key);
 		for (const key of OBJECT_AGGREGATION_QUERY_KEYS) params.delete(key);
-
-		const query = params.toString();
-		router.push(query ? `${pathname}?${query}` : pathname);
-	}
-
-	function clearFilter() {
-		setSearchInput("");
-		const params = new URLSearchParams(searchParams.toString());
-		params.delete("search");
-		params.delete("cursor");
 
 		const query = params.toString();
 		router.push(query ? `${pathname}?${query}` : pathname);
@@ -2542,7 +2617,7 @@ export function ObjectsExplorer() {
 	}
 
 	function toggleDataColumn(key: string, checked: boolean) {
-		setSelectedDataColumns((current) => {
+		changeColumns((current) => {
 			if (checked) {
 				if (current.includes(key)) {
 					return current;
@@ -2554,7 +2629,7 @@ export function ObjectsExplorer() {
 	}
 
 	function toggleComputedColumn(columnId: string, checked: boolean) {
-		setHiddenComputedColumnIds((current) => {
+		changeHidden((current) => {
 			if (checked) {
 				return current.filter((currentId) => currentId !== columnId);
 			}
@@ -2605,7 +2680,7 @@ export function ObjectsExplorer() {
 		}
 
 		setCustomDataFields(nextFields);
-		setSelectedDataColumns((current) =>
+		changeColumns((current) =>
 			current.includes(id) || current.length >= MAX_SELECTED_DATA_COLUMNS
 				? current
 				: [...current, id],
@@ -2625,23 +2700,23 @@ export function ObjectsExplorer() {
 		}
 
 		setCustomDataFields(nextFields);
-		setSelectedDataColumns((current) =>
+		changeColumns((current) =>
 			current.filter((columnId) => columnId !== fieldId),
 		);
 	}
 
 	function resetDataColumns() {
-		setSelectedDataColumns(
+		changeColumns(
 			dataColumnCandidates
 				.slice(0, DEFAULT_SELECTED_DATA_COLUMN_COUNT)
 				.map((column) => column.id),
 		);
-		setHiddenComputedColumnIds([]);
+		changeHidden([]);
 	}
 
 	function clearDataColumns() {
-		setSelectedDataColumns([]);
-		setHiddenComputedColumnIds(computedColumns.map((column) => column.id));
+		changeColumns([]);
+		changeHidden(computedColumns.map((column) => column.id));
 	}
 
 	function renderCollection(value: number): string {
@@ -2698,9 +2773,7 @@ export function ObjectsExplorer() {
 									count: collectionDirectory.query.data?.items.length ?? 0,
 									isError: collectionDirectory.query.isError,
 									isLoading: collectionDirectory.query.isLoading,
-									isPartial: Boolean(
-										collectionDirectory.query.data?.isPartial,
-									),
+									isPartial: Boolean(collectionDirectory.query.data?.isPartial),
 									isReady: collectionDirectory.isReady,
 									minimumLength: collectionDirectory.minimumLength,
 									resourcePlural: "collections",
@@ -2722,7 +2795,8 @@ export function ObjectsExplorer() {
 						</div>
 						{selectedCreateCollection ? (
 							<small className="field-note">
-								Selected: {selectedCreateCollection.name} (#{selectedCreateCollection.id})
+								Selected: {selectedCreateCollection.name} (#
+								{selectedCreateCollection.id})
 							</small>
 						) : null}
 					</div>
@@ -2771,7 +2845,13 @@ export function ObjectsExplorer() {
 						: `${serverAggregateGroups.length}/${aggregateTotal}`,
 					...buildResourceSummary({ selected: selectedObjectIds.length }),
 				]
-			: undefined;
+			: !serverAggregationActive && objectsQuery.data
+				? [
+						pageData?.totalCount == null
+							? String(filteredObjects.length)
+							: `${filteredObjects.length}/${pageData.totalCount}`,
+					]
+				: undefined;
 	const resourceSummary = treeAggregationActive
 		? buildResourceSummary({ status: "Grouped tree" })
 		: serverAggregationActive
@@ -2841,54 +2921,74 @@ export function ObjectsExplorer() {
 						createSection="objects"
 						createLabel={createObjectLabel}
 						context={
-							<>
-								<span className="resource-index-context-label">of</span>
-								<ResourcePicker
-									kind="class"
-									label="Objects class context"
-									value={selectedClassId}
-									selectedName={selectedClass?.name}
-									onChange={onClassContextChange}
-								/>
-							</>
+							<ResourcePicker
+								kind="class"
+								label="Objects class context"
+								value={selectedClassId}
+								selectedName={selectedClass?.name}
+								onChange={onClassContextChange}
+							/>
 						}
 					/>
 					<div className="table-tools">
-						<fieldset
-							className="object-fetch-limit"
-							disabled={parsedClassId === null}
-						>
-							<legend className="sr-only">Fetch</legend>
-							<div className="segmented-control">
-								{OBJECT_FETCH_LIMIT_OPTIONS.map((option) => (
-									<button
-										key={option.value}
-										type="button"
-										className={
-											pagination.limit === option.value ? "is-active" : ""
-										}
-										aria-pressed={pagination.limit === option.value}
-										onClick={() => {
-											updateViewQuery(
-												{
-													limit: String(option.value),
-													cursor: null,
-													aggregateCursor: null,
-												},
-												"push",
-											);
-										}}
-										title={`${option.label} objects per server request`}
-									>
-										{option.label}
-									</button>
-								))}
-							</div>
-						</fieldset>
+						<ViewMenu>
+							{parsedClassId &&
+							!objectsQuery.isPlaceholderData &&
+							!objectsQuery.isLoading &&
+							customDataFieldsReady ? (
+								<SaveInvestigation kind="view" href={viewHref(viewParams)} />
+							) : null}
+							<fieldset
+								className="object-fetch-limit"
+								disabled={parsedClassId === null}
+							>
+								<legend className="sr-only">Fetch</legend>
+								<div className="segmented-control">
+									{OBJECT_FETCH_LIMIT_OPTIONS.map((option) => (
+										<button
+											key={option.value}
+											type="button"
+											className={
+												pagination.limit === option.value ? "is-active" : ""
+											}
+											aria-pressed={pagination.limit === option.value}
+											onClick={() => {
+												updateViewQuery(
+													{
+														limit: String(option.value),
+														cursor: null,
+														aggregateCursor: null,
+													},
+													"push",
+												);
+											}}
+											title={`${option.label} objects per server request`}
+										>
+											{option.label}
+										</button>
+									))}
+								</div>
+							</fieldset>
+							{treeAggregationActive ? null : hasAggregateView ? (
+								<TableExportMenu
+									view={groupedExportView}
+									disabled={
+										objectsQuery.isFetching || objectAggregatesQuery.isFetching
+									}
+								/>
+							) : (
+								<TableExportMenu
+									view={objectExportView}
+									scope="visible"
+									disabled={objectsQuery.isFetching}
+								/>
+							)}
+						</ViewMenu>
 						<div className="object-column-picker" ref={columnPickerRef}>
 							<button
 								type="button"
 								className="ghost object-column-picker-trigger"
+								title="Columns"
 								onClick={toggleDataColumnPicker}
 								disabled={parsedClassId === null}
 								aria-haspopup="dialog"
@@ -2909,6 +3009,7 @@ export function ObjectsExplorer() {
 							</button>
 							{isColumnPickerOpen ? (
 								<div
+									ref={columnMenuRef}
 									id="object-columns-popover"
 									className="object-column-menu card"
 									role="dialog"
@@ -2948,7 +3049,11 @@ export function ObjectsExplorer() {
 											type="checkbox"
 											checked={showRawDataColumn}
 											onChange={(event) =>
-												setShowRawDataColumn(event.target.checked)
+												searchParams.has("raw")
+													? updateViewQuery({
+															raw: event.target.checked ? "1" : "0",
+														})
+													: setShowRawDataColumn(event.target.checked)
 											}
 										/>
 										<span>
@@ -3151,59 +3256,45 @@ export function ObjectsExplorer() {
 							disabled={parsedClassId === null}
 						/>
 						<div className="object-export-search-tools">
-							{treeAggregationActive ? null : hasAggregateView ? (
-								<TableExportMenu
-									view={groupedExportView}
-									disabled={
-										objectsQuery.isFetching || objectAggregatesQuery.isFetching
-									}
-								/>
-							) : (
-								<TableExportMenu
-									view={objectExportView}
-									disabled={objectsQuery.isFetching}
-								/>
-							)}
-							<form
-								className="table-filter-form object-page-filter"
-								onSubmit={onFilterSubmit}
-							>
-								<div className="table-filter-field">
-									<input
-										aria-label="Find objects on this loaded page"
-										className="table-filter-input"
-										value={searchInput}
-										onChange={(event) => setSearchInput(event.target.value)}
-										placeholder={
-											serverAggregationActive
-												? "Unavailable while grouping"
-												: "Find on this page"
-										}
-										disabled={serverAggregationActive}
-									/>
-									{normalizeSearchTerm(searchInput) ? (
-										<button
-											type="button"
-											className="ghost table-filter-clear"
-											onClick={clearFilter}
-											aria-label="Clear object filter"
-										>
-											Clear
-										</button>
-									) : null}
-								</div>
-								<button
-									type="submit"
-									className="ghost icon-button"
-									aria-label="Find objects on this page"
-									disabled={serverAggregationActive}
-								>
-									<IconSearch />
-								</button>
-							</form>
+							<TableFind
+								resource="objects"
+								disabled={serverAggregationActive}
+							/>
 						</div>
 					</div>
 				</div>
+				{comparison.length ? (
+					<ObjectComparison
+						objects={comparison}
+						close={() => setComparison([])}
+					/>
+				) : null}
+				{selected.length > 0 && !objectsQuery.isPlaceholderData ? (
+					<div className="investigation-actions selection-toolbar">
+						<strong>{selected.length} selected</strong>
+						<button
+							type="button"
+							disabled={selected.length < 2 || selected.length > 12}
+							onClick={() => setComparison(selected)}
+						>
+							Compare
+						</button>
+						{selected.length > 12 ? (
+							<small>Select up to 12 objects to compare.</small>
+						) : null}
+						<TableExportMenu
+							view={{ ...objectExportView, rows: selected }}
+							scope="selected"
+						/>
+						<button
+							className="ghost"
+							type="button"
+							onClick={() => setSelectedObjectIds([])}
+						>
+							Clear selection
+						</button>
+					</div>
+				) : null}
 				{sharedComputedQuery.isError || personalComputedQuery.isError ? (
 					<div className="muted" role="status">
 						Some computed field definitions could not be loaded. Object data is
@@ -3221,26 +3312,36 @@ export function ObjectsExplorer() {
 						</span>
 					</div>
 				) : null}
-				{searchTerm ||
-				serverFilters.length > 0 ||
-				dataColumnSort.columnId ||
-				hasAggregateView ? (
+				{serverFilters.length > 0 ? (
+					<fieldset
+						className="server-filter-active object-filter-summary"
+						aria-label="Active server filters"
+					>
+						{serverFilters.map((filter, index) => {
+							const label = getObjectServerFilterLabel(filter);
+							const text = `${label} ${filter.operator.replaceAll("_", " ")}${filter.value ? ` “${filter.value}”` : ""}`;
+							return (
+								<button
+									key={getObjectServerFilterIdentity(filter)}
+									type="button"
+									className="ghost server-filter-chip"
+									title={`Remove ${text}`}
+									aria-label={`Remove ${text}`}
+									onClick={() =>
+										updateServerFilters(
+											serverFilters.filter((_, i) => i !== index),
+										)
+									}
+								>
+									<span>{text}</span>
+									<span aria-hidden="true">×</span>
+								</button>
+							);
+						})}
+					</fieldset>
+				) : null}
+				{dataColumnSort.columnId || hasAggregateView ? (
 					<div className="table-scope-note" role="status">
-						{serverFilters.length > 0 ? (
-							<span>
-								<strong>
-									{serverFilters.length} server filter
-									{serverFilters.length === 1 ? "" : "s"}
-								</strong>{" "}
-								querying every object in this class.
-							</span>
-						) : null}
-						{searchTerm ? (
-							<span>
-								<strong>Find on page</strong> is narrowing the {objects.length}{" "}
-								loaded row{objects.length === 1 ? "" : "s"}.
-							</span>
-						) : null}
 						{dataColumnSort.columnId ? (
 							<span>
 								<strong>Loaded-page sort</strong> is active for a data field;
@@ -3349,7 +3450,10 @@ export function ObjectsExplorer() {
 						}
 						action={
 							searchTerm ? (
-								<button type="button" onClick={clearFilter}>
+								<button
+									type="button"
+									onClick={() => updateViewQuery({ search: null }, "push")}
+								>
 									Clear Find on page
 								</button>
 							) : serverFilters.length > 0 ? (
@@ -3500,9 +3604,9 @@ export function ObjectsExplorer() {
 						</table>
 					</section>
 				) : (
-					<>
+					<LoadedObjects.Provider value={tableContext}>
 						<p className="table-scroll-hint">
-							Swipe horizontally to see more columns. Names remain pinned.
+							Swipe for more columns. Names stay pinned.
 						</p>
 						<section className="object-table-scroll" aria-label="Objects table">
 							<table
@@ -3609,6 +3713,9 @@ export function ObjectsExplorer() {
 											Description{renderSortIndicator("description")}
 										</th>
 										{activeDataColumns.map((column) => {
+											const path = toServerFilterDataPath(
+												column.paths[0],
+											)?.join(",");
 											const heading = dataColumnHeadings.get(column.id) ?? {
 												context: "",
 												label: column.label,
@@ -3627,38 +3734,56 @@ export function ObjectsExplorer() {
 															: "none"
 													}
 												>
-													<button
-														type="button"
-														className="object-column-sort"
-														onClick={() => setDataSort(column.id)}
-														aria-label={`Sort loaded rows by ${column.label}`}
-													>
-														<span
-															className="object-data-field-icon"
-															aria-hidden="true"
+													<div className="object-column-controls">
+														<button
+															type="button"
+															className="object-column-sort"
+															onClick={() => setDataSort(column.id)}
+															aria-label={`Sort loaded rows by ${column.label}`}
 														>
-															<IconDataField />
-														</span>
-														{heading.context ? (
-															<>
-																<span className="object-column-heading-context">
-																	{heading.context}
-																</span>
+															{column.source === "custom" ? (
 																<span
-																	className="object-column-heading-separator"
+																	className="object-data-field-icon"
 																	aria-hidden="true"
 																>
-																	·
+																	<IconDataField />
 																</span>
-															</>
-														) : null}
-														<span className="object-column-heading-label">
-															<span className="object-column-heading-name">
-																{heading.label}
+															) : null}
+															{heading.context ? (
+																<>
+																	<span className="object-column-heading-context">
+																		{heading.context}
+																	</span>
+																	<span
+																		className="object-column-heading-separator"
+																		aria-hidden="true"
+																	>
+																		·
+																	</span>
+																</>
+															) : null}
+															<span className="object-column-heading-label">
+																<span className="object-column-heading-name">
+																	{heading.label}
+																</span>
+																{renderDataSortIndicator(column.id)}
 															</span>
-															{renderDataSortIndicator(column.id)}
-														</span>
-													</button>
+														</button>
+														{column.source === "data" ? (
+															<ColumnFilter
+																active={serverFilters.some(
+																	(filter) =>
+																		filter.field === "json_data" &&
+																		filter.path?.join(",") === path,
+																)}
+																field={{
+																	label: column.label,
+																	path: column.paths[0],
+																	value: undefined,
+																}}
+															/>
+														) : null}
+													</div>
 												</th>
 											);
 										})}
@@ -3744,6 +3869,11 @@ export function ObjectsExplorer() {
 												<td data-column-key="id">{objectItem.id}</td>
 												<td data-column-key="name">
 													<div className="object-name-cell">
+														<PeekButton
+															resource={objectResource(objectItem)}
+															name={objectItem.name}
+															rows={previewRows}
+														/>
 														<Link
 															href={`/objects/${objectItem.hubuum_class_id}/${objectItem.id}`}
 															className="row-link"
@@ -3771,19 +3901,36 @@ export function ObjectsExplorer() {
 												>
 													{objectItem.description || "-"}
 												</td>
-												{activeDataColumns.map((column) => (
-													<td
-														key={column.id}
-														className="object-data-field-cell"
-													>
-														{renderPromotedDataValue(
-															getValueAtFirstAvailableDataPath(
-																objectItem.data,
-																column.paths,
-															),
-														)}
-													</td>
-												))}
+												{activeDataColumns.map((column) => {
+													const path =
+														column.paths.find(
+															(path) =>
+																!isEmptyDataValue(
+																	getValueAtDataPath(objectItem.data, path),
+																),
+														) ?? column.paths[0];
+													const value = getValueAtDataPath(
+														objectItem.data,
+														path,
+													);
+													return (
+														<td
+															key={column.id}
+															className="object-data-field-cell"
+														>
+															<FieldValue
+																item={objectItem}
+																field={{ path, label: column.label, value }}
+															>
+																{value === null
+																	? "null"
+																	: value === ""
+																		? '""'
+																		: renderPromotedDataValue(value)}
+															</FieldValue>
+														</td>
+													);
+												})}
 												{activeComputedColumns.map((column) => {
 													const result = getComputedColumnResult(
 														objectItem,
@@ -3803,7 +3950,17 @@ export function ObjectsExplorer() {
 															{result.error ? (
 																<span className="error-banner">Error</span>
 															) : (
-																renderPromotedDataValue(result.value)
+																<FieldValue
+																	item={objectItem}
+																	field={{
+																		path: [],
+																		computed: column,
+																		label: column.label,
+																		value: result.value,
+																	}}
+																>
+																	{renderPromotedDataValue(result.value)}
+																</FieldValue>
 															)}
 														</td>
 													);
@@ -3811,7 +3968,7 @@ export function ObjectsExplorer() {
 												{showRawDataColumn ? (
 													<td className="data-cell">
 														{renderObjectDataPreview(
-															objectItem.data,
+															objectItem,
 															activeDataColumns.flatMap(
 																(column) => column.paths,
 															),
@@ -3824,7 +3981,7 @@ export function ObjectsExplorer() {
 								</tbody>
 							</table>
 						</section>
-					</>
+					</LoadedObjects.Provider>
 				)}
 				{treeAggregationActive ? null : serverAggregationActive &&
 					objectAggregatesQuery.data ? (

@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/app-shell";
+import { Investigations } from "@/components/investigations";
 import { UserSettingsSync } from "@/components/user-settings-sync";
 import { requireServerSession } from "@/lib/auth/guards";
 import { loadProtectedLayoutBootstrap } from "@/lib/auth/protected-layout-bootstrap";
@@ -34,13 +35,15 @@ export default async function ProtectedLayout({
 			principalId={principalId}
 			initialSnapshot={initialSettings}
 		>
-			<AppShell
-				canViewAdmin={canViewAdmin}
-				currentPrincipalId={principalId}
-				currentUsername={session.username ?? null}
-			>
-				{children}
-			</AppShell>
+			<Investigations>
+				<AppShell
+					canViewAdmin={canViewAdmin}
+					currentPrincipalId={principalId}
+					currentUsername={session.username ?? null}
+				>
+					{children}
+				</AppShell>
+			</Investigations>
 		</UserSettingsSync>
 	);
 }

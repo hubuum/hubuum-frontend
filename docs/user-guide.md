@@ -137,31 +137,30 @@ can be retried without closing the token's scope and lifecycle details.
 
 ## Workspace navigation and resource selection
 
-Use **Go to…** or **Ctrl/Cmd+K** to find a workspace destination, an accessible
-resource, or the current page's create action. The desktop control shows its shortcut;
-the empty workspace search shows **Type / to search** until focused. Press **/**
-outside a text field to focus workspace search or open it on a smaller screen.
-Destinations and pins appear immediately. After a short typing pause, both search
-controls stream up to five matches per resource type, with IDs and class/collection
-context. Pinned resources appear only once. Typing never navigates automatically.
-Use the arrow keys to choose a result, then **Enter** to open it directly. Incoming
-batches preserve result order and keyboard focus. **Enter** in the input opens the
-first matching destination/action or the first completed resource result. If pressed
-before resources finish loading, it waits: one match with no further pages opens
-directly; otherwise it opens the full search. A visible result can be selected
-explicitly before the stream finishes.
+Open **Search anything…** with **Ctrl/Cmd+K**, or press **/** outside a text
+field. The palette lists destinations, saved views, investigation trails, pins
+and the current page's create action. After a short typing pause, it streams up
+to five matches per resource type with IDs and class or collection context.
 
-**Show all results** opens the full search workspace. Workspace search preserves
-the current search catalogs and data/schema options. Changing the query, leaving
-the suggestions, or pressing **Escape** cancels pending navigation and the old
-lookup. Interrupted searches retain received results and offer an explicit retry.
+Choose a result with the arrow keys and press **Enter**. Typing alone never
+navigates. Incoming results preserve focus. Enter in the input opens a matching
+action or destination first. If the resource search is still running, Enter
+waits for completion, then opens a unique result or the full search.
+
+**Show all results** opens Search and preserves any active search catalogs and
+data or schema options. Changing the query or pressing **Escape** cancels a
+pending lookup. Interrupted searches retain received results and offer a retry.
 
 Up to three pinned destinations also appear as direct links below the toolbar.
 Data-menu destination links and shortcut
 expansion buttons are separate controls. Mobile navigation traps keyboard focus
 while open and returns it to its trigger when closed.
 
-The Objects class picker searches all accessible classes, loads more options
+In Objects, select the class name to switch classes. The numbers show rows
+visible on this page and the total server count. Select **+** to add an
+object in the selected class.
+
+The class picker searches all accessible classes, loads more options
 with cursor pagination, and resolves selected IDs independently of the first
 option page. Options include IDs and collection context to distinguish duplicate
 names. Collection lookups fetch matching resources on demand and retain exact
@@ -169,12 +168,82 @@ ID entry. Supporting class and collection lists follow every cursor instead of
 stopping at 250 entries. Lookup popovers stay within the viewport when opened or
 resized.
 
-**Find on this page** filters only the loaded rows. Classes and Collections also
-provide **Search all** links to the full resource search. While a table changes
-page, the previous rows remain visible with an updating indicator and disabled
-row actions; pagination and sort changes preserve the scroll position. Arrow and
-Enter shortcuts operate only within the focused table and preserve native form,
-button, and link behavior.
+**Find** searches the current page and keeps your place. Use the workspace
+search for the full catalog. On Objects, **Server filters** queries the
+whole class. Select a filter above the table to remove it. The toolbar
+wraps automatically on smaller screens.
+While a table changes page, the previous rows stay visible and actions on
+those rows are disabled. Pagination and sort changes preserve scroll position.
+Use **Dense** in Appearance to fit more inventory on screen. On phones, Classes
+and Collections open as cards. **Full table** restores the scrollable grid.
+
+### Explore without leaving a table
+
+Use the eye button or focus a row with the arrow keys and press **Space**.
+While the preview is open, the arrow keys step through the loaded rows.
+Follow a connection, choose a previous step to branch, or use **Back**.
+**Escape** returns to the table. On a phone, drag the sheet up to expand it
+or down to dismiss it. **Save trail** and **Copy link** keep the last 32
+steps as resource IDs and the selected instant, if any.
+
+Choose **Browse at a point in time** and enter a local date and time, or use
+**Browse at this time** on a class or object history snapshot. The
+preview stays read-only as you follow retained relationships, class members
+and parent resources. **Compare with today** fetches the live resource for
+comparison. **Return to live** switches back. An unavailable snapshot or
+relationship can mean missing history or insufficient access. Historical
+collection membership is unavailable. Closing the preview returns to the
+live workspace.
+
+### Investigate values and compare objects
+
+Select an object property to filter or exclude a value, group by a field,
+copy the value, or add a column. **Filter to value** and **Exclude value**
+match version strings exactly, so `8.10` stays distinct from `8.1`. Both
+actions skip objects where the version is missing or null. **View change
+history** shows values from up to 25 visible object versions. Available
+actions depend on the field and the server's query syntax.
+
+Select the funnel beside a data column’s sort arrows to see a distribution
+of visible rows. Choose a category or numeric range to filter the whole
+class. A filled funnel indicates an active server filter on that column.
+Decimal JSON values appear as individual choices because the server accepts
+only integer bounds for numeric JSON ranges. A preview opened from that
+table uses the same visible rows for distributions. Without a source
+table, distributions sample up to 100
+accessible objects from the class. **What’s unusual?** compares against
+the same class sample.
+
+Select two to twelve objects on the current page and choose **Compare**.
+Set a reference object, toggle **Differences only**, or include volatile
+fields and direct connections. The comparison distinguishes missing values
+from null. It inspects up to 200 properties and eight levels per object,
+and up to 50 neighbors. Download the comparison with its current controls.
+The selection toolbar also lets you download just the checked rows.
+
+### Save and resume work
+
+In Objects, choose **View** then **Save view**. A view includes the class,
+columns, filters, sorting, grouping, measures and page size. It reopens on
+the first page. Personal fields require corresponding definitions in the
+viewer's account. **Copy link** includes filter values and column choices.
+Review them before sharing. Each recipient loads results with their own
+permissions.
+
+On Home, use **Customize home** to show or hide your failed tasks, recent
+work, saved views and trails, and activity since your previous visit on
+this device. Pin a saved item for quick access. The resume links remember
+the most recent table and preview during the current workspace session.
+
+### Find a path
+
+Open a class or object graph, expand **Pathfinder** and choose two nodes.
+It highlights shortest paths in the loaded neighborhood, following direct
+edges in either direction. Focus on the matches, preview a node or save a
+route as a trail. If no path appears, check the graph limits and filters.
+A path outside the loaded neighborhood may still exist.
+
+### Other workspace controls
 
 JSON editor code loads when needed. Validation and document summaries wait for a
 short typing pause; formatting runs only when requested. Error notifications and
@@ -305,8 +374,10 @@ Open **Neighborhood graph** from a class or object detail page to explore its
 visible connections. Object graphs exclude other objects in the root's class
 by default. Enable **Include objects of the same class** and select **Load graph**
 to include them. Exclusion happens on the server before the result bound is
-applied, and the root always remains visible. Paths may still pass through
-excluded objects, whose IDs appear in the shortest path.
+applied, and the root always remains visible. Solid lines show direct relations.
+When a shortest path crosses hidden nodes, a dotted line connects the last
+visible node to the next visible node. Select the destination to see the hidden
+IDs in its path. Pathfinder and the direct relation count use only solid lines.
 
 Set a maximum depth (1–10) and related-node bound, then select **Load graph**.
 The default is up to 250 related nodes. Available limits follow the server's

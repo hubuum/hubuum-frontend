@@ -13,6 +13,8 @@ export const PORTABLE_USER_SETTING_KEYS = {
 	accent: "hubuum.accent",
 	secondaryAccent: "hubuum.secondary-accent",
 	pinnedItems: "hubuum.pinned-items",
+	investigations: "hubuum.investigations",
+	dashboard: "hubuum.dashboard",
 	objectDataColumns: (classId: number) =>
 		`hubuum.object-data-columns:${classId}`,
 	objectHiddenComputedColumns: (classId: number) =>
@@ -29,6 +31,7 @@ export const DEVICE_SETTING_KEYS = {
 	loginSecondaryAccent: "hubuum.login.secondary-accent",
 	recentItems: "hubuum.recent-items",
 	tableWidths: (storageKey: string) => `hubuum.table.${storageKey}.widths`,
+	homeVisit: (principalId: number) => `hubuum.home.visit.${principalId}`,
 	tasksLastSeenAt: (principalId: number) =>
 		`hubuum.tasks.lastSeenAt.${principalId}`,
 } as const;
@@ -40,6 +43,8 @@ const EXACT_PORTABLE_KEYS = new Set<string>([
 	PORTABLE_USER_SETTING_KEYS.accent,
 	PORTABLE_USER_SETTING_KEYS.secondaryAccent,
 	PORTABLE_USER_SETTING_KEYS.pinnedItems,
+	PORTABLE_USER_SETTING_KEYS.investigations,
+	PORTABLE_USER_SETTING_KEYS.dashboard,
 ]);
 
 const PORTABLE_KEY_PATTERNS = [
@@ -57,6 +62,7 @@ const EXACT_DEVICE_KEYS = new Set<string>([
 ]);
 
 const DEVICE_KEY_PATTERNS = [
+	/^hubuum\.home\.visit\.[1-9]\d*$/,
 	/^hubuum\.table\..+\.widths$/,
 	/^hubuum\.tasks\.lastSeenAt\.[1-9]\d*$/,
 ];

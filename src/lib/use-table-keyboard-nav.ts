@@ -4,6 +4,7 @@ type UseTableKeyboardNavOptions<T> = {
 	items: T[];
 	getId: (item: T) => number;
 	onOpen: (item: T) => void;
+	onPreview?: (item: T) => void;
 	enabled?: boolean;
 };
 
@@ -11,6 +12,7 @@ export function useTableKeyboardNav<T>({
 	items,
 	getId,
 	onOpen,
+	onPreview,
 	enabled = true,
 }: UseTableKeyboardNavOptions<T>) {
 	const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
@@ -43,6 +45,17 @@ export function useTableKeyboardNav<T>({
 				) ||
 				(event.key === "Enter" && target.closest("a[href]"))
 			) {
+				return;
+			}
+
+			if (event.key === " " && onPreview && !event.repeat) {
+				const index = target.closest<HTMLElement>("[data-table-row-index]")
+					?.dataset.tableRowIndex;
+				const row = index !== undefined ? Number(index) : focusedIndex;
+				if (row !== null && items[row]) {
+					event.preventDefault();
+					onPreview(items[row]);
+				}
 				return;
 			}
 
@@ -85,7 +98,7 @@ export function useTableKeyboardNav<T>({
 			if (originalTabIndex === null) table.removeAttribute("tabindex");
 			else table.setAttribute("tabindex", originalTabIndex);
 		};
-	}, [enabled, items, focusedIndex, onOpen]);
+	}, [enabled, items, focusedIndex, onOpen, onPreview]);
 
 	// Scroll focused row into view
 	useEffect(() => {

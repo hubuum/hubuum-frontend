@@ -11,6 +11,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import { PeekButton } from "@/components/investigations";
 import { CreateModal } from "@/components/create-modal";
 import { ObjectDirectoryLookup } from "@/components/object-directory-lookup";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
@@ -1246,12 +1247,18 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 	function renderObjectLink(objectId: number) {
 		const objectInfo = objectContextById.get(objectId);
 		return objectInfo ? (
-			<Link
-				href={`/objects/${objectInfo.classId}/${objectId}`}
-				className="row-link"
-			>
-				{renderObjectById(objectId)}
-			</Link>
+			<>
+				<PeekButton
+					resource={{ type: "object", classId: objectInfo.classId, objectId }}
+					name={renderObjectById(objectId)}
+				/>
+				<Link
+					href={`/objects/${objectInfo.classId}/${objectId}`}
+					className="row-link"
+				>
+					{renderObjectById(objectId)}
+				</Link>
+			</>
 		) : (
 			<span>{renderObjectById(objectId)}</span>
 		);
@@ -1292,9 +1299,15 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 
 	function renderClassLink(classId: number) {
 		return (
-			<Link href={`/classes/${classId}`} className="row-link">
-				{renderClassById(classId)}
-			</Link>
+			<>
+				<PeekButton
+					resource={{ type: "class", classId }}
+					name={renderClassById(classId)}
+				/>
+				<Link href={`/classes/${classId}`} className="row-link">
+					{renderClassById(classId)}
+				</Link>
+			</>
 		);
 	}
 

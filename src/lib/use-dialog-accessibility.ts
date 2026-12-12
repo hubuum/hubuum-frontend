@@ -145,7 +145,8 @@ export function useDialogAccessibility({
 			if (openDialogCount === 0) document.body.classList.remove("modal-open");
 			const previousFocus = previousFocusRef.current;
 			window.requestAnimationFrame(() => {
-				if (previousFocus?.isConnected) previousFocus.focus();
+				if (previousFocus?.isConnected)
+					previousFocus.focus({ preventScroll: true });
 				if (
 					!previousFocus?.isConnected ||
 					document.activeElement !== previousFocus

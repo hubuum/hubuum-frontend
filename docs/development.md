@@ -354,7 +354,7 @@ and separately scheduled checks retain their existing coverage.
 
 The **About Hubuum** page (`/about`) shows the frontend version and the connected
 server's reported version. Open it from the account menu, the navigation version,
-or **Go to…**. It is available to all signed-in users. Server discovery reads the
+or **Search anything…**. It is available to all signed-in users. Server discovery reads the
 running server's public `/api-doc/openapi.json` on the frontend server; it does
 not use admin metadata or the bundled API contract. If discovery fails, About
 still shows the frontend version and marks the server version unavailable.

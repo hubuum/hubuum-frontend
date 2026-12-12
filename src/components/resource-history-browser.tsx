@@ -15,6 +15,7 @@ import {
 	HistoryStackNavigation,
 	historyTime,
 } from "@/components/history-stack-navigation";
+import { useInvestigation } from "@/components/investigations";
 import { ObjectHistoryRestore } from "@/components/object-history-restore";
 import styles from "@/components/resource-history.module.css";
 import type { HistoryRecord } from "@/lib/api/events";
@@ -44,6 +45,7 @@ import { useHistorySelection } from "@/lib/use-history-selection";
 
 export function ResourceHistoryBrowser({ scope }: { scope: HistoryScope }) {
 	const search = useSearchParams();
+	const { peek } = useInvestigation();
 	const { preview, updateUrl, selectVersion } =
 		useHistorySelection<HistoryResponseHistoryMarker>();
 	const at = search.get("at") ?? "";
@@ -353,16 +355,33 @@ export function ResourceHistoryBrowser({ scope }: { scope: HistoryScope }) {
 									</p>
 								</div>
 								{!deleted && snapshot ? (
-									<button
-										type="button"
-										className={styles.restore}
-										onClick={() => {
-											updateUrl({ compare: "live" });
-											setRestoring(snapshot);
-										}}
-									>
-										Restore to live…
-									</button>
+									<div className="investigation-actions">
+										<button
+											type="button"
+											className="ghost"
+											onClick={() =>
+												peek(
+													{ resource: scope },
+													[],
+													preview
+														? selected.valid_from
+														: at || selected.valid_from,
+												)
+											}
+										>
+											Browse at this time
+										</button>
+										<button
+											type="button"
+											className={styles.restore}
+											onClick={() => {
+												updateUrl({ compare: "live" });
+												setRestoring(snapshot);
+											}}
+										>
+											Restore to live…
+										</button>
+									</div>
 								) : null}
 							</header>
 							{!snapshot ? (

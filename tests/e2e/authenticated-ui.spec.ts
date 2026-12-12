@@ -444,11 +444,11 @@ test.describe("authenticated workspace", () => {
 		const shellReady = waitForShellReady(page);
 		await page.reload();
 		await shellReady;
-		const trigger = page.getByRole("button", { name: "Search workspace" });
+		const trigger = page.getByRole("button", { name: /Search anything/ });
 		await trigger.click();
 		const dialog = page.getByRole("dialog", { name: "Search workspace" });
 		await expect(dialog).toBeVisible();
-		await expect(page.locator("#mobile-workspace-search")).toBeFocused();
+		await expect(dialog.getByRole("textbox")).toBeFocused();
 		await page.keyboard.press("Escape");
 		await expect(dialog).toBeHidden();
 		await expect(trigger).toBeFocused();
@@ -1224,11 +1224,13 @@ test.describe("authenticated workspace", () => {
 		await expect(
 			page.getByRole("heading", { name: 'Results for "nommo"', exact: true }),
 		).toBeVisible();
+		await page.getByRole("button", { name: /Search anything/ }).click();
 		await expect(
 			page.getByRole("textbox", {
-				name: "Search collections, classes, and objects",
+				name: "Find a resource, destination or action",
 			}),
 		).toHaveValue("nommo");
+		await page.keyboard.press("Escape");
 		await expect(page.getByText("Search", { exact: true })).toHaveCount(0);
 		for (const [label, count] of [
 			["Collections", 1],
@@ -1376,6 +1378,12 @@ test.describe("authenticated workspace", () => {
 					name: resource.action,
 				});
 				await expect(card).toBeVisible();
+				await expect(
+					card.getByRole("button", { name: "Tools", exact: true }),
+				).toHaveCount(0);
+				await expect(
+					card.getByRole("combobox", { name: /search scope/i }),
+				).toHaveCount(0);
 				await expect(action).toBeVisible();
 
 				// Read both rectangles together: hydration can replace the card
@@ -1874,7 +1882,7 @@ test.describe("authenticated workspace", () => {
 					const downloadBounds = download.getBoundingClientRect();
 					const centerY = (bounds: DOMRect) => bounds.top + bounds.height / 2;
 					return (
-						getComputedStyle(element).display === "grid" &&
+						getComputedStyle(element).display === "flex" &&
 						downloadBounds.right <= inputBounds.left &&
 						inputBounds.right <= searchBounds.left &&
 						Math.abs(centerY(downloadBounds) - centerY(inputBounds)) <= 1 &&
@@ -2087,34 +2095,26 @@ test.describe("authenticated workspace", () => {
 				.getByRole("button", { name: "Objects class context" }),
 		).toHaveCount(0);
 
-		const exportSearchTools = card.locator(".object-export-search-tools");
-		await expect(exportSearchTools).toBeVisible();
-		expect(
-			await exportSearchTools.evaluate((element) => {
-				const exportButton = element.querySelector<HTMLElement>(
-					".table-export-trigger",
-				);
-				const searchInput = element.querySelector<HTMLElement>(
-					".table-filter-input",
-				);
-				const searchButton = element.querySelector<HTMLElement>(
-					'button[aria-label="Find objects on this page"]',
-				);
-				if (!exportButton || !searchInput || !searchButton) {
-					return false;
-				}
-				const exportBounds = exportButton.getBoundingClientRect();
-				const inputBounds = searchInput.getBoundingClientRect();
-				const buttonBounds = searchButton.getBoundingClientRect();
-				const centerY = (bounds: DOMRect) => bounds.top + bounds.height / 2;
-				return (
-					getComputedStyle(element).flexWrap === "nowrap" &&
-					exportBounds.right <= inputBounds.left &&
-					Math.abs(centerY(exportBounds) - centerY(inputBounds)) <= 1 &&
-					Math.abs(centerY(inputBounds) - centerY(buttonBounds)) <= 1
-				);
-			}),
-		).toBe(true);
+		const searchTools = card.locator(".object-export-search-tools");
+		await expect(searchTools).toBeVisible();
+		const bounds = await Promise.all(
+			[
+				searchTools.locator(".table-filter-input"),
+				searchTools.getByRole("button", { name: "Find objects on this page" }),
+			].map((control) => control.boundingBox()),
+		);
+		const [input, button] = bounds;
+		if (!input || !button) throw new Error("Missing search controls");
+		expect(input.x + input.width).toBeLessThanOrEqual(button.x);
+		const centerY = (rect: { y: number; height: number }) =>
+			rect.y + rect.height / 2;
+		expect(Math.abs(centerY(input) - centerY(button))).toBeLessThanOrEqual(1);
+		const view = card.getByRole("button", { name: "View ▾" });
+		await view.click();
+		await expect(
+			card.getByRole("button", { name: "Download 2 visible rows" }),
+		).toBeVisible();
+		await view.click();
 
 		const objectTable = page.locator("#objects-table");
 		const selectHeader = objectTable.locator("thead th").first();
@@ -2239,6 +2239,7 @@ test.describe("authenticated workspace", () => {
 					selectRight: selectBounds?.right ?? Number.POSITIVE_INFINITY,
 					topbarLeft: topbarBounds?.left ?? -1,
 					topbarRight: topbarBounds?.right ?? Number.POSITIVE_INFINITY,
+					utilitiesLeft: utilitiesBounds?.left ?? -1,
 					utilitiesRight: utilitiesBounds?.right ?? Number.POSITIVE_INFINITY,
 					viewportWidth: window.innerWidth,
 				};
@@ -2250,11 +2251,11 @@ test.describe("authenticated workspace", () => {
 			expect(layout.utilitiesRight).toBeLessThanOrEqual(layout.topbarRight);
 			expect(layout.selectLeft).toBeGreaterThanOrEqual(layout.resourceCardLeft);
 			expect(layout.selectRight).toBeLessThanOrEqual(layout.resourceCardRight);
-			if (width <= 1120) {
-				expect(layout.navigationTop).toBeGreaterThanOrEqual(
-					layout.identityBottom - 1,
-				);
-			}
+			// Keep the primary navigation on the identity row on tablet and desktop.
+			expect(layout.navigationTop).toBeLessThan(layout.identityBottom);
+			expect(layout.navigationRight).toBeLessThanOrEqual(
+				layout.utilitiesLeft + 1,
+			);
 		}
 
 		const topNavigation = page.locator(".topology-navigation--topbar");
