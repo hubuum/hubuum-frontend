@@ -26,7 +26,7 @@ vi.mock("@/lib/env", () => ({ getServerEnv: () => mocks.env }));
 
 const current = { origin: "https://first.test", revision: "first" };
 const check = {
-	version: "0.0.22",
+	version: "0.0.25",
 	compatibility: "supported",
 	warnings: [],
 	origin: "https://second.test",

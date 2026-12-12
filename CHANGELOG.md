@@ -8,6 +8,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Runtime settings show provider ownership, activation and replica availability.
+  Administrators can duplicate supported LDAP, OIDC and OAuth definitions into
+  disabled providers and review each change to sign-in before activation.
+  Scalar settings show effective limits inline and retain edits during revision
+  conflicts.
+
 - Project #6 runtime LDAP, OIDC and OAuth provider administration, non-activating
   identity/group previews and exact local-administrator-approved activation.
   Add runtime Treetop connection controls, deployment ownership/lock visibility,
@@ -25,6 +31,16 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Optional deployment-owned browser origin and registered BFF return-target
   settings. New authentication capabilities require the accepted project server;
   the declared released v0.0.22 compatibility target remains unchanged.
+- Support Server v0.0.25 OIDC ML-DSA signing algorithms and opt-in delegated
+  Keycloak access. Require the current local administrator password when a
+  security candidate assigns a deployment secret alias; keep it write-only.
+
+### Changed
+
+- Advance the unreleased Server compatibility target to v0.0.25 while preserving
+  the published Frontend v0.0.25 to Server v0.0.22 compatibility record.
+- Refresh application and development dependencies, Node.js, generated API
+  tooling, workflow actions and pinned container images.
 
 ### Fixed
 

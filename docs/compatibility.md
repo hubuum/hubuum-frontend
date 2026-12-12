@@ -5,7 +5,7 @@ should pin both components to explicit versions.
 
 | Frontend | Supported Hubuum Server | CI contract target |
 | --- | --- | --- |
-| `main` (unreleased) | `v0.0.22` | `ghcr.io/hubuum/hubuum-server:v0.0.22` |
+| `main` (unreleased) | `v0.0.25` | `ghcr.io/hubuum/hubuum-server:v0.0.25` |
 | `v0.0.25` | `v0.0.22` | `ghcr.io/hubuum/hubuum-server:v0.0.22` |
 | `v0.0.24` | `v0.0.21` | `ghcr.io/hubuum/hubuum-server:v0.0.21` |
 | `v0.0.23` | `v0.0.20` | `ghcr.io/hubuum/hubuum-server:v0.0.20` |
@@ -33,7 +33,10 @@ should pin both components to explicit versions.
 | `v0.0.1` | `v0.0.1` | `ghcr.io/hubuum/hubuum-server:v0.0.1` |
 
 Required checks use the immutable image for the selected compatibility target.
-For Frontend v0.0.25, it is
+For unreleased `main`, it is
+`ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`.
+
+For released Frontend v0.0.25, it is
 `ghcr.io/hubuum/hubuum-server:v0.0.22@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b`.
 
 For Frontend v0.0.24, it is
@@ -56,17 +59,21 @@ Existing environment-configured deployments retain their current behavior.
 ## Authentication project transport
 
 The `project/auth-support` BFF consumes the accepted server source and immutable
-images in [the source ledger](authentication-project-source.json). The clean
+images in [the source ledger](authentication-project-source.json). Its clean
 production transport matrix passed 102 checks across local accounts, verified
 LDAPS, real Keycloak ID-token/UserInfo and synthetic OAuth. The
 [sanitized qualification ledger](assets/authentication-qualification.json)
 records the source, compiled server, fixture and report hashes and exact checks.
 
-The released compatibility target remains v0.0.22; its full 110-check backend
-regression passes separately. These results qualify the server-side BFF transport.
-React login/setup and native real GitHub qualification remain separate deliveries
-under frontend #197/#198 and server #581. Register the exact BFF return target
-and retain verified TLS before enabling browser interactions; see
+Unreleased `main` now targets Server v0.0.25, whose published contract includes
+browser sign-in and approvals, security candidates and recovery, OIDC ML-DSA
+signatures, and opt-in delegated Keycloak access. The released Frontend v0.0.25
+target remains v0.0.22; this change does not rewrite its compatibility history.
+
+The v0.0.25 backend contract is pinned in CI; its full 110-check regression
+passes against the immutable image above. These checks qualify the backend
+contract, not the browser UI. Register the exact BFF return target and retain
+verified TLS before enabling browser interactions; see
 [session security](session-security.md#project-6-browser-authentication).
 
 ## Interactive session upgrade

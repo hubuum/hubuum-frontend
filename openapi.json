@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.0.22"
+    "version": "0.0.25"
   },
   "servers": [
     {
@@ -1198,8 +1198,18 @@
               }
             }
           },
+          "401": {
+            "description": "Administrator authentication failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "403": {
-            "description": "Local unscoped human administrator required",
+            "description": "A local unscoped administrator is required. Assigning a deployment secret alias also requires fresh authentication.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1210,6 +1220,16 @@
           },
           "412": {
             "description": "Settings revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Administrator password attempt limit reached",
             "content": {
               "application/json": {
                 "schema": {
@@ -2205,7 +2225,7 @@
         },
         "responses": {
           "200": {
-            "description": "Single-use session issuance using the original client binding",
+            "description": "Returns a session, credential approval or provider verification result according to the interaction purpose",
             "content": {
               "application/json": {
                 "schema": {
@@ -2856,7 +2876,7 @@
         "operationId": "getApiV1AuthMethods",
         "responses": {
           "200": {
-            "description": "Public password methods; interaction protocol version 1",
+            "description": "Available password and browser authentication methods and their capabilities",
             "content": {
               "application/json": {
                 "schema": {
@@ -3367,6 +3387,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -3432,6 +3455,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -3498,6 +3524,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -3577,6 +3606,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -3675,6 +3707,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -3898,6 +3933,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -4067,6 +4105,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -4171,6 +4212,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -4265,6 +4309,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -4353,6 +4400,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -4468,6 +4518,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -4636,6 +4689,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -4713,6 +4769,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -4870,6 +4929,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -5009,6 +5071,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -5129,6 +5194,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -5259,6 +5327,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -5327,6 +5398,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -5457,6 +5531,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -5524,6 +5601,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -5594,6 +5674,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -5683,6 +5766,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -5853,6 +5939,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -5938,6 +6027,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -7333,6 +7425,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -7719,6 +7814,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -7878,6 +7976,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -8019,6 +8120,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -8140,6 +8244,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -8700,6 +8807,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -8769,6 +8879,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -8900,6 +9013,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -8987,6 +9103,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -9349,6 +9468,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -9439,6 +9561,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -10892,6 +11017,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -11007,6 +11135,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -11107,6 +11238,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -11193,6 +11327,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -11273,6 +11410,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -11380,6 +11520,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -11550,6 +11693,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -12806,6 +12952,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -12946,6 +13095,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -13016,6 +13168,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       },
@@ -13113,6 +13268,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -13175,6 +13333,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -13237,6 +13398,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -14813,6 +14977,9 @@
         "security": [
           {
             "bearer_auth": []
+          },
+          {
+            "delegated_keycloak": []
           }
         ]
       }
@@ -19371,6 +19538,16 @@
               }
             }
           },
+          "403": {
+            "description": "Not an administrator or group member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Group not found",
             "content": {
@@ -19440,6 +19617,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an administrator or group member",
             "content": {
               "application/json": {
                 "schema": {
@@ -23264,6 +23451,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Credential import encryption key unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -25282,6 +25479,16 @@
           },
           "413": {
             "description": "Restore upload too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Restore staging capacity or rate limit reached",
             "content": {
               "application/json": {
                 "schema": {
@@ -29475,6 +29682,26 @@
           },
           "decision": {
             "$ref": "#/components/schemas/Decision"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DelegatedBearerPolicy": {
+        "type": "object",
+        "description": "Opt-in Keycloak resource-server policy for existing OIDC humans.",
+        "required": [
+          "audience",
+          "allowed_client_ids"
+        ],
+        "properties": {
+          "allowed_client_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "audience": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -37215,6 +37442,16 @@
           "client_id": {
             "type": "string"
           },
+          "delegated_bearer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DelegatedBearerPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "issuer": {
             "$ref": "#/components/schemas/AuthenticationEndpoint"
           },
@@ -37234,7 +37471,9 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OidcSigningAlgorithm"
-            }
+            },
+            "maxItems": 5,
+            "minItems": 1
           }
         }
       },
@@ -37242,7 +37481,10 @@
         "type": "string",
         "enum": [
           "RS256",
-          "ES256"
+          "ES256",
+          "ML-DSA-44",
+          "ML-DSA-65",
+          "ML-DSA-87"
         ]
       },
       "PaginationConfig": {
@@ -41482,7 +41724,7 @@
             "$ref": "#/components/schemas/SchemaProfileRequest"
           },
           "profile": {
-            "description": "Profiler 0.0.1 structural counts and document evidence. No scalar values are retained."
+            "description": "Structural counts and document evidence. No scalar values are retained."
           },
           "replay": {
             "description": "Validation of exactly the in-memory sample used for profiling, when a candidate exists."
@@ -42306,6 +42548,14 @@
               "group"
             ],
             "properties": {
+              "admin_password": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Fresh password of the acting local administrator when assigning a deployment secret alias.",
+                "writeOnly": true
+              },
               "expected_revision": {
                 "$ref": "#/components/schemas/ResourceRevision"
               },
@@ -42397,7 +42647,11 @@
             "type": "boolean"
           },
           "membership": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "local_only",
+              "complete"
+            ]
           },
           "provider_id": {
             "type": "string",
@@ -45366,6 +45620,12 @@
       "bearer_auth": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "delegated_keycloak": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Keycloak user access token for this API and an allowed calling client. Requires an enabled delegated bearer policy."
       },
       "interaction_secret": {
         "type": "apiKey",

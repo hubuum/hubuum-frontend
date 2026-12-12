@@ -3,9 +3,10 @@
  * Do not edit manually.
  * Hubuum REST API
  * OpenAPI documentation for the Hubuum REST service.
- * OpenAPI spec version: 0.0.22
+ * OpenAPI spec version: 0.0.25
  */
 import type { AuthenticationEndpoint } from './authenticationEndpoint';
+import type { DelegatedBearerPolicy } from './delegatedBearerPolicy';
 import type { OidcSigningAlgorithm } from './oidcSigningAlgorithm';
 import type { ProviderAdmission } from './providerAdmission';
 import type { ProviderClientAuthentication } from './providerClientAuthentication';
@@ -15,9 +16,14 @@ export interface OidcProviderDefinition {
   admission: ProviderAdmission;
   client_authentication: ProviderClientAuthentication;
   client_id: string;
+  delegated_bearer?: DelegatedBearerPolicy | null;
   issuer: AuthenticationEndpoint;
   membership: ProviderMembership;
   retain_refresh_tokens?: boolean;
   scopes: string[];
+  /**
+     * @minItems 1
+     * @maxItems 5
+     */
   signing_algorithms: OidcSigningAlgorithm[];
 }

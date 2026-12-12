@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Hubuum REST API
  * OpenAPI documentation for the Hubuum REST service.
- * OpenAPI spec version: 0.0.22
+ * OpenAPI spec version: 0.0.25
  */
 import type { FieldDiscoveryTruncation } from './fieldDiscoveryTruncation';
 import type { ProfileSuggestionStatus } from './profileSuggestionStatus';
@@ -15,7 +15,7 @@ export interface SchemaProfileReport {
   effective_sample_limit: number;
   findings: unknown[];
   options: SchemaProfileRequest;
-  /** Profiler 0.0.1 structural counts and document evidence. No scalar values are retained. */
+  /** Structural counts and document evidence. No scalar values are retained. */
   profile?: unknown;
   /** Validation of exactly the in-memory sample used for profiling, when a candidate exists. */
   replay?: unknown;

@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Hubuum REST API
  * OpenAPI documentation for the Hubuum REST service.
- * OpenAPI spec version: 0.0.22
+ * OpenAPI spec version: 0.0.25
  */
 import type { AuthorizationConnection } from './authorizationConnection';
 import type { ResourceRevision } from './resourceRevision';
@@ -12,6 +12,11 @@ import type { SecurityCandidateProviderRequest } from './securityCandidateProvid
 import type { SecurityConfigurationSource } from './securityConfigurationSource';
 
 export type SecurityCandidateRequest = {
+  /**
+     * Fresh password of the acting local administrator when assigning a deployment secret alias.
+     * @nullable
+     */
+  admin_password?: string | null;
   expected_revision: ResourceRevision;
   group: 'authentication';
   providers?: SecurityCandidateProviderRequest[];

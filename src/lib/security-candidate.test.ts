@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+	duplicateProvider,
+	providerDraft,
+	providerChangeSummary,
 	parseProviderSettings,
 	providerRequest,
 	providerTemplate,
@@ -9,12 +12,123 @@ import {
 
 describe("runtime provider settings", () => {
 	it.each(["ldap", "oidc", "oauth"] as const)(
+		"copies %s as a separate disabled identity and reviews its login impact",
+		(kind) => {
+			const source = {
+				provider_id: "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+				name: "employees",
+				kind,
+				source: "runtime" as const,
+				enabled: true,
+				available: true,
+				definition_mutable: true,
+				credential_configured: true,
+				runtime_definition: {
+					...providerTemplate(kind, "employees"),
+					...(kind !== "ldap" ? { client_id: "office" } : {}),
+				},
+			};
+			const original = providerDraft(source)!;
+			const copy = { ...duplicateProvider(source), name: "partners" };
+			expect(copy.providerId).toBeUndefined();
+			expect(copy.enabled).toBe(false);
+			expect(copy.adoptDeployment).toBe(false);
+			expect(
+				providerRequest(copy, { action: "reference", alias: "new-alias" }),
+			).toMatchObject({
+				name: "partners",
+				enabled: false,
+				source: "runtime",
+				configuration:
+					kind === "ldap"
+						? { scope: "partners", bind_password_ref: "new-alias" }
+						: { credential: { action: "reference", alias: "new-alias" } },
+			});
+			expect(() => providerRequest(copy, { action: "keep" })).toThrow(
+				"Supply a credential",
+			);
+			expect(providerChangeSummary([original], [original, copy])).toEqual([
+				"employees stays enabled.",
+				"Add partners as disabled. Copied from employees.",
+			]);
+		},
+	);
+	it("requires an actual copy projection from deployment and rejects secret-bearing projections", () => {
+		const source = {
+			name: "employees",
+			kind: "ldap",
+			source: "deployment" as const,
+			enabled: true,
+			available: true,
+			definition_mutable: false,
+			credential_configured: true,
+		};
+		expect(() => duplicateProvider(source)).toThrow("did not supply");
+		expect(() =>
+			duplicateProvider({
+				...source,
+				deployment_copy_definition: { bind_password_ref: "private" },
+			}),
+		).toThrow("write-only");
+		const copy = duplicateProvider({
+			...source,
+			deployment_copy_definition: {
+				url: "ldaps://office.example",
+				bind_dn: "cn=service",
+			},
+		});
+		expect(copy).toMatchObject({
+			copiedFrom: "employees",
+			name: "",
+			source: "runtime",
+			credentialAction: "reference",
+		});
+		expect(JSON.parse(copy.configurationText)).toEqual({
+			url: "ldaps://office.example",
+			bind_dn: "cn=service",
+		});
+	});
+	it.each(["ldap", "oidc", "oauth"] as const)(
 		"round-trips a %s non-secret settings template",
 		(kind) => {
 			const input = providerTemplate(kind, "company");
 			expect(parseProviderSettings(JSON.stringify(input))).toEqual(input);
 		},
 	);
+	it("accepts v0.0.25 OIDC signing algorithms and delegated access policy", () => {
+		const configuration = {
+			...providerTemplate("oidc", "company"),
+			client_id: "catalog-webapp",
+			signing_algorithms: [
+				"RS256",
+				"ES256",
+				"ML-DSA-44",
+				"ML-DSA-65",
+				"ML-DSA-87",
+			],
+			delegated_bearer: {
+				audience: "catalog-api",
+				allowed_client_ids: ["catalog-webapp"],
+			},
+		};
+		const draft: ProviderDraft = {
+			key: "oidc",
+			name: "company",
+			kind: "oidc",
+			source: "runtime",
+			enabled: false,
+			adoptDeployment: false,
+			configurationText: JSON.stringify(configuration),
+			credentialAction: "keep",
+		};
+
+		expect(providerRequest(draft, { action: "keep" })).toMatchObject({
+			configuration: {
+				signing_algorithms: configuration.signing_algorithms,
+				delegated_bearer: configuration.delegated_bearer,
+			},
+		});
+	});
 	it.each([
 		[{ action: "keep" }, {}],
 		[{ action: "clear" }, { bind_password: null, bind_password_ref: null }],
@@ -80,6 +194,24 @@ describe("runtime provider settings", () => {
 				expected_revision: 1,
 				providers: [],
 				verification_receipt: "fixture",
+			}).success,
+		).toBe(false);
+	});
+	it("accepts a write-only administrator password on authentication candidates only", () => {
+		const input = {
+			group: "authentication",
+			expected_revision: 1,
+			admin_password: "fixture-password",
+			providers: [],
+		};
+		expect(securityCandidateInput.parse(input)).toEqual(input);
+		expect(
+			securityCandidateInput.safeParse({
+				group: "authorization",
+				expected_revision: 1,
+				admin_password: "fixture-password",
+				backend: "local",
+				source: "runtime",
 			}).success,
 		).toBe(false);
 	});

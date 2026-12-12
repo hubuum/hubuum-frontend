@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Hubuum REST API
  * OpenAPI documentation for the Hubuum REST service.
- * OpenAPI spec version: 0.0.22
+ * OpenAPI spec version: 0.0.25
  */
 
 export type OidcSigningAlgorithm = typeof OidcSigningAlgorithm[keyof typeof OidcSigningAlgorithm];
@@ -12,4 +12,7 @@ export type OidcSigningAlgorithm = typeof OidcSigningAlgorithm[keyof typeof Oidc
 export const OidcSigningAlgorithm = {
   RS256: 'RS256',
   ES256: 'ES256',
+  'ML-DSA-44': 'ML-DSA-44',
+  'ML-DSA-65': 'ML-DSA-65',
+  'ML-DSA-87': 'ML-DSA-87',
 } as const;

@@ -47,7 +47,7 @@ describe("backend setup discovery", () => {
 			warnings: [],
 		});
 	});
-	it.each(["v0.0.22", "0.0.22+build.123"])(
+	it.each(["v0.0.25", "0.0.25+build.123"])(
 		"accepts release labels and build metadata: %s",
 		(version) => {
 			expect(
@@ -59,13 +59,14 @@ describe("backend setup discovery", () => {
 		},
 	);
 	it.each([
+		"0.0.22",
 		"0.0.21",
 		"0.0.23",
 		"1.0.0",
-		"0.0.22-rc.1",
-		"v0.0.22-5-gabcdef",
+		"0.0.25-rc.1",
+		"v0.0.25-5-gabcdef",
 		"main",
-		"0.0.22-dirty",
+		"0.0.25-dirty",
 	])(
 		"warns about unverified versions without claiming incompatibility: %s",
 		(version) => {
