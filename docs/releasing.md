@@ -127,7 +127,7 @@ backend version is intentionally raised.
 7. Check out that clean commit and run:
 
    ```sh
-   bash scripts/check-release-readiness.sh v0.0.25
+   bash scripts/check-release-readiness.sh v0.0.26
    ```
 
 ## Publish
@@ -135,8 +135,8 @@ backend version is intentionally raised.
 Create and push an annotated tag from the verified commit:
 
 ```sh
-git tag -a v0.0.25 -m "Hubuum Frontend v0.0.25"
-git push origin v0.0.25
+git tag -a v0.0.26 -m "Hubuum Frontend v0.0.26"
+git push origin v0.0.26
 ```
 
 The tag workflow rechecks dependency freshness and unresolved Dependabot pull

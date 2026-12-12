@@ -70,11 +70,8 @@ The tests use a unique key prefix and remove only their own records.
 
 ## Project #6 browser authentication
 
-These routes belong to `project/auth-support` and require the accepted project
-server. The existing local/LDAP password and rotating-session APIs remain
-available. Browser login and administrator controls are delivered in frontend
-issues #197/#198 above the accepted BFF #196 foundation. No project push
-publishes the stable website or container.
+Frontend v0.0.26 uses the browser authentication and provider administration
+APIs in Server v0.0.25. Local and LDAP password sign-in remain available.
 
 The BFF creates a purpose-bound interaction using its registered client
 `hubuum-frontend`. Hubuum owns upstream callbacks, provider requests and explicit
