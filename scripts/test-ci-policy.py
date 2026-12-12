@@ -197,6 +197,13 @@ class GateTests(unittest.TestCase):
     def test_docs_only_accepts_intentionally_skipped_code(self):
         policy.check_gate(self.jobs(), ["test"])
 
+    def test_code_only_accepts_skipped_markdown_after_code_passes(self):
+        jobs = self.jobs("true")
+        jobs["changes"]["outputs"]["markdown"] = "false"
+        jobs["markdown"]["result"] = "skipped"
+        jobs["test"]["result"] = "success"
+        policy.check_gate(jobs, ["test"])
+
     def test_code_requires_code_job_to_run(self):
         with self.assertRaises(ValueError):
             policy.check_gate(self.jobs("true"), ["test"])

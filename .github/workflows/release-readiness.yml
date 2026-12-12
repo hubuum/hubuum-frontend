@@ -82,18 +82,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify the exact commit passed main CI
+      - name: Verify the exact commit passed main CI and published its image
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          successful_runs="$(gh api -X GET \
+          run_id="$(gh api -X GET \
             "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
-            -f branch=main \
+            -f branch=main -f event=push \
             -f head_sha="$GITHUB_SHA" \
             -f status=success \
-            --jq '.total_count')"
-          if [[ "$successful_runs" -lt 1 ]]; then
+            --jq '.workflow_runs[0].id // empty')"
+          if [[ -z "$run_id" ]]; then
             echo "No successful main CI run found for $GITHUB_SHA." >&2
+            exit 1
+          fi
+          published="$(gh run view "$run_id" --repo "$GITHUB_REPOSITORY" --json jobs \
+            --jq 'any(.jobs[]; .name == "publish-main" and .conclusion == "success")')"
+          if [[ "$published" != true ]]; then
+            echo "Main CI run $run_id did not publish the image and chart for $GITHUB_SHA." >&2
             exit 1
           fi
