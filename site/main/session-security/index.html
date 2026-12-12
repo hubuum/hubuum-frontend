@@ -1533,12 +1533,14 @@
 
 
 <h1 id="interactive-sessions">Interactive sessions<a class="headerlink" href="#interactive-sessions" title="Permanent link">&para;</a></h1>
-<p>Frontend v0.0.22 requires the <code>/api/v1/auth</code> contract in Server v0.0.20.
+<p>Frontend v0.0.26 uses the <code>/api/v1/auth</code> contract in Server v0.0.25.
 Upgrade both components together and sign in again after deployment. No password
 is retained after login. Both credentials stay in the server-side Valkey record;
 the browser receives only the existing HttpOnly, SameSite session cookie.
 The generic BFF proxy blocks login and refresh paths, including encoded paths.
-Released-server credential-management flows require a fresh password approval.
+Credential changes require fresh approval. Local and LDAP accounts use a
+password. Eligible Keycloak accounts use browser approval. GitHub OAuth
+cannot supply this proof.
 Approvals are bound to the access credential that requested them; if rotation
 occurs before the approved write, obtain a new approval with the current session.</p>
 <p>Before an access token expires, the BFF atomically claims its credential generation
@@ -1588,11 +1590,8 @@ regressions against a disposable Valkey instance:</p>
 </code></pre></div>
 <p>The tests use a unique key prefix and remove only their own records.</p>
 <h2 id="project-6-browser-authentication">Project #6 browser authentication<a class="headerlink" href="#project-6-browser-authentication" title="Permanent link">&para;</a></h2>
-<p>These routes belong to <code>project/auth-support</code> and require the accepted project
-server. The existing local/LDAP password and rotating-session APIs remain
-available. Browser login and administrator controls are delivered in frontend
-issues #197/#198 above the accepted BFF #196 foundation. No project push
-publishes the stable website or container.</p>
+<p>Frontend v0.0.26 uses the browser authentication and provider administration
+APIs in Server v0.0.25. Local and LDAP password sign-in remain available.</p>
 <p>The BFF creates a purpose-bound interaction using its registered client
 <code>hubuum-frontend</code>. Hubuum owns upstream callbacks, provider requests and explicit
 user approval. The browser receives the public verification URL/code and a return
@@ -1680,7 +1679,7 @@ server fixture checkout, immutable image, Node 24 executable, provider profile
 <p>The LDAP profile provisions and verifies the directory through the server fixture;
 it qualifies hosted BFF login and fresh approval, while the dedicated browser
 candidate preview runs for OIDC/OAuth. This BFF driver does not establish React
-login/setup UI or native real GitHub acceptance; those remain part of server #581.</p>
+login or native GitHub sign-in. Those checks used separate builds.</p>
 <p>The clean-source production matrix passed <strong>102/102 checks</strong>: local 17, LDAPS 20,
 Keycloak ID-token 23, UserInfo 21 and synthetic OAuth 21. This includes actual
 Chromium cookie/storage/replay checks, response loss before cookie delivery,
@@ -1712,7 +1711,10 @@ verified TLS and no screenshots, traces or persistent browser profiles.</p>
 <h2 id="qualified-product-login-and-approval-ui">Qualified product login and approval UI<a class="headerlink" href="#qualified-product-login-and-approval-ui" title="Permanent link">&para;</a></h2>
 <p>The clean production UI source <code>d3fcef25660594bfeaccfd42296c36f238f42644</code> passed <strong>50/50</strong> checks across local accounts (7), LDAPS (9), synthetic OAuth (10), and both real disposable Keycloak ID-token/UserInfo profiles (12 each). The <a href="../assets/authentication-qualification.json">sanitized ledger</a> pins server #598, controller/report/image hashes and the compiled standalone tree. Credentials, callback query strings, browser profiles and traces are excluded.</p>
 <p>The UI fixture allows complete form interactions on a 30-second eligibility schedule, then explicitly waits past the next renewal. Concurrent OIDC tabs preserve separate frozen operations: approval creates one credential, denial creates none, and the ordinary session retains its principal after renewal. Callback denial may close the approval dialog and surface on the original operation form; poll-first denial may remain in the dialog. Temporary read-only eligibility responses use bounded fixture retries; protected writes never replay. Separate server protocol fixtures retain five-second refresh stress coverage.</p>
-<p>Browser UI #197 is accepted through PR #209, integration <code>09995e99197fd5ed496e16363cfa498831b00242</code>, after final CI, container and immutable candidate verification. This is implementing-agent acceptance, not independent approval. Provider administration #198 and the full native real GitHub/server #581 matrix remain separate required gates. Project integration does not promote main or stable.</p>
+<p><a href="https://github.com/hubuum/hubuum-frontend/pull/209">Browser login</a> and
+<a href="https://github.com/hubuum/hubuum-frontend/pull/210">provider administration</a>
+were tested separately. The <a href="https://github.com/hubuum/hubuum/issues/581#issuecomment-7063706082">qualification record</a>
+identifies the builds used for live GitHub sign-in.</p>
 <h2 id="runtime-security-administration">Runtime security administration<a class="headerlink" href="#runtime-security-administration" title="Permanent link">&para;</a></h2>
 <p>The fixed private BFF administrator routes enforce same-origin mutations,
 ordinary session ownership and administrator access. Candidate receipts remain
@@ -1766,8 +1768,6 @@ new login can fail because its audit snapshot consults the selected policy;
 use the server's documented offline <code>hubuum-admin --recover-security</code> procedure
 with privileged writes stopped across all replicas. Login is requalified after
 reconnect. No automatic authorization fallback is performed.</p>
-<p>Final frontend CI and immutable candidate acceptance are required before #198
-is completed. Native real GitHub and the full #581 matrix remain separate gates.</p>
 
 
 
