@@ -21,6 +21,8 @@ services:
         condition: service_healthy
     environment:
       HUBUUM_DATABASE_URL: postgres://hubuum:hubuum_password@postgres:5432/hubuum
+      HUBUUM_RUNTIME_SETTINGS_ENCRYPTION_KEY_REF: deployment
+      HUBUUM_RUNTIME_SETTINGS_KEY_DEPLOYMENT: ${HUBUUM_RUNTIME_SETTINGS_KEY_DEPLOYMENT:?set by the test script}
 
   hubuum:
     image: ${HUBUUM_COMPAT_BACKEND_IMAGE}
@@ -33,6 +35,8 @@ services:
       HUBUUM_CLIENT_ALLOWLIST: "*"
       HUBUUM_DATABASE_URL: postgres://hubuum:hubuum_password@postgres:5432/hubuum
       HUBUUM_LOGIN_RATE_LIMIT_ENABLED: "false"
+      HUBUUM_RUNTIME_SETTINGS_ENCRYPTION_KEY_REF: deployment
+      HUBUUM_RUNTIME_SETTINGS_KEY_DEPLOYMENT: ${HUBUUM_RUNTIME_SETTINGS_KEY_DEPLOYMENT:?set by the test script}
       HUBUUM_TOKEN_HASH_KEY: release-smoke-test-only-token-hash-key
 
   valkey:

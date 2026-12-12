@@ -796,12 +796,14 @@ Values above that maximum are rejected before saving.
 The form shows requested shared values when they differ from effective values
 because of a deployment ceiling. Source, revision, application status, and timing
 remain visible. Save sends only edited fields and the revision you loaded. If
-another administrator edited the group, reload and review the conflict before
-saving again. A successful commit does not promise every replica has applied it.
+another administrator edited the group, the editor fetches the latest revision
+and retains your edits. For each field changed by both administrators, choose
+**Keep my edit** or **Use saved value**, then save the reviewed changes. Fields
+limited by deployment show their saved request and effective value inline. A successful commit does not promise every replica has applied it.
 Expand **Effective values** to inspect the group's applied values or reload its
 settings. Reload replaces that group's draft with the latest server values.
 
-Discovery is part of the pinned Server v0.0.22 contract. Older servers without
+Discovery is part of the pinned Server v0.0.25 contract. Older servers without
 discovery retain read-only effective configuration; upgrade the server before
 using runtime editing.
 
@@ -822,9 +824,26 @@ LDAP uses its directory group attributes/rules. The server validates the complet
 definition. Deployment references remain deployment-owned; selecting runtime for
 one explicitly adopts its definition, subject to deployment locks.
 
+OIDC signing algorithms include RS256, ES256 and ML-DSA-44/65/87. Delegated
+Keycloak access is opt-in through the OIDC `delegated_bearer` policy, which must
+specify an audience and allowed client IDs; keep delegated access-token
+lifetimes at 15 minutes or less.
+
+The **Current sign-in providers** table lists each scope's owner, sign-in state
+and availability on the responding server. Servers with status-only discovery
+support inspection. On a candidate-capable server, **Duplicate** opens an
+independent, disabled runtime provider. Enter a unique login scope and any
+required credential. For LDAP, edit the directory URL, search base, filter or
+service bind DN directly. Advanced settings include attribute and group mappings.
+Server v0.0.25 offers **Duplicate** only for runtime providers. For a
+deployment-owned LDAP provider, create a new runtime definition and supply
+the credential separately. The review lists which scopes
+will be added, enabled or disabled and which will keep their current state.
+
 Credential actions are explicit: **Keep** preserves the configured credential,
 **Reference** selects a deployment secret alias, **Replace** writes a new encrypted
-credential, and **Clear** removes it. Aliases and replacement values use separate
+credential, and **Clear** removes it. Assigning a secret alias requires the
+current local administrator password. Aliases and replacement values use separate
 write-only inputs, clear when captured for submission and never appear in review.
 Stored secrets and aliases cannot be retrieved. LDAP anonymous bind also requires
 removing its service-bind DN when clearing the credential. Encryption root keys, trusted
@@ -868,7 +887,7 @@ source history.
 
 ## Project #6 sign-in and approvals
 
-The `project/auth-support` interface uses the configured server's provider choices.
+The sign-in page lists the methods offered by your server.
 Choose your account's provider. Local and LDAP accounts keep their password form;
 for a browser provider, copy the displayed code and open the authentication page
 in its new tab. Enter the code, sign in and review the identity and request before
@@ -895,9 +914,9 @@ stored in browser storage. Explicit one-time API-token creation retains its
 existing reveal-and-dismiss interface.
 
 See [session security](session-security.md#project-6-browser-authentication) for
-registered return targets, verified TLS and deployment requirements. Provider
-administration is delivered separately under frontend #198. These project
-features do not change the released server compatibility target.
+registered return targets, verified TLS and deployment requirements. See
+[runtime security administration](session-security.md#runtime-security-administration)
+for provider verification and activation.
 
 Runtime Treetop activation preserves the configured local accounts. While the
 remote policy service is unavailable, privileged access fails closed; new login

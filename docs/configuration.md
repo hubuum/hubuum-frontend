@@ -38,7 +38,7 @@ The setup page and API never disclose either kind of key.
 The frontend checks `/readyz`, `/api-doc/openapi.json`, and `/api/v1/config`
 from its own network. It verifies Hubuum's API identity, required session
 operations, public configuration, and the supported release in
-[compatibility](compatibility.md). Currently this is Server `v0.0.22`.
+[compatibility](compatibility.md). Frontend `v0.0.26` targets Server `v0.0.25`.
 Optional `v` prefixes and build metadata are accepted. Other releases,
 prereleases, Git development descriptions, and unknown versions show
 **Compatibility not verified** and require an explicit **continue anyway**

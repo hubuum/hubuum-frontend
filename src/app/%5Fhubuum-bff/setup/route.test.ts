@@ -36,7 +36,7 @@ vi.mock("@/lib/valkey", () => ({
 
 const document = {
 	openapi: "3.1.0",
-	info: { title: "Hubuum REST API", version: "0.0.22" },
+	info: { title: "Hubuum REST API", version: "0.0.25" },
 	paths: {
 		"/api/v1/auth/login": { post: {} },
 		"/api/v1/auth/refresh": { post: {} },
@@ -129,7 +129,7 @@ describe("one-time installation setup", () => {
 		expect(checked.status).toBe(200);
 		expect(await checked.json()).toEqual({
 			origin: "https://hubuum.test",
-			version: "0.0.22",
+			version: "0.0.25",
 			compatibility: "supported",
 			warnings: [],
 			saved: false,

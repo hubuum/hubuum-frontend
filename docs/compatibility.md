@@ -5,7 +5,8 @@ should pin both components to explicit versions.
 
 | Frontend | Supported Hubuum Server | CI contract target |
 | --- | --- | --- |
-| `main` (unreleased) | `v0.0.22` | `ghcr.io/hubuum/hubuum-server:v0.0.22` |
+| `main` (unreleased) | `v0.0.25` | `ghcr.io/hubuum/hubuum-server:v0.0.25` |
+| `v0.0.26` | `v0.0.25` | `ghcr.io/hubuum/hubuum-server:v0.0.25` |
 | `v0.0.25` | `v0.0.22` | `ghcr.io/hubuum/hubuum-server:v0.0.22` |
 | `v0.0.24` | `v0.0.21` | `ghcr.io/hubuum/hubuum-server:v0.0.21` |
 | `v0.0.23` | `v0.0.20` | `ghcr.io/hubuum/hubuum-server:v0.0.20` |
@@ -33,7 +34,10 @@ should pin both components to explicit versions.
 | `v0.0.1` | `v0.0.1` | `ghcr.io/hubuum/hubuum-server:v0.0.1` |
 
 Required checks use the immutable image for the selected compatibility target.
-For Frontend v0.0.25, it is
+For Frontend v0.0.26 and `main`, it is
+`ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`.
+
+For released Frontend v0.0.25, it is
 `ghcr.io/hubuum/hubuum-server:v0.0.22@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b`.
 
 For Frontend v0.0.24, it is
@@ -55,18 +59,22 @@ Existing environment-configured deployments retain their current behavior.
 
 ## Authentication project transport
 
-The `project/auth-support` BFF consumes the accepted server source and immutable
-images in [the source ledger](authentication-project-source.json). The clean
+The original authentication tests used the server source and immutable
+images in [the source ledger](authentication-project-source.json). Its clean
 production transport matrix passed 102 checks across local accounts, verified
 LDAPS, real Keycloak ID-token/UserInfo and synthetic OAuth. The
 [sanitized qualification ledger](assets/authentication-qualification.json)
 records the source, compiled server, fixture and report hashes and exact checks.
 
-The released compatibility target remains v0.0.22; its full 110-check backend
-regression passes separately. These results qualify the server-side BFF transport.
-React login/setup and native real GitHub qualification remain separate deliveries
-under frontend #197/#198 and server #581. Register the exact BFF return target
-and retain verified TLS before enabling browser interactions; see
+Frontend v0.0.26 targets Server v0.0.25, whose published contract includes
+browser sign-in and approvals, security candidates and recovery, OIDC ML-DSA
+signatures, and opt-in delegated Keycloak access. The released Frontend v0.0.25
+target remains v0.0.22; this change does not rewrite its compatibility history.
+
+The v0.0.25 backend contract is pinned in CI; its full 110-check regression
+passes against the immutable image above. These checks qualify the backend
+contract, not the browser UI. Register the exact BFF return target and retain
+verified TLS before enabling browser interactions; see
 [session security](session-security.md#project-6-browser-authentication).
 
 ## Interactive session upgrade
@@ -116,12 +124,12 @@ examples. Hydration is included in the declared Server v0.0.20 baseline.
 
 ## Released contract
 
-Frontend v0.0.25 bundles the complete 272-operation, 431-schema OpenAPI contract
-from Server v0.0.22. Administrator runtime forms discover field types, labels,
+Frontend v0.0.26 bundles the 291-operation, 485-schema OpenAPI contract
+from Server v0.0.25. Administrator runtime forms discover field types, labels,
 help, units, limits, and enum explanations from the server. Partial edits carry
 the loaded revision, preserve unedited fields, and never retry a conflict
-automatically. Unknown scalar fields remain usable; unsupported schemas and
-specialized authentication workflows remain read-only. Historical contracts
+automatically. Unknown scalar fields remain usable; unsupported schemas remain read-only.
+Specialized authentication workflows use separate controls. Historical contracts
 remain in [compatibility history](compatibility-evidence.md).
 
 ## History integration in v0.0.23
@@ -143,18 +151,17 @@ for completed local checks and the remaining publication gates.
 
 ## Before upgrading
 
-Upgrade to Server v0.0.22 before Frontend v0.0.25. Stop older API and worker
-processes, apply its migrations and role grants during a quiet period, then
-start matching API, worker, template-worker, and restore-executor binaries.
-Provide writable temporary disk for backup and restore spooling. Keep a
-pre-upgrade snapshot and matching binaries for rollback; complete or expire
-staged restores before reverting their storage migration. Backup output remains
-format 10 and restore input supports formats 6–10. Follow the
-[server deployment guide](https://hubuum.github.io/hubuum/v0.0.22/deployment/)
-and [backup compatibility](https://hubuum.github.io/hubuum/v0.0.22/backup-restore/).
-Review template fuel limits and rendered output for the server's MiniJinja 3.1
-changes. Runtime query-observation ownership replaces the removed override API;
-upgrade all server replicas together so later edits apply consistently.
+Upgrade to Server v0.0.25 before Frontend v0.0.26. Stop API and worker
+replicas, back up the database and private configuration, and keep the
+deployment encryption key. Apply the offline migrations and reconcile grants
+before restarting matching binaries. Begin new interactions after the upgrade.
+For rollback, restore the pre-upgrade snapshot and matching configuration.
+See [server upgrade and recovery](https://hubuum.github.io/hubuum/v0.0.25/security_candidates/#upgrade-and-recovery).
+
+Register the exact browser return address, check the public origin and keep
+Valkey private. Server v0.0.25 supplies copyable definitions for runtime
+providers only. Deployment-owned LDAP definitions cannot be duplicated on
+this version.
 
 Upgrades from before Frontend v0.0.22 also require the rotating-session migration,
 clearing old BFF sessions, and signing in again. PATs and service credentials

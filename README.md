@@ -4,8 +4,14 @@ The browser interface for Hubuum: browse inventory, manage relationships, run
 reports, and administer access. Server-side sessions keep Hubuum bearer tokens
 out of the browser.
 
-Frontend **v0.0.25** (November 9, 2026) targets Hubuum Server **v0.0.22**
-and includes the Next.js 16.4.6 maintenance update.
+Frontend **v0.0.26** (December 12, 2026) targets Hubuum Server **v0.0.25**.
+Sign in through Keycloak or GitHub, approve privileged operations with a
+supported provider and manage sign-in providers from Configuration.
+
+**Upgrade the server and workers first.** Back up the database and private
+configuration before the offline migration. Review the
+[upgrade steps](docs/compatibility.md#before-upgrading) and register the
+browser return address before enabling external sign-in.
 
 Edit runtime configuration through forms built from the server's catalogue.
 Labels, explanations, bounds, units, and enum-choice help come from the server;
@@ -21,14 +27,14 @@ sign-in again. See
 
 Read [compatibility](docs/compatibility.md) before pairing other releases.
 
-[Documentation](https://hubuum.github.io/hubuum-frontend/) · [Releases](https://github.com/hubuum/hubuum-frontend/releases/tag/v0.0.25) · [Hubuum ecosystem](https://hubuum.github.io/)
+[Documentation](https://hubuum.github.io/hubuum-frontend/) · [Releases](https://github.com/hubuum/hubuum-frontend/releases/tag/v0.0.26) · [Hubuum ecosystem](https://hubuum.github.io/)
 
 ## Quick start
 
 Download the versioned Compose archive and follow the complete
 [Compose quick start](docs/quickstart-compose.md). It runs the frontend and
 Valkey against an existing Hubuum server. For a complete server/frontend stack,
-use the [single-host installer](https://hubuum.github.io/hubuum/v0.0.22/deployment/).
+use the [single-host installer](https://hubuum.github.io/hubuum/v0.0.25/deployment/).
 
 Developers should use [local development](docs/development.md); browser users
 should start with [Atlas](docs/example-dataset.md) and the
@@ -50,21 +56,18 @@ saved connections in **Configuration → Connection**; persistence uses Valkey.
 
 ## Release artifacts
 
-Release v0.0.25 provides Linux AMD64/ARM64 images, a Helm chart, and a
+Release v0.0.26 provides Linux AMD64/ARM64 images, a Helm chart, and a
 checksum-protected Compose archive pinned to the image digest. The image is
-`ghcr.io/hubuum/hubuum-frontend:v0.0.25`; the Helm chart is
-`oci://ghcr.io/hubuum/charts/hubuum-frontend:0.0.25`.
+`ghcr.io/hubuum/hubuum-frontend:v0.0.26`; the Helm chart is
+`oci://ghcr.io/hubuum/charts/hubuum-frontend:0.0.26`.
 See [deployment](docs/deployment.md) and [release evidence](docs/compatibility.md).
 
-## Authentication project
+## External authentication
 
-Project [#6](https://github.com/orgs/hubuum/projects/6) uses the dedicated
-`project/auth-support` integration branch. New browser interactions and runtime
-provider setup consume the checksum-pinned project server in the
-[source ledger](docs/authentication-project-source.json). The released v0.0.25
-compatibility statement above remains unchanged. BFF delivery, login controls,
-and provider administration have separate acceptance gates; see
-[session security](docs/session-security.md#project-6-browser-authentication).
+The server handles provider credentials and the frontend keeps your session
+in Valkey. See [browser sign-in](docs/user-guide.md#project-6-sign-in-and-approvals)
+and [session security](docs/session-security.md#project-6-browser-authentication)
+for setup and recovery.
 
 ## Features
 
@@ -74,8 +77,7 @@ tasks, and manage authorized workflows. See the [browser guide](docs/user-guide.
 Field discovery preserves literal property names, array paths, computed sources,
 sampling bounds, and evaluation errors. Suggestions explain their findings and
 remain separate from the active class policy. Expired reports and lost access
-have explicit recovery paths. Upgrade the server to v0.0.22 first; application
-dependencies, GitHub Actions, and Orval are reviewed together for this release.
+have explicit recovery paths.
 
 <!-- markdownlint-disable-next-line MD033 -->
 <span id="what-is-scaffolded"></span>
@@ -104,6 +106,6 @@ dependencies, GitHub Actions, and Orval are reviewed together for this release.
 | <span id="documentation-only-ci"></span>Documentation-only CI | [Guide](docs/development.md#documentation-only-ci) |
 | <span id="deployment-notes-okd"></span>Deployment notes (OKD) | [Guide](docs/deployment.md#deployment-notes-okd) |
 | <span id="container-and-helm-publishing"></span>Container and Helm publishing | [Guide](docs/deployment.md#container-and-helm-publishing) |
-| <span id="important-caveat"></span>Query support | [Server query reference](https://hubuum.github.io/hubuum/v0.0.22/querying/) |
+| <span id="important-caveat"></span>Query support | [Server query reference](https://hubuum.github.io/hubuum/v0.0.25/querying/) |
 
 <!-- markdownlint-enable MD033 -->
