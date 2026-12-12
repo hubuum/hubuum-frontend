@@ -5,6 +5,9 @@ compose_file="docker-compose.release-smoke.yml"
 project="${HUBUUM_RELEASE_SMOKE_PROJECT:-hubuum-frontend-release-smoke}"
 port="${HUBUUM_FRONTEND_TEST_PORT:-13000}"
 base_url="http://127.0.0.1:${port}"
+runtime_settings_key="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"
+export HUBUUM_RUNTIME_SETTINGS_KEY_DEPLOYMENT="base64:${runtime_settings_key}"
+unset runtime_settings_key
 cookies="$(mktemp)"
 
 cleanup() {
