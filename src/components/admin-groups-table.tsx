@@ -3,10 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { RecordFacts, useWorkbenchRows } from "@/components/workbench-panel";
 import { CreateModal } from "@/components/create-modal";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
 import { TableExportMenu } from "@/components/table-export-menu";
 import { TablePagination } from "@/components/table-pagination";
+import { matchesFreeTextSearch } from "@/lib/resource-search";
 import { useConfirm } from "@/lib/confirm-context";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import {
@@ -111,20 +113,36 @@ export function AdminGroupsTable() {
 		queryKey: ["admin-groups", pagination.cursor, pagination.limit],
 		queryFn: () => fetchGroups(pagination.limit, pagination.cursor),
 	});
-	const groups = query.data?.groups ?? [];
-	const groupIdsKey = groups.map((group) => group.id).join(",");
+	const [needle, setNeedle] = useState("");
+	const groups = useMemo(
+		() =>
+			(query.data?.groups ?? []).filter((group) =>
+				matchesFreeTextSearch(
+					needle,
+					String(group.id),
+					group.groupname,
+					normalizeIdentityScope(group.identity_scope),
+					group.description,
+					group.managed_by ?? "local",
+				),
+			),
+		[query.data?.groups, needle],
+	);
+	const inspector = useWorkbenchRows(groups, "Group");
+	const pageGroups = query.data?.groups ?? [];
+	const groupIdsKey = pageGroups.map((group) => group.id).join(",");
 	const memberCountsQuery = useQuery({
 		queryKey: ["admin-group-member-counts", groupIdsKey],
 		queryFn: async () => {
 			const counts = await Promise.all(
-				groups.map(async (group) => {
+				pageGroups.map(async (group) => {
 					const count = await fetchGroupMemberCount(group.id);
 					return [group.id, count] as const;
 				}),
 			);
 			return Object.fromEntries(counts) as Record<number, number>;
 		},
-		enabled: groups.length > 0,
+		enabled: pageGroups.length > 0,
 	});
 	const createMutation = useMutation({
 		mutationFn: async (payload: ScopedNewGroup) => {
@@ -280,16 +298,15 @@ export function AdminGroupsTable() {
 		);
 	}, [selectableGroups, selectedGroupIds.length]);
 
-	const resourceSummary =
-		query.data
-			? buildResourceSummary({
-					loaded: groups.length,
-					selected: selectedGroupIds.length,
-					total: query.data.totalCount,
-				})
-			: query.isLoading
-				? buildResourceSummary({ status: "Loading…" })
-				: [];
+	const resourceSummary = query.data
+		? buildResourceSummary({
+				loaded: groups.length,
+				selected: selectedGroupIds.length,
+				total: query.data.totalCount,
+			})
+		: query.isLoading
+			? buildResourceSummary({ status: "Loading…" })
+			: [];
 
 	function onSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -433,6 +450,13 @@ export function AdminGroupsTable() {
 						createLabel="New group"
 					/>
 					<div className="table-tools">
+						<input
+							type="search"
+							aria-label="Find groups on this page"
+							placeholder="Find on this page"
+							value={needle}
+							onChange={(event) => setNeedle(event.target.value)}
+						/>
 						<TableExportMenu view={exportView} compact />
 						<button
 							type="button"
@@ -457,65 +481,93 @@ export function AdminGroupsTable() {
 					</div>
 				) : null}
 
-				<div className="table-wrap">
-					<table>
-						<thead>
-							<tr>
-								<th className="check-col">
-									<input
-										type="checkbox"
-										aria-label="Select all groups"
-										checked={allSelected}
-										onChange={(event) => toggleAllGroups(event.target.checked)}
-									/>
-								</th>
-								<th>ID</th>
-								<th>Scope</th>
-								<th>Group name</th>
-								<th>Managed by</th>
-								<th>Description</th>
-								<th>Members</th>
-								<th>Created</th>
-								<th>Updated</th>
-							</tr>
-						</thead>
-						<tbody>
-							{groups.map((group) => (
-								<tr key={group.id}>
-									<td className="check-col">
+				{needle && groups.length === 0 && (
+					<p className="muted" role="status">
+						No matches on this page.
+					</p>
+				)}
+				<div className="workbench-split">
+					<div className="table-wrap">
+						<table>
+							<thead>
+								<tr>
+									<th className="check-col">
 										<input
 											type="checkbox"
-											aria-label={`Select group ${group.groupname}`}
-											checked={selectedGroupIds.includes(group.id)}
-											disabled={isProviderManagedGroup(group)}
+											aria-label="Select all groups"
+											checked={allSelected}
 											onChange={(event) =>
-												toggleGroup(group.id, event.target.checked)
+												toggleAllGroups(event.target.checked)
 											}
 										/>
-									</td>
-									<td>{group.id}</td>
-									<td>{normalizeIdentityScope(group.identity_scope)}</td>
-									<td>
-										<Link
-											className="row-link"
-											href={`/admin/groups/${group.id}`}
-										>
-											{group.groupname}
-										</Link>
-									</td>
-									<td>{group.managed_by ?? "local"}</td>
-									<td>{group.description || "-"}</td>
-									<td>
-										{memberCountsQuery.isLoading
-											? "…"
-											: (memberCountsQuery.data?.[group.id] ?? 0)}
-									</td>
-									<td>{new Date(group.created_at).toLocaleString()}</td>
-									<td>{new Date(group.updated_at).toLocaleString()}</td>
+									</th>
+									<th>ID</th>
+									<th>Scope</th>
+									<th>Group name</th>
+									<th>Managed by</th>
+									<th>Description</th>
+									<th>Members</th>
+									<th>Created</th>
+									<th>Updated</th>
 								</tr>
-							))}
-						</tbody>
-					</table>
+							</thead>
+							<tbody>
+								{groups.map((group) => (
+									<tr
+										key={group.id}
+										data-inspecting={
+											inspector.current?.id === group.id || undefined
+										}
+									>
+										<td className="check-col">
+											<input
+												type="checkbox"
+												aria-label={`Select group ${group.groupname}`}
+												checked={selectedGroupIds.includes(group.id)}
+												disabled={isProviderManagedGroup(group)}
+												onChange={(event) =>
+													toggleGroup(group.id, event.target.checked)
+												}
+											/>
+										</td>
+										<td>{group.id}</td>
+										<td>{normalizeIdentityScope(group.identity_scope)}</td>
+										<td>
+											{inspector.trigger(group, group.groupname)}
+											<Link
+												className="row-link"
+												href={`/admin/groups/${group.id}`}
+											>
+												{group.groupname}
+											</Link>
+										</td>
+										<td>{group.managed_by ?? "local"}</td>
+										<td>{group.description || "-"}</td>
+										<td>
+											{memberCountsQuery.isLoading
+												? "…"
+												: (memberCountsQuery.data?.[group.id] ?? 0)}
+										</td>
+										<td>{new Date(group.created_at).toLocaleString()}</td>
+										<td>{new Date(group.updated_at).toLocaleString()}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+					{inspector.panel((group) => (
+						<RecordFacts
+							name={group.groupname}
+							href={`/admin/groups/${group.id}`}
+							facts={{
+								Scope: normalizeIdentityScope(group.identity_scope),
+								"Managed by": group.managed_by ?? "local",
+								Members: memberCountsQuery.data?.[group.id],
+								Description: group.description,
+								Created: new Date(group.created_at).toLocaleString(),
+							}}
+						></RecordFacts>
+					))}
 				</div>
 				{query.data &&
 				(query.data.nextCursor ||
@@ -532,7 +584,7 @@ export function AdminGroupsTable() {
 							pagination.goToPrevPage(query.data?.prevCursor ?? undefined)
 						}
 						onFirstPage={pagination.goToFirstPage}
-						currentCount={groups.length}
+						currentCount={query.data.groups.length}
 						totalCount={query.data.totalCount}
 					/>
 				) : null}

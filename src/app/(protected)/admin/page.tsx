@@ -1,107 +1,79 @@
 import Link from "next/link";
 
+const areas = [
+	{
+		title: "Identity & Access",
+		links: [
+			["Users", "/admin/users", "Profiles, memberships and tokens"],
+			["Groups", "/admin/groups", "Members and access boundaries"],
+			[
+				"Service accounts",
+				"/admin/service-accounts",
+				"Automation and scoped tokens",
+			],
+			[
+				"Security",
+				"/admin/security",
+				"Login protection, settings and access checks",
+			],
+		],
+	},
+	{
+		title: "Operations",
+		links: [
+			["Events", "/admin/events", "Delivery health, retries and subscriptions"],
+			[
+				"Remote targets",
+				"/admin/remote-targets",
+				"Outbound actions for inventory",
+			],
+			[
+				"Backup & restore",
+				"/admin/backups",
+				"Create a backup or validate a restore",
+			],
+			[
+				"Background tasks",
+				"/tasks?scope=all",
+				"All visible tasks and their progress",
+			],
+		],
+	},
+	{
+		title: "System",
+		links: [
+			[
+				"Configuration",
+				"/admin/configuration",
+				"Runtime policies and effective settings",
+			],
+			[
+				"Query usage",
+				"/classes",
+				"Choose a class to inspect workload and declarations",
+			],
+			["Statistics", "/statistics", "Inventory, database and task counts"],
+			["Audit", "/audit", "Changes by actor, entity and time"],
+		],
+	},
+] as const;
+
 export default function AdminLandingPage() {
 	return (
 		<section className="stack">
-			<header>
-				<p className="eyebrow">Admin</p>
-				<h2>Identity & Access</h2>
-			</header>
-
-			<div className="grid cols-2">
-				<article className="card stack">
-					<h3>Query usage</h3>
-					<p className="muted">
-						Open a class and choose Query usage to manage declarations, analyze
-						workload evidence, and inspect native resource ownership.
-					</p>
-					<Link className="link-chip" href="/classes">
-						Browse classes
-					</Link>
-				</article>
-				<article className="card stack">
-					<h3>Users</h3>
-					<p className="muted">
-						Browse user accounts, check memberships, and inspect issued tokens.
-					</p>
-					<Link className="link-chip" href="/admin/users">
-						Open users
-					</Link>
-				</article>
-
-				<article className="card stack">
-					<h3>Groups</h3>
-					<p className="muted">
-						Review groups, manage memberships, and track authorization
-						boundaries.
-					</p>
-					<Link className="link-chip" href="/admin/groups">
-						Open groups
-					</Link>
-				</article>
-
-				<article className="card stack">
-					<h3>Service accounts</h3>
-					<p className="muted">
-						Manage non-human principals for automation and scoped token access.
-					</p>
-					<Link className="link-chip" href="/admin/service-accounts">
-						Open service accounts
-					</Link>
-				</article>
-
-				<article className="card stack">
-					<h3>Security</h3>
-					<p className="muted">
-						Release login lockouts, manage principal settings, and inspect
-						effective collection permissions.
-					</p>
-					<Link className="link-chip" href="/admin/security">
-						Open security
-					</Link>
-				</article>
-
-				<article className="card stack">
-					<h3>Remote targets</h3>
-					<p className="muted">
-						Define outbound actions users can invoke from collections, classes,
-						and objects.
-					</p>
-					<Link className="link-chip" href="/admin/remote-targets">
-						Open remote targets
-					</Link>
-				</article>
-
-				<article className="card stack">
-					<h3>Events</h3>
-					<p className="muted">
-						Inspect event delivery health, failed deliveries, and retry actions.
-					</p>
-					<Link className="link-chip" href="/admin/events">
-						Open events
-					</Link>
-				</article>
-
-				<article className="card stack">
-					<h3>Configuration</h3>
-					<p className="muted">
-						Inspect the server&apos;s redacted effective runtime configuration.
-					</p>
-					<Link className="link-chip" href="/admin/configuration">
-						Open configuration
-					</Link>
-				</article>
-
-				<article className="card stack">
-					<h3>Backup &amp; restore</h3>
-					<p className="muted">
-						Create downloadable backups or stage and confirm a full-system
-						restore.
-					</p>
-					<Link className="link-chip" href="/admin/backups">
-						Open backup &amp; restore
-					</Link>
-				</article>
+			<h1>Administration</h1>
+			<div className="admin-directory">
+				{areas.map(({ title, links }) => (
+					<section key={title}>
+						<h2>{title}</h2>
+						{links.map(([label, href, description]) => (
+							<Link key={href} href={href} prefetch={false}>
+								<strong>{label}</strong>
+								<span>{description}</span>
+							</Link>
+						))}
+					</section>
+				))}
 			</div>
 		</section>
 	);

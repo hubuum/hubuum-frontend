@@ -348,13 +348,19 @@ test("large object graphs exclude the root class by default and support zoom, se
 	await expect(
 		page.getByRole("button", { name: /Inspect Same class peer/ }),
 	).toBeAttached();
-	await page.getByText("Direct relations (401)", { exact: true }).click();
+	const relations = page.getByText("Direct relations (401)", { exact: true });
+	await relations.click();
 	await expect(
 		page
 			.getByRole("table", { name: "Direct neighborhood relations" })
 			.getByRole("row"),
 	).toHaveCount(51);
 	await page.setViewportSize({ width: 390, height: 844 });
+	await relations.focus();
+	await page.keyboard.press("Tab");
+	await expect(
+		page.getByRole("region", { name: "Direct neighborhood relations" }),
+	).toBeFocused();
 	expect(
 		await page.evaluate(
 			() => document.documentElement.scrollWidth <= innerWidth,

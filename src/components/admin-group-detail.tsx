@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { TableExportMenu } from "@/components/table-export-menu";
 import { TablePagination } from "@/components/table-pagination";
@@ -552,7 +553,7 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 	};
 
 	return (
-		<section className="stack">
+		<section className="stack identity-workbench">
 			<header className="detail-identity">
 				<div className="scope-heading">
 					<h2>
@@ -811,6 +812,7 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 					/>
 				) : null}
 			</section>
+			<WorkbenchDivider label="Resize profile and tools" leftRem={22} />
 		</section>
 	);
 }

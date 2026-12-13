@@ -20,7 +20,7 @@ export default async function AboutPage() {
 	const serverVersion = await fetchServerVersion(correlationId);
 
 	return (
-		<section className="stack">
+		<section className="stack about-workbench">
 			<header>
 				<h2>About Hubuum</h2>
 				<p className="muted">

@@ -11,6 +11,9 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
+import { useWorkbenchView } from "@/lib/use-workbench";
+import { useTaskInspector } from "@/components/task-inspector";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import {
 	GuidedFlowContinue,
@@ -123,7 +126,13 @@ function formatTaskProgress(task: TaskRecord): string {
 	return `${task.progress.processed_items} / ${task.progress.total_items} (${percent}%)`;
 }
 
-function ImportTasksTable({ tasks }: { tasks: readonly TaskRecord[] }) {
+function ImportTasksTable({
+	tasks,
+	inspector,
+}: {
+	tasks: readonly TaskRecord[];
+	inspector: ReturnType<typeof useTaskInspector>;
+}) {
 	return (
 		<div className="table-wrap">
 			<table>
@@ -138,8 +147,12 @@ function ImportTasksTable({ tasks }: { tasks: readonly TaskRecord[] }) {
 				</thead>
 				<tbody>
 					{tasks.map((task) => (
-						<tr key={task.id}>
+						<tr
+							key={task.id}
+							data-inspecting={inspector.current?.id === task.id || undefined}
+						>
 							<td>
+								{inspector.trigger(task, `task #${task.id}`)}
 								<Link className="row-link" href={`/tasks/${task.id}`}>
 									Import #{task.id}
 								</Link>
@@ -212,6 +225,7 @@ export function ImportsWorkspace({
 	const searchParams = useSearchParams();
 	const currentUserId = useCurrentUserId(currentUsername);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
+	const fileSequence = useRef(0);
 	const [fileName, setFileName] = useState("");
 	const [parsedImport, setParsedImport] = useState<ImportFilePayload | null>(
 		null,
@@ -270,6 +284,9 @@ export function ImportsWorkspace({
 	const previousImports = importTasks
 		.filter((task) => isTerminalTaskStatus(task.status))
 		.slice(0, 10);
+	const inspector = useTaskInspector([...activeImports, ...previousImports]);
+	const { view, save } = useWorkbenchView();
+	const wide = view.wide ?? false;
 	const isExistingCollectionMode = collectionMode === "existing_override";
 	const requiresTargetCollection = collectionMode !== "file";
 	const requiresCollectionDescription = collectionMode === "create_override";
@@ -456,19 +473,17 @@ export function ImportsWorkspace({
 		},
 	});
 
-	async function handleFileChange(event: FormEvent<HTMLInputElement>) {
-		const file = event.currentTarget.files?.[0];
-		event.currentTarget.value = "";
-
-		if (!file) {
-			return;
-		}
-
+	async function loadFile(file?: File) {
+		if (!file) return;
+		const sequence = ++fileSequence.current;
+		setParsedImport(null);
+		setParseError(null);
+		setFileName(file.name);
 		try {
 			const text = await file.text();
+			if (sequence !== fileSequence.current) return;
 			const payload = normalizeImportPayload(JSON.parse(text));
 			setParsedImport(payload);
-			setFileName(file.name);
 			setDryRun(Boolean(payload.dry_run));
 			setAtomicity(payload.mode?.atomicity ?? "strict");
 			setCollisionPolicy(payload.mode?.collision_policy ?? "abort");
@@ -493,8 +508,8 @@ export function ImportsWorkspace({
 			setSubmitError(null);
 			setActiveStep("file");
 		} catch (error) {
+			if (sequence !== fileSequence.current) return;
 			setParsedImport(null);
-			setFileName(file.name);
 			setParseError(
 				error instanceof Error
 					? error.message
@@ -753,9 +768,22 @@ export function ImportsWorkspace({
 
 	return (
 		<section className="stack workflow-page imports-workspace">
-			<h2>Submit import tasks</h2>
-			<div className="stack">
-				<section className="stack">
+			<div className="workflow-bar">
+				<h2>Submit import tasks</h2>
+				<button
+					type="button"
+					aria-pressed={wide}
+					className="ghost import-width"
+					onClick={() => save({ wide: !wide })}
+				>
+					{wide ? "Split workspace" : "Full width form"}
+				</button>
+			</div>
+			<div className="workbench-split">
+				<div
+					className="import-desk"
+					data-wide={wide || Boolean(inspector.current)}
+				>
 					<article className="card stack panel-card">
 						<form className="stack" onSubmit={handleSubmit}>
 							<GuidedFlowTabs
@@ -770,14 +798,35 @@ export function ImportsWorkspace({
 
 							{activeStep === "file" ? (
 								<GuidedFlowPanel stepId="file">
-									<div className="workflow-bar">
+									<fieldset
+										aria-label="Import source"
+										className="workflow-bar import-drop"
+										onDragOver={(event) => {
+											event.preventDefault();
+											event.dataTransfer.dropEffect = "copy";
+										}}
+										onDrop={(event) => {
+											event.preventDefault();
+											if (event.dataTransfer.files.length > 1) {
+												fileSequence.current++;
+												setParsedImport(null);
+												setFileName("");
+												setParseError("Choose one JSON file at a time.");
+												return;
+											}
+											void loadFile(event.dataTransfer.files[0]);
+										}}
+									>
 										<input
 											aria-label="Import file"
 											ref={fileInputRef}
 											className="json-editor-file"
 											type="file"
 											accept=".json,application/json"
-											onChange={handleFileChange}
+											onChange={(event) => {
+												void loadFile(event.currentTarget.files?.[0]);
+												event.currentTarget.value = "";
+											}}
 										/>
 										<div className="file-picker">
 											<button
@@ -789,8 +838,8 @@ export function ImportsWorkspace({
 											</button>
 											{!fileName && (
 												<span className="muted">
-													Choose a JSON import file. It stays on this device
-													until you submit.
+													Drop a JSON file here. It stays on this device until
+													you submit.
 												</span>
 											)}
 										</div>
@@ -801,7 +850,7 @@ export function ImportsWorkspace({
 										>
 											Continue to destination
 										</button>
-									</div>
+									</fieldset>
 									{fileName && renderFileSummary()}
 								</GuidedFlowPanel>
 							) : null}
@@ -1079,54 +1128,69 @@ export function ImportsWorkspace({
 						</form>
 					</article>
 
-					{activeImports.length > 0 ? (
+					<div className="stack import-queues">
+						{activeImports.length > 0 ? (
+							<section className="stack detail-content-section">
+								<header className="detail-section-heading">
+									<div className="detail-section-heading-copy">
+										<h2>Active imports</h2>
+									</div>
+									<span className="muted">{activeImports.length} active</span>
+								</header>
+
+								<article className="card stack panel-card">
+									<ImportTasksTable
+										inspector={inspector}
+										tasks={activeImports}
+									/>
+								</article>
+							</section>
+						) : null}
+
 						<section className="stack detail-content-section">
 							<header className="detail-section-heading">
 								<div className="detail-section-heading-copy">
-									<h2>Active imports</h2>
+									<h2>Previous imports</h2>
 								</div>
-								<span className="muted">{activeImports.length} active</span>
+								<Link className="link-chip" href="/tasks">
+									Browse tasks
+								</Link>
 							</header>
 
 							<article className="card stack panel-card">
-								<ImportTasksTable tasks={activeImports} />
+								{importTasksQuery.isLoading ? (
+									<div className="muted">Loading previous imports...</div>
+								) : null}
+								{importTasksQuery.isError ? (
+									<div className="error-banner">
+										Failed to load previous imports.{" "}
+										{importTasksQuery.error instanceof Error
+											? importTasksQuery.error.message
+											: "Unknown error"}
+									</div>
+								) : null}
+								{!importTasksQuery.isLoading &&
+								!importTasksQuery.isError &&
+								previousImports.length === 0 ? (
+									<div className="empty-state">No previous imports.</div>
+								) : null}
+								{previousImports.length > 0 ? (
+									<ImportTasksTable
+										inspector={inspector}
+										tasks={previousImports}
+									/>
+								) : null}
 							</article>
 						</section>
-					) : null}
-
-					<section className="stack detail-content-section">
-						<header className="detail-section-heading">
-							<div className="detail-section-heading-copy">
-								<h2>Previous imports</h2>
-							</div>
-							<Link className="link-chip" href="/tasks">
-								Browse tasks
-							</Link>
-						</header>
-
-						<article className="card stack panel-card">
-							{importTasksQuery.isLoading ? (
-								<div className="muted">Loading previous imports...</div>
-							) : null}
-							{importTasksQuery.isError ? (
-								<div className="error-banner">
-									Failed to load previous imports.{" "}
-									{importTasksQuery.error instanceof Error
-										? importTasksQuery.error.message
-										: "Unknown error"}
-								</div>
-							) : null}
-							{!importTasksQuery.isLoading &&
-							!importTasksQuery.isError &&
-							previousImports.length === 0 ? (
-								<div className="empty-state">No previous imports.</div>
-							) : null}
-							{previousImports.length > 0 ? (
-								<ImportTasksTable tasks={previousImports} />
-							) : null}
-						</article>
-					</section>
-				</section>
+					</div>
+					{!wide && !inspector.current && (
+						<WorkbenchDivider
+							label="Resize import form and queues"
+							leftRem={26}
+						/>
+					)}
+				</div>
+				{inspector.panel}
 			</div>
 		</section>
 	);

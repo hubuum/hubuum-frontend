@@ -1,5 +1,7 @@
 "use client";
 
+import { PeekButton } from "@/components/investigations";
+import { parseDestination } from "@/lib/investigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -264,8 +266,12 @@ export function QuickAccessPanel() {
 								return null;
 							}
 
+							const resource = parseDestination(href);
 							return (
 								<li key={`${item.type}-${item.id}`}>
+									{resource && (
+										<PeekButton resource={resource} name={item.name} />
+									)}
 									<Link
 										href={href}
 										prefetch={false}
@@ -330,8 +336,12 @@ export function QuickAccessPanel() {
 							const tooltip = getPinItemTooltip(item);
 							const key = `${item.type}-${item.id}`;
 
+							const resource = parseDestination(href);
 							return (
 								<li key={key}>
+									{resource && (
+										<PeekButton resource={resource} name={item.name} />
+									)}
 									<Link
 										href={href}
 										prefetch={false}

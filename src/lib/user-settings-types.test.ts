@@ -44,6 +44,15 @@ describe("user settings validation", () => {
 	});
 
 	it("classifies portable and device-local settings", () => {
+		expect(
+			getUserSettingScope(PORTABLE_USER_SETTING_KEYS.workbenchView("/objects")),
+		).toBe("portable");
+		expect(
+			getUserSettingScope(PORTABLE_USER_SETTING_KEYS.inventoryLayout),
+		).toBe("portable");
+		expect(getUserSettingScope(PORTABLE_USER_SETTING_KEYS.workspaceStyle)).toBe(
+			"portable",
+		);
 		expect(getUserSettingScope(PORTABLE_USER_SETTING_KEYS.fontSize)).toBe(
 			"portable",
 		);

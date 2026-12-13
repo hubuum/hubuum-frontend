@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
 	appendStep,
+	inventoryLayout,
 	readStringList,
 	MAX_TRAIL,
 	parseDestination,
@@ -16,6 +17,17 @@ const start: Step = {
 	name: "Restricted name",
 };
 const end: Step = { resource: { type: "collection", collectionId: 3 } };
+it("uses the account layout unless an inventory link explicitly overrides it", () => {
+	expect(inventoryLayout(null)).toBe("workbench");
+	expect(inventoryLayout("invalid", "ledger")).toBe("ledger");
+	expect(inventoryLayout("trail", "ledger")).toBe("trail");
+	expect(
+		viewHref(new URLSearchParams("classId=2&layout=ledger&cursor=old")),
+	).toBe("/objects?classId=2&layout=ledger");
+	expect(viewHref(new URLSearchParams("classId=2&layout=bogus"))).toBe(
+		"/objects?classId=2",
+	);
+});
 it("keeps a bounded ordered trail and shares IDs with the precise instant", () => {
 	const steps = appendStep(appendStep([start], start), end);
 	const at = "2026-01-01T01:02:03.000123Z";

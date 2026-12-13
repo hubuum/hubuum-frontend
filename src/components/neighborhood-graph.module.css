@@ -233,3 +233,17 @@
 .edge.dim {
 	opacity: 0.22;
 }
+
+.workspace .bounds[hidden] {
+	display: none;
+}
+.workspace .heading button {
+	margin-left: auto;
+}
+.workspace[data-expanded="true"] .viewport {
+	height: max(18rem, 70dvh);
+	max-height: none;
+}
+.workspace :is(.bounds, .viewport, .pathfinder[open]) {
+	border-radius: var(--radius);
+}

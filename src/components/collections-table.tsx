@@ -8,12 +8,23 @@ import {
 } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+	FormEvent,
+	Fragment,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { CreateModal } from "@/components/create-modal";
 import { EmptyState } from "@/components/empty-state";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
-import { PeekButton, useInvestigation } from "@/components/investigations";
+import {
+	PeekButton,
+	useInvestigation,
+	useInventoryWorkspace,
+} from "@/components/investigations";
 import { TableExportMenu } from "@/components/table-export-menu";
 import { TableFind } from "@/components/table-find";
 import { TablePagination } from "@/components/table-pagination";
@@ -413,11 +424,11 @@ export function CollectionsTable() {
 	});
 
 	const { peek } = useInvestigation();
-	const [stacked, setStacked] = useState(true);
 	const previewRows = filteredCollections.map((item) => ({
 		resource: { type: "collection" as const, collectionId: item.id },
 		name: item.name,
 	}));
+	const workspace = useInventoryWorkspace(previewRows, query.isPlaceholderData);
 	const keyboardNav = useTableKeyboardNav({
 		onPreview: (item) =>
 			peek(
@@ -638,7 +649,11 @@ export function CollectionsTable() {
 				{renderCreateCollectionForm()}
 			</CreateModal>
 
-			<div className="card resource-index" data-stacked={stacked}>
+			<div
+				className="card resource-index"
+				data-stacked={workspace.stacked && workspace.layout !== "ledger"}
+				data-layout={workspace.layout}
+			>
 				<TableQueryStatus query={query} />
 				<div className="table-header">
 					<ResourceIndexHeading
@@ -647,6 +662,7 @@ export function CollectionsTable() {
 						createSection="collections"
 						createLabel="New collection"
 					/>
+					{workspace.switcher}
 					<div className="table-tools collections-table-tools">
 						<TableExportMenu
 							view={exportView}
@@ -657,9 +673,9 @@ export function CollectionsTable() {
 						<button
 							className="ghost inventory-layout"
 							type="button"
-							onClick={() => setStacked(!stacked)}
+							onClick={workspace.toggleCards}
 						>
-							{stacked ? "Full table" : "Cards"}
+							{workspace.stacked ? "Full table" : "Cards"}
 						</button>
 						<TableFind resource="collections" />
 					</div>
@@ -708,7 +724,7 @@ export function CollectionsTable() {
 						}
 					/>
 				) : (
-					<div className="responsive-table-region">
+					<div className="responsive-table-region inventory-canvas">
 						<p className="table-scroll-hint">
 							Swipe horizontally to see more columns.
 						</p>
@@ -801,77 +817,83 @@ export function CollectionsTable() {
 											.join(" ");
 
 										return (
-											<tr
-												key={collection.id}
-												className={rowClassName}
-												data-table-row-index={index}
-											>
-												<td className="check-col">
-													<input
-														type="checkbox"
-														aria-label={`Select collection ${collection.name}`}
-														checked={isSelected}
-														onChange={(event) =>
-															shiftSelect.handleClick(
-																collection.id,
-																event.target.checked,
-																(event.nativeEvent as MouseEvent).shiftKey,
-															)
-														}
-													/>
-												</td>
-												<td>{collection.id}</td>
-												<td>
-													<div
-														className="inventory-row-name"
-														style={{
-															paddingInlineStart:
-																depth > 0 ? `${depth * 1.25}rem` : 0,
-														}}
-													>
-														<PeekButton
-															resource={{
-																type: "collection",
-																collectionId: collection.id,
-															}}
-															name={collection.name}
-															rows={previewRows}
-														/>
-														<Link
-															href={`/collections/${collection.id}`}
-															className="row-link"
-															title={pathLabel}
-														>
-															{collection.name}
-														</Link>
-													</div>
-												</td>
-												<td>
-													{parent ? (
-														<Link
-															href={`/collections/${parent.id}`}
-															className="row-link"
-														>
-															{parent.name} (#{parent.id})
-														</Link>
-													) : (
-														<span className="muted">Root</span>
-													)}
-												</td>
-												<td
-													data-child-label={
-														childCount === 1 ? " child" : " children"
+											<Fragment key={collection.id}>
+												<tr
+													data-inspecting={
+														workspace.activeIndex === index || undefined
 													}
+													className={rowClassName}
+													data-table-row-index={index}
 												>
-													{childCount}
-												</td>
-												<td>{collection.description || "-"}</td>
-											</tr>
+													<td className="check-col">
+														<input
+															type="checkbox"
+															aria-label={`Select collection ${collection.name}`}
+															checked={isSelected}
+															onChange={(event) =>
+																shiftSelect.handleClick(
+																	collection.id,
+																	event.target.checked,
+																	(event.nativeEvent as MouseEvent).shiftKey,
+																)
+															}
+														/>
+													</td>
+													<td>{collection.id}</td>
+													<td>
+														<div
+															className="inventory-row-name"
+															style={{
+																paddingInlineStart:
+																	depth > 0 ? `${depth * 1.25}rem` : 0,
+															}}
+														>
+															<PeekButton
+																resource={{
+																	type: "collection",
+																	collectionId: collection.id,
+																}}
+																name={collection.name}
+																rows={previewRows}
+															/>
+															<Link
+																href={`/collections/${collection.id}`}
+																className="row-link"
+																title={pathLabel}
+															>
+																{collection.name}
+															</Link>
+														</div>
+													</td>
+													<td>
+														{parent ? (
+															<Link
+																href={`/collections/${parent.id}`}
+																className="row-link"
+															>
+																{parent.name} (#{parent.id})
+															</Link>
+														) : (
+															<span className="muted">Root</span>
+														)}
+													</td>
+													<td
+														data-child-label={
+															childCount === 1 ? " child" : " children"
+														}
+													>
+														{childCount}
+													</td>
+													<td>{collection.description || "-"}</td>
+												</tr>
+												{workspace.inline(index, 6)}
+											</Fragment>
 										);
 									})}
 								</tbody>
 							</table>
 						</section>
+						{workspace.panel}
 					</div>
 				)}
 				{pageData &&

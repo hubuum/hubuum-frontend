@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
+import { WorkbenchSections } from "@/components/workbench-sections";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { PrincipalGroupMemberships } from "@/components/principal-group-memberships";
 import { PrincipalPermissions } from "@/components/principal-permissions";
@@ -277,7 +279,7 @@ export function ServiceAccountDetail({
 		deleteMutation.isPending;
 
 	return (
-		<section className="stack">
+		<section className="stack identity-workbench">
 			<header className="detail-identity">
 				<div className="scope-heading">
 					<h2>
@@ -369,24 +371,43 @@ export function ServiceAccountDetail({
 				</div>
 			</form>
 
-			<PrincipalGroupMemberships
-				emptyMessage="This service account has no runtime group memberships. Add it from a local group's Members section."
-				exportId={`admin.service-account.${account.id}.groups`}
-				fileName={`${account.name}-group-memberships-view`}
-				principalId={account.id}
+			<WorkbenchSections
+				name="Account tools"
+				sections={[
+					{
+						label: "Memberships",
+						content: (
+							<PrincipalGroupMemberships
+								emptyMessage="This service account has no runtime group memberships. Add it from a local group's Members section."
+								exportId={`admin.service-account.${account.id}.groups`}
+								fileName={`${account.name}-group-memberships-view`}
+								principalId={account.id}
+							/>
+						),
+					},
+					{
+						label: "Tokens",
+						content: (
+							<PrincipalTokenManager
+								authority="service_account_manager"
+								principalId={serviceAccountId}
+								targetDisabled={disabled}
+								targetKind="service_account"
+							/>
+						),
+					},
+					{
+						label: "Permissions",
+						content: (
+							<div className="stack">
+								<h3>Effective permissions</h3>
+								<PrincipalPermissions principalId={serviceAccountId} />
+							</div>
+						),
+					},
+				]}
 			/>
-
-			<PrincipalTokenManager
-				authority="service_account_manager"
-				principalId={serviceAccountId}
-				targetDisabled={disabled}
-				targetKind="service_account"
-			/>
-
-			<div className="stack">
-				<h3>Effective permissions</h3>
-				<PrincipalPermissions principalId={serviceAccountId} />
-			</div>
+			<WorkbenchDivider label="Resize profile and tools" leftRem={22} />
 		</section>
 	);
 }

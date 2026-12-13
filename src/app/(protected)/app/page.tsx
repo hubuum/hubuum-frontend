@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { sessionCredential } from "@/lib/backend-target";
 import { headers } from "next/headers";
 
@@ -36,17 +37,26 @@ export default async function AppPage() {
 	const totalObjects = counts?.total_objects ?? null;
 	const dashboardMetrics = counts
 		? [
-				{ label: "Collections", value: totalCollections },
-				{ label: "Classes", value: totalClasses },
-				{ label: "Objects", value: totalObjects },
+				{ label: "Collections", href: "/collections", value: totalCollections },
+				{ label: "Classes", href: "/classes", value: totalClasses },
+				{ label: "Objects", href: "/objects", value: totalObjects },
 			]
 		: [
 				{
 					label: "Visible collections",
+					href: "/collections",
 					value: visibleSummary?.collections ?? null,
 				},
-				{ label: "Visible classes", value: visibleSummary?.classes ?? null },
-				{ label: "Available tasks", value: visibleSummary?.tasks ?? null },
+				{
+					label: "Visible classes",
+					href: "/classes",
+					value: visibleSummary?.classes ?? null,
+				},
+				{
+					label: "Available tasks",
+					href: "/tasks",
+					value: visibleSummary?.tasks ?? null,
+				},
 			].filter((metric) => metric.value !== null);
 	return (
 		<div className="workspace-dashboard">
@@ -58,7 +68,9 @@ export default async function AppPage() {
 					<dl className="workspace-metrics">
 						{dashboardMetrics.map((metric) => (
 							<div key={metric.label}>
-								<dt>{metric.label}</dt>
+								<dt>
+									<Link href={metric.href}>{metric.label}</Link>
+								</dt>
 								<dd>{metric.value?.toLocaleString()}</dd>
 							</div>
 						))}

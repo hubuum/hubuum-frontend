@@ -52,7 +52,7 @@ export async function loadUserSettingsSnapshot(): Promise<UserSettingsSnapshot> 
 export async function patchUserSettings(
 	updates: Record<string, string | null>,
 	options: { keepalive?: boolean } = {},
-): Promise<void> {
+): Promise<UserSettingsSnapshot | undefined> {
 	let response: Response;
 	try {
 		response = await fetch("/_hubuum-bff/settings", {
@@ -75,6 +75,13 @@ export async function patchUserSettings(
 			response.status,
 		);
 	}
+	if (response.status === 200) {
+		const snapshot = normalizeUserSettingsSnapshot(
+			await response.json().catch(() => null),
+		);
+		if (snapshot) return snapshot;
+	}
+	return undefined;
 }
 
 export function isRetryableSettingsError(error: unknown): boolean {

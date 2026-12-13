@@ -10,6 +10,8 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { useWorkbenchView } from "@/lib/use-workbench";
+import { WorkflowDesk } from "@/components/workbench-panel";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { AuditMatchControl } from "@/components/audit-match-control";
 import { EventDetailsModal } from "@/components/event-details-modal";
@@ -280,7 +282,9 @@ export function AuditWorkspace() {
 		() => parseAuditFilterParams(searchParams),
 		[searchParams],
 	);
-	const [selectedEvent, setSelectedEvent] = useState<EventRecord | null>(null);
+	const { view, save } = useWorkbenchView();
+	const showFilters = !view.filtersHidden;
+	const [selectedId, setSelectedId] = useState<number | null>(null);
 	const [draft, setDraft] = useState<AuditFilterDraft>(appliedDraft);
 	const filters = useMemo(
 		() => buildAuditEventFilters(appliedDraft),
@@ -352,6 +356,7 @@ export function AuditWorkspace() {
 	const { setSearch: setInitiatorSearch } = initiatorDirectory;
 	useEffect(() => {
 		setDraft(appliedDraft);
+		setSelectedId(null);
 		if (!appliedDraft.entityId) setEntitySearch("");
 		if (!appliedDraft.actorUserId) setActorSearch("");
 		if (!appliedDraft.initiatorUserId) setInitiatorSearch("");
@@ -448,7 +453,7 @@ export function AuditWorkspace() {
 			setEntitySearch("");
 			setActorSearch("");
 			setInitiatorSearch("");
-			setSelectedEvent(null);
+			setSelectedId(null);
 			applyDraft(nextDraft);
 		}
 	}
@@ -460,36 +465,42 @@ export function AuditWorkspace() {
 		columns: eventExportColumns,
 		rows: events,
 	};
-	const selectedEventIndex = selectedEvent
-		? events.findIndex((event) => event.id === selectedEvent.id)
-		: -1;
+	const selectedEventIndex = events.findIndex(
+		(event) => event.id === selectedId,
+	);
 
 	return (
-		<section className="stack workflow-page audit-workspace">
-			<EventDetailsModal
-				event={selectedEvent}
-				onClose={() => setSelectedEvent(null)}
-				navigation={
-					selectedEventIndex >= 0
-						? {
-								current: selectedEventIndex + 1,
-								itemLabel: "audit event",
-								onPrevious:
-									selectedEventIndex > 0
-										? () => setSelectedEvent(events[selectedEventIndex - 1])
-										: undefined,
-								onNext:
-									selectedEventIndex < events.length - 1
-										? () => setSelectedEvent(events[selectedEventIndex + 1])
-										: undefined,
-								total: events.length,
-							}
-						: undefined
-				}
-			/>
+		<WorkflowDesk
+			className="audit-workspace"
+			inspector={
+				<EventDetailsModal
+					dock
+					event={events[selectedEventIndex] ?? null}
+					onClose={() => setSelectedId(null)}
+					navigation={
+						selectedEventIndex >= 0
+							? {
+									current: selectedEventIndex + 1,
+									itemLabel: "audit event",
+									onPrevious:
+										selectedEventIndex > 0
+											? () => setSelectedId(events[selectedEventIndex - 1].id)
+											: undefined,
+									onNext:
+										selectedEventIndex < events.length - 1
+											? () => setSelectedId(events[selectedEventIndex + 1].id)
+											: undefined,
+									total: events.length,
+								}
+							: undefined
+					}
+				/>
+			}
+		>
 			<article className="card stack panel-card audit-filter-card">
 				<form
 					className="audit-filter-form"
+					data-collapsed={!showFilters}
 					aria-label="Audit filters"
 					aria-busy={!ready}
 					onSubmit={onFilterSubmit}
@@ -498,6 +509,14 @@ export function AuditWorkspace() {
 						<legend className="sr-only">Event filters</legend>
 						<div className="workflow-bar">
 							<h2>Event stream</h2>
+							<button
+								type="button"
+								className="ghost"
+								aria-expanded={showFilters}
+								onClick={() => save({ filtersHidden: showFilters })}
+							>
+								{showFilters ? "Hide filters" : "Show filters"}
+							</button>
 							<AuditMatchControl
 								mode={draft.entityMatch}
 								onChange={(entityMatch) => {
@@ -856,8 +875,9 @@ export function AuditWorkspace() {
 										<tr
 											key={event.id}
 											className="activity-detail-row"
+											data-inspecting={event.id === selectedId || undefined}
 											tabIndex={0}
-											onClick={() => setSelectedEvent(event)}
+											onClick={() => setSelectedId(event.id)}
 											onKeyDown={(keyboardEvent) => {
 												if (
 													keyboardEvent.target ===
@@ -866,7 +886,7 @@ export function AuditWorkspace() {
 														keyboardEvent.key === " ")
 												) {
 													keyboardEvent.preventDefault();
-													setSelectedEvent(event);
+													setSelectedId(event.id);
 												}
 											}}
 											aria-label={`View details for event ${event.event_id}`}
@@ -963,6 +983,6 @@ export function AuditWorkspace() {
 					</div>
 				) : null}
 			</article>
-		</section>
+		</WorkflowDesk>
 	);
 }

@@ -167,12 +167,53 @@ describe("user settings synchronization", () => {
 		expect(storage.getItem(USER_SETTINGS_OWNER_KEY)).toBe("2");
 	});
 
+	it("scopes synced workbench views to the active account", async () => {
+		const storage = createLocalStorage();
+		installWindow(storage);
+		const key = PORTABLE_USER_SETTING_KEYS.workbenchView("/objects");
+		const first = JSON.stringify({ inspector: 65 });
+		const second = JSON.stringify({ layout: "ledger" });
+		vi.mocked(patchUserSettings).mockResolvedValueOnce(undefined);
+		initializeUserSettings(snapshot(1));
+		expect(writeUserSetting(key, first)).toBe(true);
+		await flushUserSettings();
+		expect(patchUserSettings).toHaveBeenCalledWith(
+			{ [key]: first },
+			expect.anything(),
+		);
+		prepareUserSettingsCache(2);
+		expect(storage.getItem(key)).toBeNull();
+		initializeUserSettings(snapshot(2, { [key]: second }));
+		expect(storage.getItem(key)).toBe(second);
+		prepareUserSettingsCache(1);
+		initializeUserSettings(snapshot(1, { [key]: first }));
+		expect(storage.getItem(key)).toBe(first);
+	});
+
+	it("does not replay a confirmed layout over a later reset from another device", async () => {
+		const storage = createLocalStorage();
+		installWindow(storage);
+		const key = PORTABLE_USER_SETTING_KEYS.workbenchView("/imports");
+		const value = JSON.stringify({ split: 62.4 });
+		vi.mocked(patchUserSettings).mockResolvedValueOnce(
+			snapshot(7, { [key]: value }),
+		);
+		initializeUserSettings(snapshot(7));
+		writeUserSetting(key, value);
+		await flushUserSettings();
+		expect(storage.getItem(key)).toBe(value);
+		resetUserSettingsSyncForTests();
+		initializeUserSettings(snapshot(7));
+		expect(storage.getItem(key)).toBeNull();
+		expect(getUserSettingsSyncStatus()).toBe("synced");
+	});
+
 	it("retries transient failures and clears the durable override after snapshot confirmation", async () => {
 		const storage = createLocalStorage();
 		installWindow(storage);
 		vi.mocked(patchUserSettings)
 			.mockRejectedValueOnce(new UserSettingsTransportError("offline", null))
-			.mockResolvedValueOnce();
+			.mockResolvedValueOnce(undefined);
 		initializeUserSettings(snapshot(7));
 
 		expect(writeUserSetting(PORTABLE_USER_SETTING_KEYS.theme, "dark")).toBe(
@@ -205,7 +246,7 @@ describe("user settings synchronization", () => {
 	it("keeps a locally saved accent when a refresh receives a stale snapshot", async () => {
 		const storage = createLocalStorage();
 		installWindow(storage);
-		vi.mocked(patchUserSettings).mockResolvedValue();
+		vi.mocked(patchUserSettings).mockResolvedValue(undefined);
 		initializeUserSettings(
 			snapshot(7, { [PORTABLE_USER_SETTING_KEYS.accent]: "dusk" }),
 		);
@@ -241,11 +282,11 @@ describe("user settings synchronization", () => {
 		vi.mocked(patchUserSettings)
 			.mockImplementationOnce(
 				() =>
-					new Promise<void>((_resolve, reject) => {
+					new Promise<never>((_resolve, reject) => {
 						rejectFirst = reject;
 					}),
 			)
-			.mockResolvedValueOnce();
+			.mockResolvedValueOnce(undefined);
 		initializeUserSettings(snapshot(7));
 		writeUserSetting(PORTABLE_USER_SETTING_KEYS.theme, "dark");
 		const firstFlush = flushUserSettings();
@@ -263,7 +304,7 @@ describe("user settings synchronization", () => {
 	it("uses keepalive for an explicit lifecycle flush", async () => {
 		const storage = createLocalStorage();
 		installWindow(storage);
-		vi.mocked(patchUserSettings).mockResolvedValueOnce();
+		vi.mocked(patchUserSettings).mockResolvedValueOnce(undefined);
 		initializeUserSettings(snapshot(7));
 		writeUserSetting(PORTABLE_USER_SETTING_KEYS.density, "compact");
 

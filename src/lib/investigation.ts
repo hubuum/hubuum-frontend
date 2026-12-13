@@ -76,6 +76,16 @@ export function parseTrail(params: URLSearchParams) {
 
 export type Bookmark = { name: string; href: string; pinned: boolean };
 
+export const INVENTORY_LAYOUTS = ["workbench", "ledger", "trail"] as const;
+export type InventoryLayout = (typeof INVENTORY_LAYOUTS)[number];
+
+export function inventoryLayout(
+	value: string | null,
+	fallback: InventoryLayout = "workbench",
+): InventoryLayout {
+	return INVENTORY_LAYOUTS.find((layout) => value === layout) ?? fallback;
+}
+
 const viewKeys = new Set([
 	"classId",
 	"search",
@@ -90,11 +100,16 @@ const viewKeys = new Set([
 	"raw",
 	"hidden",
 	"columnSort",
+	"layout",
 ]);
 export function viewHref(params: URLSearchParams) {
 	const clean = new URLSearchParams();
 	for (const [key, value] of params)
-		if (viewKeys.has(key)) clean.append(key, value);
+		if (
+			viewKeys.has(key) &&
+			(key !== "layout" || inventoryLayout(value) === value)
+		)
+			clean.append(key, value);
 	return `/objects?${clean}`;
 }
 

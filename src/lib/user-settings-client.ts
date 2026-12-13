@@ -9,6 +9,7 @@ import {
 	DEVICE_SETTING_KEYS,
 	isDeviceSettingKey,
 	isUserSettingKey,
+	isWorkbenchViewSetting,
 	MAX_USER_SETTING_VALUE_LENGTH,
 	normalizeUserSettingUpdates,
 	PORTABLE_USER_SETTING_KEYS,
@@ -53,6 +54,10 @@ function listPortableSettingKeys(): string[] {
 		if (key && isUserSettingKey(key)) keys.push(key);
 	}
 	return keys;
+}
+
+export function savedWorkbenchKeys() {
+	return listPortableSettingKeys().filter(isWorkbenchViewSetting);
 }
 
 function clearPortableSettingValues(): void {
@@ -327,8 +332,19 @@ export function flushUserSettings(
 	setSyncStatus("syncing");
 
 	flushInFlight = patchUserSettings(updates, options)
-		.then(() => {
+		.then((snapshot) => {
 			if (!syncEnabled || activePrincipalId !== principalId) return;
+			// The PATCH response can confirm a layout immediately. Replaying
+			// it at the next login could undo a later resize on another device.
+			if (snapshot?.principalId === principalId) {
+				for (const [key, value] of Object.entries(updates)) {
+					if (
+						isWorkbenchViewSetting(key) &&
+						settingMatchesSnapshot(snapshot, key, value)
+					)
+						discardUnconfirmedUpdates({ [key]: value });
+				}
+			}
 			retryAttempt = 0;
 			persistUnconfirmedUpdates();
 			setSyncStatus(pendingUpdates.size > 0 ? "idle" : "synced");

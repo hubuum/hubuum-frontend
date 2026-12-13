@@ -38,13 +38,22 @@ function runThemeInit(storage: Record<string, string>): Record<string, string> {
 }
 
 describe("theme initialization", () => {
+	it.each(["cobalt", "ember", "canopy"])(
+		"restores %s before hydration",
+		(preset) => {
+			const attributes = runThemeInit({ "hubuum.accent": preset });
+			expect(attributes["data-atmosphere"]).toBe(preset);
+			expect(attributes["data-secondary-accent"]).toBe(preset);
+		},
+	);
+
 	it("restores supported text sizes and defaults invalid values", () => {
-		expect(
-			runThemeInit({ "hubuum.font-size": "110" })["data-font-size"],
-		).toBe("110");
-		expect(
-			runThemeInit({ "hubuum.font-size": "huge" })["data-font-size"],
-		).toBe("100");
+		expect(runThemeInit({ "hubuum.font-size": "110" })["data-font-size"]).toBe(
+			"110",
+		);
+		expect(runThemeInit({ "hubuum.font-size": "huge" })["data-font-size"]).toBe(
+			"100",
+		);
 		expect(runThemeInit({})["data-font-size"]).toBe("100");
 	});
 

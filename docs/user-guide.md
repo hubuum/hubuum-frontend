@@ -194,8 +194,77 @@ filter above the table to remove it. The toolbar
 wraps automatically on smaller screens.
 While a table changes page, the previous rows stay visible and actions on
 those rows are disabled. Pagination and sort changes preserve scroll position.
-Use **Dense** in Appearance to fit more inventory on screen. On phones, Classes
-and Collections open as cards. **Full table** restores the scrollable grid.
+
+### Keep the current workspace open
+
+On Home, search inventory directly or preview a recent or pinned record.
+Search lets you change the query while keeping the current scope. Use the
+result counts to jump to a group. In Advanced search, choose **Hide builder**
+to give results the full width. **Edit query** brings back the current draft.
+
+On a class, object or collection, choose **Focus one section** and follow a
+section link. **Overview** returns to the main fields. **Show all sections**
+restores the full page. Switching sections keeps your current filter text.
+On a neighborhood graph, **Expand diagram** makes room by folding the settings.
+
+Open the eye beside a task, import or export run to inspect progress and recent
+events. On Audit, open an event row. On a desktop the details stay beside the
+list. Use the previous and next buttons or arrow keys inside the inspector.
+**Expand** gives it the full width, **Dock** restores the list, and **Escape**
+closes the inspector. On narrow screens, details open in a dialog.
+
+- In Tasks, the activity counts describe the current page. Choose a status to
+  apply that filter across pages. Choose it again to remove the filter.
+- In Imports, drop one JSON file or choose it from disk. You can monitor other
+  imports while preparing it. Submission still requires the review step.
+- In Users and Groups, **Find on this page** filters the loaded rows. The
+  download and bulk selection follow the visible rows. Filtering a selected
+  row out clears its selection.
+- In Security, Events and account administration, choose one tool or **All
+  sections**. Switching tools keeps unfinished forms on the page. Leaving the
+  page can discard them.
+
+### Resize Workbench panes
+
+Drag the divider between two panes. Release to save the new split, or press
+**Escape** while dragging to cancel. Double-click a divider to reset just that
+split. With the divider focused, use **Left** or **Right** to resize, hold
+**Shift** for larger steps, or use **Home** and **End** to reach the limits.
+**Enter** restores the default split.
+
+Each view remembers your choices across devices. For example, you can give
+the queue more room in Imports and keep a narrow inspector in Tasks. The
+split is a proportion of the available space. If a window gets too narrow,
+panes stack or switch to a sheet. Widening the window restores your split.
+
+The same view uses your layout across pages, filters and individual records.
+It remembers whether you docked or expanded the inspector, hid filters or
+the search builder, chose a full-width import form, or focused a section.
+Opening a new search always shows the builder until you run the query.
+**Account → Appearance → Reset all view layouts** clears these choices and
+per-view pane sizes. Your account defaults and theme stay in place.
+
+### Choose an inventory layout
+
+Objects, Classes and Collections share three layouts. Switch beside the result
+count, or use the **Inventory layout** menu on smaller screens. Switching keeps
+the current page, filters, column choices and open investigation.
+
+- **Workbench** is the default. Preview a row beside the table, then choose
+  **Expand** for more room or **Dock** to bring the table back. Phones use a
+  draggable sheet. Classes and Collections also offer cards on phones.
+- **Ledger** uses a denser grid with column rules. The preview opens directly
+  below the selected row so you can compare it with neighboring records.
+- **Trail** starts from the current preview or the first result. Follow a direct
+  connection to center it on the map. Use the arrows to move through results
+  or **Next connections** to see more neighbors. The map shows up to four at a
+  time. A historical preview shows retained relationships instead of a live map.
+
+**Account → Appearance → Inventory layout** sets your default. Objects,
+Classes and Collections each remember the last layout you chose. A layout in
+a link or saved Objects view takes precedence without changing that choice.
+On phones, Classes and Collections also remember **Cards** or **Full table**.
+Grouped object results keep their own tree and table controls.
 
 ### Explore without leaving a table
 
@@ -203,8 +272,9 @@ Use the eye button or focus a row with the arrow keys and press **Space**.
 While the preview is open, the arrow keys step through the loaded rows.
 Select the class or collection name beside the object revision to preview it.
 Follow a connection, choose a previous step to branch, or use **Back**.
-**Escape** returns to the table. On a phone, drag the sheet up to expand it
-or down to dismiss it. **Save trail** and **Copy link** keep the last 32
+**Escape** closes the preview and returns Trail to Workbench. On a phone,
+drag the Workbench sheet up to expand it or down to dismiss it.
+**Save trail** and **Copy link** keep the last 32
 steps as resource IDs and the selected instant, if any.
 
 Choose **Browse at a point in time** and enter a local date and time, or use
@@ -327,11 +397,20 @@ same menu can show or hide the raw data preview column, also remembered per
 class id. Portable preferences such as light/dark mode, relative text size,
 workspace atmosphere, pins, and selected data columns are saved in the user
 settings store, with `localStorage` used as an owner-scoped browser cache. The
-Appearance page offers four complete workspace atmospheres: Sunset, Golden
-Hour, Clouds, and Forest. Each atmosphere owns its action, typography, canvas,
-navigation, surface, and ambient palette in both light and dark mode. Viewport
-and activity state such as table widths, sidebar state, recent items, and task
-last-seen timestamps stay device-local.
+Appearance page offers Cobalt, Ember, Canopy, Sunset, Golden Hour, Clouds and
+Forest. Each palette shows the same sample Workbench in light and dark mode
+using its default colors. Select either preview to change the palette while
+keeping your light, dark or system setting. New workspaces start with Cobalt
+and Compact spacing. Choose **Dense** to fit more rows on screen.
+
+Under **Personal touches**, change action and navigation colors, heading
+typeface, corner radius, Workbench preview width or alternate row shading.
+Custom colors adjust for contrast. The preview width sets the default for
+views where you haven't resized the inspector. Changes apply immediately and
+follow your account across themes. **Reset personal touches** restores the
+theme defaults while keeping your layout, atmosphere, text size and density.
+Viewport and activity state such as table widths, sidebar state, recent items,
+and task last-seen timestamps stay device-local.
 
 The `Custom data fields` menu lets users create personal fallback columns with a
 label and a `|`-separated list of data paths. The table shows the first

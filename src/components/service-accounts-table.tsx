@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 
+import { RecordFacts, useWorkbenchRows } from "@/components/workbench-panel";
 import { CreateModal } from "@/components/create-modal";
 import { EmptyState } from "@/components/empty-state";
 import { IconSearch } from "@/components/icon-search";
@@ -130,6 +131,7 @@ export function ServiceAccountsTable({
 			),
 		[accounts, groupById, searchTerm],
 	);
+	const inspector = useWorkbenchRows(filteredAccounts, "Service account");
 	const exportView = useMemo<TableExportView<ConsoleServiceAccount>>(
 		() => ({
 			id: "service-accounts",
@@ -209,14 +211,14 @@ export function ServiceAccountsTable({
 	}, [searchParams]);
 
 	const resourceSummary = query.data
-			? buildResourceSummary({
-					shown: searchTerm ? filteredAccounts.length : null,
-					loaded: accounts.length,
-					total: query.data.totalCount,
-				})
-			: query.isLoading
-				? buildResourceSummary({ status: "Loading…" })
-				: [];
+		? buildResourceSummary({
+				shown: searchTerm ? filteredAccounts.length : null,
+				loaded: accounts.length,
+				total: query.data.totalCount,
+			})
+		: query.isLoading
+			? buildResourceSummary({ status: "Loading…" })
+			: [];
 
 	function onFilterSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -362,51 +364,77 @@ export function ServiceAccountsTable({
 						}
 					/>
 				) : (
-					<div className="table-wrap">
-						<table>
-							<thead>
-								<tr>
-									<th>ID</th>
-									<th>Name</th>
-									<th>Scope</th>
-									<th>Owner group</th>
-									<th>Status</th>
-									<th>Created</th>
-								</tr>
-							</thead>
-							<tbody>
-								{filteredAccounts.map((account) => {
-									const ownerGroup = groupById.get(account.owner_group_id);
-									return (
-										<tr key={account.id}>
-											<td>{account.id}</td>
-											<td>
-												<Link
-													className="row-link"
-													href={`${detailBasePath}/${account.id}`}
-												>
-													{formatScopedServiceAccountName(account)}
-												</Link>
-											</td>
-											<td>{account.identity_scope ?? "local"}</td>
-											<td>
-												{ownerGroup
-													? `${formatScopedGroupName(ownerGroup)} (#${ownerGroup.id})`
-													: `#${account.owner_group_id}`}
-											</td>
-											<td>{account.disabled_at ? "Disabled" : "Active"}</td>
-											<td>{new Date(account.created_at).toLocaleString()}</td>
-										</tr>
-									);
-								})}
-							</tbody>
-						</table>
+					<div className="workbench-split">
+						<div className="table-wrap">
+							<table>
+								<thead>
+									<tr>
+										<th>ID</th>
+										<th>Name</th>
+										<th>Scope</th>
+										<th>Owner group</th>
+										<th>Status</th>
+										<th>Created</th>
+									</tr>
+								</thead>
+								<tbody>
+									{filteredAccounts.map((account) => {
+										const ownerGroup = groupById.get(account.owner_group_id);
+										return (
+											<tr
+												key={account.id}
+												data-inspecting={
+													inspector.current?.id === account.id || undefined
+												}
+											>
+												<td>{account.id}</td>
+												<td>
+													{inspector.trigger(
+														account,
+														formatScopedServiceAccountName(account),
+													)}
+													<Link
+														className="row-link"
+														href={`${detailBasePath}/${account.id}`}
+													>
+														{formatScopedServiceAccountName(account)}
+													</Link>
+												</td>
+												<td>{account.identity_scope ?? "local"}</td>
+												<td>
+													{ownerGroup
+														? `${formatScopedGroupName(ownerGroup)} (#${ownerGroup.id})`
+														: `#${account.owner_group_id}`}
+												</td>
+												<td>{account.disabled_at ? "Disabled" : "Active"}</td>
+												<td>{new Date(account.created_at).toLocaleString()}</td>
+											</tr>
+										);
+									})}
+								</tbody>
+							</table>
+						</div>
+						{inspector.panel((account) => (
+							<RecordFacts
+								name={formatScopedServiceAccountName(account)}
+								href={`${detailBasePath}/${account.id}`}
+								facts={{
+									Scope: account.identity_scope ?? "local",
+									Owner:
+										groupById.get(account.owner_group_id)?.groupname ??
+										`#${account.owner_group_id}`,
+									Status: account.disabled_at ? "Disabled" : "Active",
+									Description: account.description,
+									Created: new Date(account.created_at).toLocaleString(),
+								}}
+							></RecordFacts>
+						))}
 					</div>
 				)}
 				{query.data &&
-					(query.data.nextCursor ||
-						query.data.prevCursor ||
-						pagination.hasPrevPage) ? (
+				(query.data.nextCursor ||
+					query.data.prevCursor ||
+					pagination.hasPrevPage) ? (
 					<TablePagination
 						hasNextPage={!!query.data.nextCursor}
 						hasPrevPage={pagination.hasPrevPage || !!query.data.prevCursor}

@@ -9,12 +9,23 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+	FormEvent,
+	Fragment,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { CreateModal } from "@/components/create-modal";
 import { EmptyState } from "@/components/empty-state";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
-import { PeekButton, useInvestigation } from "@/components/investigations";
+import {
+	PeekButton,
+	useInvestigation,
+	useInventoryWorkspace,
+} from "@/components/investigations";
 import { TableExportMenu } from "@/components/table-export-menu";
 import { TableFind } from "@/components/table-find";
 import { TablePagination } from "@/components/table-pagination";
@@ -347,11 +358,14 @@ export function ClassesTable() {
 	});
 
 	const { peek } = useInvestigation();
-	const [stacked, setStacked] = useState(true);
 	const previewRows = filteredClasses.map((item) => ({
 		resource: { type: "class" as const, classId: item.id },
 		name: item.name,
 	}));
+	const workspace = useInventoryWorkspace(
+		previewRows,
+		classesQuery.isPlaceholderData,
+	);
 	const keyboardNav = useTableKeyboardNav({
 		onPreview: (item) =>
 			peek(
@@ -565,7 +579,11 @@ export function ClassesTable() {
 				{renderCreateClassForm()}
 			</CreateModal>
 
-			<div className="card resource-index" data-stacked={stacked}>
+			<div
+				className="card resource-index"
+				data-stacked={workspace.stacked && workspace.layout !== "ledger"}
+				data-layout={workspace.layout}
+			>
 				<TableQueryStatus query={classesQuery} />
 				<div className="table-header">
 					<ResourceIndexHeading
@@ -574,6 +592,7 @@ export function ClassesTable() {
 						createSection="classes"
 						createLabel="New class"
 					/>
+					{workspace.switcher}
 					<div className="table-tools classes-table-tools">
 						<TableExportMenu
 							view={exportView}
@@ -584,9 +603,9 @@ export function ClassesTable() {
 						<button
 							className="ghost inventory-layout"
 							type="button"
-							onClick={() => setStacked(!stacked)}
+							onClick={workspace.toggleCards}
 						>
-							{stacked ? "Full table" : "Cards"}
+							{workspace.stacked ? "Full table" : "Cards"}
 						</button>
 						<TableFind resource="classes" />
 					</div>
@@ -635,7 +654,7 @@ export function ClassesTable() {
 						}
 					/>
 				) : (
-					<div className="responsive-table-region">
+					<div className="responsive-table-region inventory-canvas">
 						<p className="table-scroll-hint">
 							Swipe horizontally to see more columns.
 						</p>
@@ -723,53 +742,59 @@ export function ClassesTable() {
 											.join(" ");
 
 										return (
-											<tr
-												key={item.id}
-												className={rowClassName}
-												data-table-row-index={index}
-											>
-												<td className="check-col">
-													<input
-														type="checkbox"
-														aria-label={`Select class ${item.name}`}
-														checked={isSelected}
-														onChange={(
-															event: React.ChangeEvent<HTMLInputElement>,
-														) =>
-															shiftSelect.handleClick(
-																item.id,
-																event.target.checked,
-																(event.nativeEvent as MouseEvent).shiftKey,
-															)
-														}
-													/>
-												</td>
-												<td>{item.id}</td>
-												<td>
-													<div className="inventory-row-name">
-														<PeekButton
-															resource={{ type: "class", classId: item.id }}
-															name={item.name}
-															rows={previewRows}
+											<Fragment key={item.id}>
+												<tr
+													data-inspecting={
+														workspace.activeIndex === index || undefined
+													}
+													className={rowClassName}
+													data-table-row-index={index}
+												>
+													<td className="check-col">
+														<input
+															type="checkbox"
+															aria-label={`Select class ${item.name}`}
+															checked={isSelected}
+															onChange={(
+																event: React.ChangeEvent<HTMLInputElement>,
+															) =>
+																shiftSelect.handleClick(
+																	item.id,
+																	event.target.checked,
+																	(event.nativeEvent as MouseEvent).shiftKey,
+																)
+															}
 														/>
-														<Link
-															href={`/classes/${item.id}`}
-															className="row-link"
-														>
-															{item.name}
-														</Link>
-													</div>
-												</td>
-												<td>
-													{item.collection.name} (#{item.collection.id})
-												</td>
-												<td>{item.description || "-"}</td>
-											</tr>
+													</td>
+													<td>{item.id}</td>
+													<td>
+														<div className="inventory-row-name">
+															<PeekButton
+																resource={{ type: "class", classId: item.id }}
+																name={item.name}
+																rows={previewRows}
+															/>
+															<Link
+																href={`/classes/${item.id}`}
+																className="row-link"
+															>
+																{item.name}
+															</Link>
+														</div>
+													</td>
+													<td>
+														{item.collection.name} (#{item.collection.id})
+													</td>
+													<td>{item.description || "-"}</td>
+												</tr>
+												{workspace.inline(index, 5)}
+											</Fragment>
 										);
 									})}
 								</tbody>
 							</table>
 						</section>
+						{workspace.panel}
 					</div>
 				)}
 				{pageData &&

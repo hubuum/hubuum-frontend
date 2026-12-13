@@ -5,6 +5,9 @@ export type DensityPreference = "comfortable" | "compact" | "dense";
 export type FontSizePreference = "90" | "100" | "110" | "120";
 
 export type AccentPreset =
+	| "cobalt"
+	| "ember"
+	| "canopy"
 	| "dusk"
 	| "blue"
 	| "violet"
@@ -15,13 +18,16 @@ export type AccentPreset =
 export type AccentPreference = AccentPreset | `#${string}`;
 
 export type AtmospherePreset =
+	| "cobalt"
+	| "ember"
+	| "canopy"
 	| "sunset"
 	| "golden-hour"
 	| "clouds"
 	| "forest";
 
 export const DEFAULT_ACCENT: AccentPreset = "dusk";
-export const DEFAULT_ATMOSPHERE: AtmospherePreset = "sunset";
+export const DEFAULT_ATMOSPHERE: AtmospherePreset = "cobalt";
 
 export const ACCENT_OPTIONS: Array<{
 	value: AccentPreset;
@@ -34,6 +40,9 @@ export const ACCENT_OPTIONS: Array<{
 	{ value: "amber", label: "Amber", color: "#b86b10" },
 	{ value: "rose", label: "Rose", color: "#bd4969" },
 	{ value: "pine", label: "Pine", color: "#356a4c" },
+	{ value: "cobalt", label: "Cobalt", color: "#3646dc" },
+	{ value: "ember", label: "Ember", color: "#bc3915" },
+	{ value: "canopy", label: "Canopy", color: "#115b48" },
 ];
 
 export const ATMOSPHERE_OPTIONS: Array<{
@@ -43,6 +52,27 @@ export const ATMOSPHERE_OPTIONS: Array<{
 	palette: string;
 	accent: AccentPreset;
 }> = [
+	{
+		value: "cobalt",
+		label: "Cobalt",
+		description: "Ultramarine navigation and cool, crisp surfaces",
+		palette: "Blue · ice · lime",
+		accent: "cobalt",
+	},
+	{
+		value: "ember",
+		label: "Ember",
+		description: "Vermilion actions, serif headings and warm paper",
+		palette: "Clay · ink · cream",
+		accent: "ember",
+	},
+	{
+		value: "canopy",
+		label: "Canopy",
+		description: "Evergreen navigation and soft mineral greens",
+		palette: "Spruce · mint · chartreuse",
+		accent: "canopy",
+	},
 	{
 		value: "sunset",
 		label: "Sunset",
@@ -149,7 +179,8 @@ export function resolveAtmospherePreset(
 		if (atmosphere) return atmosphere;
 	}
 
-	return DEFAULT_ATMOSPHERE;
+	// Keep the previous migration path for discontinued colors.
+	return values.some(Boolean) ? "sunset" : DEFAULT_ATMOSPHERE;
 }
 
 export function getAtmosphereAccent(

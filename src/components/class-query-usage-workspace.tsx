@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 import { CreateModal } from "@/components/create-modal";
 import { QueryUsageAnalysis } from "@/components/query-usage-analysis";
 import { QueryUsagePatternForm } from "@/components/query-usage-pattern-form";
@@ -253,6 +254,9 @@ export function ClassQueryUsageWorkspace({
 					administrator access and permission to read this class.
 				</p>
 			) : null}
+			{canAnalyze && declarations.isSuccess && (
+				<WorkbenchDivider label="Resize declarations and analysis" />
+			)}
 			<CreateModal
 				open={editor !== null}
 				title={

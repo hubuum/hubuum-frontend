@@ -4,9 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
+import { useWorkbenchView } from "@/lib/use-workbench";
+import { WorkflowDesk } from "@/components/workbench-panel";
+import { useTaskInspector } from "@/components/task-inspector";
 import { TableExportMenu } from "@/components/table-export-menu";
 import {
 	fetchTasks,
+	getTaskStatusTone,
 	isTerminalTaskStatus,
 	summarizeTaskActivity,
 	type TaskRecord,
@@ -78,6 +82,9 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 		!errors.length && (scope === "all" || currentUserId != null);
 	const filterKey = new URLSearchParams(params);
 	filterKey.delete("cursor");
+	const { view, save } = useWorkbenchView();
+	const filtersOpen = !view.filtersHidden;
+	const showFilters = filtersOpen || errors.length > 0;
 	const [taskLookupInput, setTaskLookupInput] = useState("");
 	const issuedTasksQuery = useQuery({
 		queryKey: [
@@ -120,6 +127,15 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 		[issuedTasksQuery.data],
 	);
 	const issuedTasks = canSearch ? (issuedTasksQuery.data?.tasks ?? []) : [];
+	const inspector = useTaskInspector(issuedTasks);
+	const shortcuts = [
+		["Active", "active", taskSummary.activeTasks],
+		["Queued", "queued", taskSummary.queuedTasks],
+		["Running", "running", taskSummary.runningTasks],
+		["Validating", "validating", taskSummary.validatingTasks],
+		["Failed", "failed", taskSummary.failedTasks],
+		["Partial", "partially_succeeded", taskSummary.partiallySucceededTasks],
+	] as const;
 	const issuedTasksExportView = {
 		id: "tasks-issued",
 		fileName: "issued-tasks",
@@ -165,9 +181,22 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 	}
 
 	return (
-		<section className="stack workflow-page tasks-workspace">
+		<WorkflowDesk
+			className="tasks-workspace"
+			inspector={inspector.panel}
+			collapsed={!showFilters}
+		>
 			<header className="workflow-bar">
 				<h2>Background tasks</h2>
+				<button
+					type="button"
+					className="ghost"
+					aria-expanded={showFilters}
+					disabled={errors.length > 0}
+					onClick={() => save({ filtersHidden: showFilters })}
+				>
+					{showFilters ? "Hide filters" : "Show filters"}
+				</button>
 				<form className="action-row" onSubmit={handleLoadTask}>
 					<input
 						type="number"
@@ -202,24 +231,33 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 				{canSearch && issuedTasksQuery.isSuccess ? (
 					<div className="task-activity">
 						<strong>Page activity</strong>
-						<span>
-							Active <b>{taskSummary.activeTasks}</b>
-						</span>
-						<span>
-							Queued <b>{taskSummary.queuedTasks}</b>
-						</span>
-						<span>
-							Running <b>{taskSummary.runningTasks}</b>
-						</span>
-						<span>
-							Validating <b>{taskSummary.validatingTasks}</b>
-						</span>
-						<span>
-							Failed <b>{taskSummary.failedTasks}</b>
-						</span>
-						<span>
-							Partial <b>{taskSummary.partiallySucceededTasks}</b>
-						</span>
+						{shortcuts.map(([label, status, count]) => {
+							const key = status === "active" ? "terminal" : "status";
+							const value = status === "active" ? "false" : status;
+							const pressed = params.get(key) === value;
+							return (
+								<button
+									type="button"
+									className="ghost"
+									key={status}
+									aria-pressed={pressed}
+									title={
+										pressed
+											? "Remove status filter"
+											: `Filter all pages by ${label.toLowerCase()} tasks`
+									}
+									onClick={() => {
+										const next = new URLSearchParams(filterKey);
+										next.delete("terminal");
+										next.delete("status");
+										if (!pressed) next.set(key, value);
+										router.push(`/tasks?${next}`, { scroll: false });
+									}}
+								>
+									{label} <b>{count}</b>
+								</button>
+							);
+						})}
 						{taskSummary.oldestQueuedAt ? (
 							<span>
 								Oldest queued {formatTimestamp(taskSummary.oldestQueuedAt)}
@@ -312,14 +350,26 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 							</thead>
 							<tbody>
 								{issuedTasks.map((task) => (
-									<tr key={task.id}>
+									<tr
+										key={task.id}
+										data-inspecting={
+											inspector.current?.id === task.id || undefined
+										}
+									>
 										<td>
+											{inspector.trigger(task, `task #${task.id}`)}
 											<Link className="row-link" href={`/tasks/${task.id}`}>
 												#{task.id}
 											</Link>
 										</td>
 										<td>{getTaskLabel(task)}</td>
-										<td>{task.status}</td>
+										<td>
+											<span
+												className={`status-pill status-pill--${getTaskStatusTone(task.status)}`}
+											>
+												{task.status}
+											</span>
+										</td>
 										<td>{formatTimestamp(task.created_at)}</td>
 										<td>{task.summary ?? "n/a"}</td>
 									</tr>
@@ -338,6 +388,6 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 					</Link>
 				</footer>
 			</article>
-		</section>
+		</WorkflowDesk>
 	);
 }

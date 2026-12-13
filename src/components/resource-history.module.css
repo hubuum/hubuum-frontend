@@ -543,3 +543,15 @@
 		transition: none;
 	}
 }
+
+@media (min-width: 960px) {
+	.historyExplorer {
+		gap: 1rem;
+	}
+	.browser .toolbar {
+		padding-block: 0.4rem;
+	}
+	.browser .snapshot {
+		--snapshot-padding: 1rem;
+	}
+}

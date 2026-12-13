@@ -17,6 +17,7 @@ import {
 import styles from "./neighborhood-graph.module.css";
 
 export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
+	const [expanded, setExpanded] = useState(false);
 	const [depth, setDepth] = useState("2");
 	const config = useQuery({
 		queryKey: ["client-config", "pagination"],
@@ -97,14 +98,29 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 		});
 	}
 	return (
-		<section className={styles.workspace} aria-label="Neighborhood graph">
+		<section
+			className={styles.workspace}
+			data-expanded={expanded}
+			aria-label="Neighborhood graph"
+		>
 			<header className={styles.heading}>
 				<h1>
 					{scope.type === "class" ? "Class" : "Object"} neighborhood graph
 				</h1>
 				<Link href={graphResourceHref(scope)}>Back to {scope.type}</Link>
+				{graph && !query.isError && (
+					<button
+						type="button"
+						className="ghost"
+						aria-pressed={expanded}
+						onClick={() => setExpanded(!expanded)}
+					>
+						{expanded ? "Show graph settings" : "Expand diagram"}
+					</button>
+				)}
 			</header>
 			<form
+				hidden={expanded && Boolean(graph) && !query.isError}
 				className={`${styles.bounds} ${styles.controls}`}
 				onSubmit={(event) => {
 					event.preventDefault();
@@ -592,7 +608,12 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 					<details className="card stack">
 						<summary>Direct relations ({graph.edges.length})</summary>
 						<p>From and To show the stored relation direction.</p>
-						<div className="table-wrap">
+						<section
+							className="table-wrap"
+							aria-label="Direct neighborhood relations"
+							// biome-ignore lint/a11y/noNoninteractiveTabindex: The scrollable table has no interactive cells.
+							tabIndex={0}
+						>
 							<table>
 								<caption>Direct neighborhood relations</caption>
 								<thead>
@@ -618,7 +639,7 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 										))}
 								</tbody>
 							</table>
-						</div>
+						</section>
 						<TablePagination
 							hasNextPage={(edgePage + 1) * 50 < graph.edges.length}
 							hasPrevPage={edgePage > 0}

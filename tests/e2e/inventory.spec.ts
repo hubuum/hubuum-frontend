@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
+import { isolatePreferences } from "./isolated-preferences";
 
 const api = "/_hubuum-bff/hubuum/api/v1";
 const timestamp = "2025-01-01T00:00:00Z";
@@ -44,6 +45,7 @@ test.beforeEach(async ({ page }) => {
 		!process.env.E2E_PASSWORD,
 		"Requires a disposable authenticated backend.",
 	);
+	await isolatePreferences(page);
 	await page.goto("/login");
 	const response = await page.request.post("/_hubuum-bff/auth/login", {
 		headers: { Origin: new URL(page.url()).origin },
@@ -935,6 +937,7 @@ test("Peek keeps the name and switch pinned while filtering repeated identity va
 	);
 	for (const width of [1280, 390]) {
 		await page.setViewportSize({ width, height: 740 });
+		await expect(preview).toHaveAttribute("aria-modal", String(width === 390));
 		await preview.evaluate((panel) => panel.scrollTo(0, 900));
 		await expect(preview.locator("header")).not.toBeInViewport();
 		await expect(heading).toBeInViewport({ ratio: 0.99 });
@@ -1010,6 +1013,186 @@ for (const scenario of [
 		await expect(os).toBeVisible();
 	});
 }
+
+test("switching inventory layouts keeps the selected row, trail and column choices", async ({
+	page,
+}) => {
+	const table = page.getByRole("table", { name: "Objects", exact: true });
+	const layout = page.getByRole("group", { name: "Inventory layout" });
+	const mode = (name: string) => layout.getByRole("button", { name });
+	const columns = new URL(page.url()).searchParams.get("columns");
+	await expect(mode("Workbench")).toHaveAttribute("aria-pressed", "true");
+	await page.getByRole("button", { name: "Preview web-02" }).click();
+	const peek = page.getByRole("dialog", { name: "Resource preview" });
+	await expect(peek).toHaveAttribute("aria-modal", "false");
+	await expect(table).toBeVisible();
+	await peek.getByRole("button", { name: "Expand" }).click();
+	await expect(table).toBeHidden();
+	await peek.getByRole("button", { name: "Dock" }).click();
+	await mode("Ledger").click();
+	await expect(table.getByRole("heading", { name: "web-02" })).toBeVisible();
+	await peek.getByRole("button", { name: "JSON" }).click();
+	await expect(peek).toContainText('"Memory": 32');
+	await mode("Trail").click();
+	const map = page.getByRole("region", { name: "Direct connections" });
+	await expect(table).toBeHidden();
+	await map.getByRole("button", { name: /db-03 object/ }).click();
+	await expect(page.getByRole("heading", { name: "db-03" })).toBeVisible();
+	await expect(
+		page.getByRole("navigation", { name: "Investigation trail" }),
+	).toContainText("web-02");
+	await page.goBack();
+	await expect(table.getByRole("heading", { name: "db-03" })).toBeVisible();
+	await mode("Workbench").click();
+	await peek.getByRole("button", { name: /Back/ }).click();
+	await expect(peek.getByRole("heading", { name: "web-02" })).toBeVisible();
+	expect(new URL(page.url()).searchParams.get("columns")).toBe(columns);
+});
+
+test("a linked Trail starts at the first result and works on a phone", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/objects?classId=1&layout=trail");
+	const map = page.getByRole("region", { name: "Direct connections" });
+	await expect(map).toContainText("web-01");
+	await map.getByRole("button", { name: /web-02 object/ }).click();
+	await expect(page.getByRole("heading", { name: "web-02" })).toBeVisible();
+	const select = page.getByRole("combobox", { name: "Inventory layout" });
+	await select.selectOption("ledger");
+	await expect(
+		page.getByRole("dialog").getByRole("heading", { name: "web-02" }),
+	).toBeVisible();
+	expect(
+		await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+	).toBe(true);
+	await select.selectOption("workbench");
+	await expect(
+		page.getByRole("dialog", { name: "Resource preview" }),
+	).toHaveAttribute("aria-modal", "true");
+	await page.keyboard.press("Escape");
+	await expect(
+		page.getByRole("button", { name: "Preview web-01" }),
+	).toBeVisible();
+});
+
+test("palette previews match both Workbench modes and keep the selected mode", async ({
+	page,
+}) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.goto("/account/appearance");
+	const group = page.getByRole("group", { name: "Atmosphere", exact: true });
+	const options = group.getByRole("button");
+	const root = page.locator("html");
+	await expect(options).toHaveCount(7);
+	const readPalette = (locator: Locator) =>
+		locator.evaluateAll((elements) =>
+			elements.map((el) => {
+				const style = getComputedStyle(el);
+				return {
+					palette: el.getAttribute("data-atmosphere"),
+					mode: el.getAttribute("data-theme"),
+					nav: style.getPropertyValue("--theme-nav-bg"),
+					surface: style.getPropertyValue("--theme-card"),
+					text: style.getPropertyValue("--theme-ink"),
+					accent: style.getPropertyValue("--theme-accent"),
+					selected: style.getPropertyValue("--theme-accent-soft"),
+					headings: style.getPropertyValue("--font-display"),
+				};
+			}),
+		);
+	const samples = group.locator("svg[data-theme]");
+	await expect(samples).toHaveCount(14);
+	const defaults = await readPalette(samples);
+	for (const mode of ["Light", "Dark"]) {
+		const toggle = page.getByRole("button", { name: mode, exact: true });
+		await toggle.click();
+		await expect(root).toHaveAttribute("data-theme", mode.toLowerCase());
+		for (const option of await options.all()) {
+			const sample = option.locator(`svg[data-theme="${mode.toLowerCase()}"]`);
+			const expected = await readPalette(sample);
+			// Even a click on the opposite mode changes only the palette.
+			await option
+				.getByText(mode === "Light" ? "Dark" : "Light", { exact: true })
+				.click();
+			await expect(option).toHaveAttribute("aria-pressed", "true");
+			await expect(toggle).toHaveAttribute("aria-pressed", "true");
+			await expect.poll(() => readPalette(root)).toEqual(expected);
+			const results = await new AxeBuilder({ page })
+				.include(".appearance-atmosphere-fieldset")
+				.withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+				.analyze();
+			expect(results.violations).toEqual([]);
+		}
+	}
+	await page.getByLabel("Action color", { exact: true }).fill("#000000");
+	await page.getByLabel("Navigation color", { exact: true }).fill("#ffffff");
+	await page.getByRole("combobox", { name: "Headings" }).selectOption("sans");
+	await expect(root).toHaveAttribute("data-headings", "sans");
+	expect(await readPalette(samples)).toEqual(defaults);
+
+	await page.setViewportSize({ width: 320, height: 700 });
+	await page.getByRole("button", { name: "120%" }).click();
+	await expect(root).toHaveAttribute("data-font-size", "120");
+	await options.first().press("Space");
+	await expect(options.first()).toHaveAttribute("aria-pressed", "true");
+	await expect(
+		page.getByRole("button", { name: "Dark", exact: true }),
+	).toHaveAttribute("aria-pressed", "true");
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= innerWidth,
+		),
+	).toBe(true);
+});
+
+test("personal touches and default layout survive refresh independently of the palette", async ({
+	page,
+}) => {
+	await page.goto("/account/appearance");
+	const button = (name: string) =>
+		page.getByRole("button", { name, exact: true });
+	for (const name of ["Cobalt", "Ember", "Canopy"]) {
+		await button(name).click();
+		await expect(page.locator("html")).toHaveAttribute(
+			"data-atmosphere",
+			name.toLowerCase(),
+		);
+	}
+	await button("Dark").click();
+	await expect(
+		page.getByLabel("Navigation color", { exact: true }),
+	).toHaveValue("#0c302c");
+	await button("Ledger").click();
+	await page.getByLabel("Action color", { exact: true }).fill("#000000");
+	await page.getByLabel("Navigation color", { exact: true }).fill("#ffffff");
+	await page.getByRole("combobox", { name: "Headings" }).selectOption("serif");
+	await page.getByRole("slider", { name: /Corner radius/ }).press("Home");
+	await page.getByRole("checkbox", { name: "Alternate row shading" }).check();
+	await page.reload();
+	const root = page.locator("html");
+	await expect(root).toHaveAttribute("data-striped", "");
+	await expect(root).toHaveAttribute("data-headings", "serif");
+	await expect(root).toHaveCSS("--accent", "#b8b8b8");
+	await expect(page.locator("body")).toHaveCSS("--radius", "0px");
+	await button("Light").click();
+	await expect(root).toHaveCSS("--accent", "#000000");
+	await button("Reset personal touches").click();
+	await expect(root).not.toHaveAttribute("data-striped", "");
+	await expect(root).toHaveCSS("--accent", "#115b48");
+	await page.goto("/classes");
+	await expect(button("Ledger")).toHaveAttribute("aria-pressed", "true");
+	await button("Preview Servers").click();
+	await expect(
+		page.getByRole("table").getByRole("heading", { name: "Servers" }),
+	).toBeVisible();
+	await page.goto("/collections?layout=workbench");
+	await expect(button("Workbench")).toHaveAttribute("aria-pressed", "true");
+	await button("Preview Operations").click();
+	await expect(
+		page.getByRole("dialog", { name: "Resource preview" }),
+	).toBeVisible();
+});
 
 test("Space previews, follows connections, branches, and restores the table position", async ({
 	page,
@@ -1342,6 +1525,7 @@ test("mobile classes offer cards and a draggable, accessible preview", async ({
 	await page.mouse.up();
 	await expect(dialog).toBeHidden();
 	await page.getByRole("button", { name: "Full table" }).click();
+	await page.reload();
 	await expect(page.getByRole("button", { name: "Cards" })).toBeVisible();
 });
 
@@ -1382,6 +1566,12 @@ test("object sections group fields and retain full paths for edits and array sea
 		data.getByRole("button", { name: "eth3", exact: true }),
 	).toBeVisible();
 	await expect(array).toBeHidden();
+	await nav.getByRole("button", { name: "Focus one section" }).click();
+	await nav.getByRole("link", { name: "Computed values" }).click();
+	await expect(data).toBeHidden();
+	await nav.getByRole("link", { name: /Data fields/ }).click();
+	await expect(search).toHaveValue("interfaces[3]");
+	await nav.getByRole("button", { name: "Show all sections" }).click();
 	await search.clear();
 	await expect(array).toBeVisible();
 	await nav.getByRole("link", { name: "Computed values" }).click();
@@ -1556,4 +1746,105 @@ test("relation filters and export query controls line up and wrap on phones", as
 			await edges(remove),
 		);
 	}
+});
+
+test("dragging a Workbench divider restores proportions per view across reloads and sheets", async ({
+	page,
+}) => {
+	const button = (name: string) =>
+		page.getByRole("button", { name, exact: true });
+	const divider = page.getByRole("separator", { name: "Resize preview" });
+	const preview = page.getByRole("dialog", { name: "Resource preview" });
+	const width = () =>
+		preview.evaluate((dialog) => dialog.getBoundingClientRect().width);
+	const share = () => divider.getAttribute("aria-valuenow");
+	await button("Preview web-01").click();
+	await expect(divider).toBeVisible();
+	const initial = await width();
+	const start = await divider.boundingBox();
+	if (!start) throw new Error("Missing divider");
+	const x = start.x + start.width / 2;
+	const y = start.y + 90;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 140, y, { steps: 5 });
+	await expect
+		.poll(async () => Math.abs((await width()) - initial - 140))
+		.toBeLessThan(2);
+	await page.keyboard.press("Escape");
+	await page.mouse.up();
+	await expect.poll(width).toBeCloseTo(initial, 0);
+
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 140, y, { steps: 5 });
+	await page.mouse.up();
+	await expect
+		.poll(async () => Math.abs((await width()) - initial - 140))
+		.toBeLessThan(2);
+	const saved = await share();
+	await button("Expand").click();
+	await expect(divider).toBeHidden();
+	await page.reload();
+	await button("Preview web-02").click();
+	await button("Dock").click();
+	await expect.poll(share).toBe(saved);
+	await expect
+		.poll(async () => Math.abs((await width()) - initial - 140))
+		.toBeLessThan(2);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(preview).toHaveAttribute("aria-modal", "true");
+	await expect(divider).toBeHidden();
+	await page.setViewportSize({ width: 1260, height: 800 });
+	await expect.poll(share).toBe(saved);
+
+	await page.goto("/classes");
+	await button("Preview Servers").click();
+	await expect(divider).toBeVisible();
+	expect(await share()).not.toBe(saved);
+	await divider.press("End");
+	await expect.poll(share).toBe(await divider.getAttribute("aria-valuemax"));
+	await divider.press("Home");
+	await expect.poll(share).toBe(await divider.getAttribute("aria-valuemin"));
+	await divider.press("Enter");
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto("/objects?classId=1");
+	await button("Preview web-01").click();
+	await expect.poll(share).toBe(saved);
+	await divider.dblclick();
+	await expect.poll(width).toBeCloseTo(initial, 0);
+});
+
+test("remembers inventory layout without saving linked or historical overrides", async ({
+	page,
+}) => {
+	const button = (name: string) =>
+		page.getByRole("button", { name, exact: true });
+	const selected = (name: string) =>
+		expect(button(name)).toHaveAttribute("aria-pressed", "true");
+	await button("Ledger").click();
+	await selected("Ledger");
+	await page.goBack();
+	await selected("Workbench");
+	await page.goto("/objects?classId=1");
+	await selected("Ledger");
+	await page.goto("/collections");
+	await selected("Workbench");
+	await button("Trail").click();
+	await page.goto("/objects?classId=1&layout=trail");
+	await selected("Trail");
+	await expect(
+		page.getByRole("region", { name: "Direct connections" }),
+	).toBeVisible();
+	await page.keyboard.press("Escape");
+	await selected("Workbench");
+	await page.goto("/objects?classId=1");
+	await selected("Ledger");
+	await page.goto("/collections");
+	await selected("Trail");
+	await page.goto("/account/appearance");
+	await button("Reset all view layouts").click();
+	await expect(button("Reset all view layouts")).toBeDisabled();
+	await page.goto("/objects?classId=1");
+	await selected("Workbench");
 });

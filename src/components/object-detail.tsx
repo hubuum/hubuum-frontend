@@ -14,6 +14,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { DetailSectionMode } from "@/components/workbench-sections";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { ClassDirectoryLookup } from "@/components/class-directory-lookup";
 import { CreateModal } from "@/components/create-modal";
@@ -1780,7 +1781,7 @@ export function ObjectDetail({
 	}
 
 	return (
-		<section className="stack resource-detail-page">
+		<section className="stack resource-detail-page" id="record-overview">
 			<ObjectDetailTracker
 				objectId={objectId}
 				objectName={objectData.name}
@@ -1882,6 +1883,7 @@ export function ObjectDetail({
 					</div>
 					<nav className="resource-detail-nav" aria-label="Object sections">
 						<div>
+							<DetailSectionMode editing={hasActiveEdits} />
 							<a href="#object-data">
 								Data fields{" "}
 								<span className="detail-count">

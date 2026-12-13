@@ -8,7 +8,15 @@ const viewports = [
 ] as const;
 
 const themes = ["light", "dark"] as const;
-const atmospheres = ["sunset", "golden-hour", "clouds", "forest"] as const;
+const atmospheres = [
+	"cobalt",
+	"ember",
+	"canopy",
+	"sunset",
+	"golden-hour",
+	"clouds",
+	"forest",
+] as const;
 
 // These released-login layout fixtures deliberately exercise legacy discovery.
 // Modern provider/capability behavior is covered in authentication.spec.ts.
@@ -256,55 +264,56 @@ test.describe("public accessibility", () => {
 		expect(compact.inputHeight).toBeLessThan(comfortable.inputHeight);
 	});
 
-	test("all eight atmosphere variants keep primary action text readable", async ({
+	test("all palettes keep primary actions and highlighted descriptions readable", async ({
 		page,
 	}) => {
 		await prepareLogin(page, "light");
 
 		for (const theme of themes) {
 			for (const atmosphere of atmospheres) {
-				const contrast = await page.evaluate(
-					(selectedTheme) => {
-						document.documentElement.dataset.theme = selectedTheme.theme;
-						document.documentElement.dataset.atmosphere =
-							selectedTheme.atmosphere;
-						const button = document.createElement("button");
-						button.style.cssText =
-							"position:absolute;left:-10000px;background:var(--accent);color:var(--accent-contrast)";
-						button.textContent = "Action";
-						document.body.append(button);
-						const style = getComputedStyle(button);
-						const parse = (value: string) =>
-							(value.match(/[\d.]+/g) ?? [])
-								.slice(0, 3)
-								.map((part) => Number(part) / 255);
-						const luminance = (value: string) => {
-							const channels = parse(value).map((channel) =>
-								channel <= 0.04045
-									? channel / 12.92
-									: ((channel + 0.055) / 1.055) ** 2.4,
+				const ratios = await page.evaluate(
+					({ theme, atmosphere }) => {
+						const root = document.documentElement;
+						root.dataset.theme = theme;
+						root.dataset.atmosphere = atmosphere;
+						const style = getComputedStyle(root);
+						// Resolve both hex colors and color-mix() to the same sRGB channels.
+						const context = document.createElement("canvas").getContext("2d");
+						if (!context) throw new Error("Canvas context unavailable");
+						const luminance = (token: string) => {
+							const color = style.getPropertyValue(token).trim();
+							if (!CSS.supports("color", color))
+								throw new Error(`Invalid ${token}: ${color}`);
+							context.fillStyle = color;
+							context.fillRect(0, 0, 1, 1);
+							const [r, g, b] = Array.from(
+								context.getImageData(0, 0, 1, 1).data,
+								(value) => {
+									const channel = value / 255;
+									return channel <= 0.04045
+										? channel / 12.92
+										: ((channel + 0.055) / 1.055) ** 2.4;
+								},
 							);
-							return (
-								0.2126 * channels[0] +
-								0.7152 * channels[1] +
-								0.0722 * channels[2]
-							);
+							return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 						};
-						const foreground = luminance(style.color);
-						const background = luminance(style.backgroundColor);
-						const ratio =
-							(Math.max(foreground, background) + 0.05) /
-							(Math.min(foreground, background) + 0.05);
-						button.remove();
-						return ratio;
+						const ratio = (text: string, surface: string) => {
+							const a = luminance(text);
+							const b = luminance(surface);
+							return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+						};
+						return {
+							action: ratio("--accent-contrast", "--accent"),
+							description: ratio("--muted", "--accent-soft"),
+						};
 					},
 					{ atmosphere, theme },
 				);
-
-				expect(
-					contrast,
-					`${theme} ${atmosphere} contrast`,
-				).toBeGreaterThanOrEqual(4.5);
+				for (const [role, ratio] of Object.entries(ratios)) {
+					expect
+						.soft(ratio, `${theme} ${atmosphere} ${role} contrast`)
+						.toBeGreaterThanOrEqual(4.5);
+				}
 			}
 		}
 	});
@@ -460,22 +469,19 @@ test.describe("Stillwater design language", () => {
 		await expect(page).toHaveURL(/\/login$/);
 	});
 
-	test("four atmospheres produce eight complete, distinct palettes", async ({
+	test("seven atmospheres produce fourteen complete, distinct palettes", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 1000 });
 		await prepareLogin(page, "light");
 
-		const atmosphere = await page.evaluate(() => {
+		const palettes = await page.evaluate((presets) => {
 			const root = document.documentElement;
 			const specimen = document.createElement("header");
 			specimen.className = "topbar card";
 			document.body.append(specimen);
 
-			const read = (
-				theme: "light" | "dark",
-				preset: "sunset" | "golden-hour" | "clouds" | "forest",
-			) => {
+			const read = (theme: "light" | "dark", preset: string) => {
 				root.dataset.theme = theme;
 				root.dataset.atmosphere = preset;
 				const rootStyle = getComputedStyle(root);
@@ -485,29 +491,25 @@ test.describe("Stillwater design language", () => {
 					card: rootStyle.getPropertyValue("--card").trim(),
 					haze: rootStyle.getPropertyValue("--stillwater-haze").trim(),
 					ink: rootStyle.getPropertyValue("--ink").trim(),
+					navigation: rootStyle.getPropertyValue("--nav-bg").trim(),
 					surface: getComputedStyle(specimen).backgroundImage,
 				};
 			};
 
-			const result = {
-				darkClouds: read("dark", "clouds"),
-				darkForest: read("dark", "forest"),
-				darkGoldenHour: read("dark", "golden-hour"),
-				darkSunset: read("dark", "sunset"),
-				lightClouds: read("light", "clouds"),
-				lightForest: read("light", "forest"),
-				lightGoldenHour: read("light", "golden-hour"),
-				lightSunset: read("light", "sunset"),
-			};
+			const result = presets.flatMap((preset) => [
+				read("light", preset),
+				read("dark", preset),
+			]);
 			specimen.remove();
 			return result;
-		});
+		}, atmospheres);
 
+		for (const palette of palettes) {
+			expect(Object.values(palette)).not.toContain("");
+		}
 		expect(
-			new Set(
-				Object.values(atmosphere).map((palette) => JSON.stringify(palette)),
-			).size,
-		).toBe(8);
+			new Set(palettes.map((palette) => JSON.stringify(palette))).size,
+		).toBe(14);
 	});
 
 	test("all light-theme navigation labels keep readable contrast", async ({
