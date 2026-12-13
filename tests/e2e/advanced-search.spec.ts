@@ -635,6 +635,7 @@ test.describe("advanced search builder", () => {
 			.getByRole("combobox", { name: "Operator", exact: true })
 			.selectOption("equals");
 		await related.getByLabel("Value", { exact: true }).fill("Oslo");
+		await page.getByText(/^Result settings/).click();
 		await page
 			.getByRole("checkbox", {
 				name: "Enable optional related-resource inspection",

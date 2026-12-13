@@ -8,18 +8,12 @@ import {
 } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-	type FormEvent,
-	type KeyboardEvent,
-	useEffect,
-	useMemo,
-	useState,
-} from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 
-import { ClassDirectoryLookup } from "@/components/class-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { EmptyState } from "@/components/empty-state";
+import { GuidedFlowPanel, GuidedFlowTabs } from "@/components/guided-flow";
 import { IncludeRows } from "@/components/include-rows";
-import { ObjectDirectoryLookup } from "@/components/object-directory-lookup";
 import {
 	ObjectServerFilterMenu,
 	type ServerFilterComputedField,
@@ -104,7 +98,7 @@ import {
 	getReportQueryOperators,
 } from "@/lib/report-query";
 import { SCOPE_QUERY_FIELDS } from "@/lib/report-scope-fields";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 import { updateViewQuery } from "@/lib/view-query";
 
 type QueryBuilderFilter = {
@@ -137,12 +131,6 @@ type ReportResultView = {
 
 const PREVIEW_BYTE_LIMIT = 64 * 1024;
 const FULL_COPY_BYTE_LIMIT = 1024 * 1024;
-const EXPORT_WORKSPACE_VIEWS = [
-	"run",
-	"one-off",
-	"templates",
-	"history",
-] as const;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -251,11 +239,9 @@ export function ExportsWorkspace() {
 		useState<ReportTemplate | null>(null);
 	const [scopeKind, setScopeKind] = useState<ReportScopeKind>("collections");
 	const [classId, setClassId] = useState("");
-	const [classSearch, setClassSearch] = useState("");
 	const [selectedDirectoryClass, setSelectedDirectoryClass] =
 		useState<HubuumClassExpanded | null>(null);
 	const [objectId, setObjectId] = useState("");
-	const [objectSearch, setObjectSearch] = useState("");
 	const [advancedQueryText, setAdvancedQueryText] = useState("");
 	const [missingDataPolicy, setMissingDataPolicy] =
 		useState<ReportMissingDataPolicy>("strict");
@@ -300,41 +286,20 @@ export function ExportsWorkspace() {
 		queryFn: fetchExportClasses,
 	});
 	const parsedClassId = useMemo(() => parsePositiveInteger(classId), [classId]);
-	const classSearchTerm = classSearch.trim();
-	const debouncedClassSearchTerm = useDebouncedValue(classSearchTerm, 300);
-	const classSearchIsReady =
-		classSearchTerm.length >= 2 && debouncedClassSearchTerm === classSearchTerm;
-	const classDirectoryQuery = useQuery({
-		queryKey: ["one-off-class-directory", debouncedClassSearchTerm],
-		queryFn: () => fetchClassDirectory(debouncedClassSearchTerm),
+	const classDirectory = useDirectorySearch({
+		queryKey: ["one-off-class-directory"],
+		queryFn: fetchClassDirectory,
 		enabled:
 			activeView === "one-off" &&
-			(scopeKind === "objects_in_class" || scopeKind === "related_objects") &&
-			classSearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+			(scopeKind === "objects_in_class" || scopeKind === "related_objects"),
 	});
-	const objectSearchTerm = objectSearch.trim();
-	const objectSearchMinimum = /^\d+$/.test(objectSearchTerm) ? 1 : 2;
-	const debouncedObjectSearchTerm = useDebouncedValue(objectSearchTerm, 300);
-	const objectSearchIsReady =
-		objectSearchTerm.length >= objectSearchMinimum &&
-		debouncedObjectSearchTerm === objectSearchTerm;
-	const objectDirectoryQuery = useQuery({
-		queryKey: [
-			"one-off-object-directory",
-			parsedClassId,
-			debouncedObjectSearchTerm,
-		],
-		queryFn: () =>
-			fetchClassObjectDirectory(parsedClassId ?? 0, debouncedObjectSearchTerm),
+	const objectDirectory = useDirectorySearch({
+		queryKey: ["one-off-object-directory", parsedClassId],
+		queryFn: (term) => fetchClassObjectDirectory(parsedClassId ?? 0, term),
 		enabled:
 			activeView === "one-off" &&
 			scopeKind === "related_objects" &&
-			parsedClassId !== null &&
-			objectSearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+			parsedClassId !== null,
 	});
 	const selectedClass = useMemo(
 		() =>
@@ -792,34 +757,6 @@ export function ExportsWorkspace() {
 		}
 	}
 
-	function handleWorkspaceTabKeyDown(
-		event: KeyboardEvent<HTMLButtonElement>,
-		view: ExportWorkspaceView,
-	) {
-		const currentIndex = EXPORT_WORKSPACE_VIEWS.indexOf(view);
-		let nextIndex: number | null = null;
-		if (event.key === "ArrowRight") {
-			nextIndex = (currentIndex + 1) % EXPORT_WORKSPACE_VIEWS.length;
-		} else if (event.key === "ArrowLeft") {
-			nextIndex =
-				(currentIndex - 1 + EXPORT_WORKSPACE_VIEWS.length) %
-				EXPORT_WORKSPACE_VIEWS.length;
-		} else if (event.key === "Home") {
-			nextIndex = 0;
-		} else if (event.key === "End") {
-			nextIndex = EXPORT_WORKSPACE_VIEWS.length - 1;
-		}
-
-		if (nextIndex === null) return;
-		event.preventDefault();
-		const nextView = EXPORT_WORKSPACE_VIEWS[nextIndex];
-		setActiveView(nextView);
-		window.setTimeout(
-			() => document.getElementById(`export-tab-${nextView}`)?.focus(),
-			0,
-		);
-	}
-
 	const collectionOptions = collectionsQuery.data ?? [];
 	const collectionHierarchy = useMemo(
 		() => buildCollectionHierarchy(collectionOptions),
@@ -864,103 +801,41 @@ export function ExportsWorkspace() {
 					onClose={() => setDefaultQueryTemplate(null)}
 				/>
 			) : null}
-			<header className="export-page-header">
-				<div className="stack action-card-header">
-					<h2>Open reports and retrieve exports</h2>
-					<p className="muted">
-						View saved reports in one click, refresh them when needed, or open
-						the full controls for a customized run.
-					</p>
-				</div>
-				{activeView === "templates" ? (
-					<button type="button" onClick={openCreateTemplate}>
-						Create new template
-					</button>
-				) : null}
-			</header>
-
-			<div
+			<h2>Exports</h2>
+			<GuidedFlowTabs<ExportWorkspaceView>
+				idPrefix="export"
+				ariaLabel="Export workspace"
 				className="export-workspace-tabs"
-				role="tablist"
-				aria-label="Export workspace"
-			>
-				<button
-					type="button"
-					id="export-tab-run"
-					role="tab"
-					aria-selected={activeView === "run"}
-					aria-controls="export-panel-run"
-					tabIndex={activeView === "run" ? 0 : -1}
-					className={activeView === "run" ? "is-active" : ""}
-					onClick={() => setActiveView("run")}
-					onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "run")}
-				>
-					<span>Reports</span>
-					<small>View and refresh</small>
-				</button>
-				<button
-					type="button"
-					id="export-tab-one-off"
-					role="tab"
-					aria-selected={activeView === "one-off"}
-					aria-controls="export-panel-one-off"
-					tabIndex={activeView === "one-off" ? 0 : -1}
-					className={activeView === "one-off" ? "is-active" : ""}
-					onClick={() => setActiveView("one-off")}
-					onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "one-off")}
-				>
-					<span>One-off</span>
-					<small>Ad-hoc JSON</small>
-				</button>
-				<button
-					type="button"
-					id="export-tab-templates"
-					role="tab"
-					aria-selected={activeView === "templates"}
-					aria-controls="export-panel-templates"
-					tabIndex={activeView === "templates" ? 0 : -1}
-					className={activeView === "templates" ? "is-active" : ""}
-					onClick={() => setActiveView("templates")}
-					onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "templates")}
-				>
-					<span>Templates</span>
-					<small>{templates.length} saved</small>
-				</button>
-				<button
-					type="button"
-					id="export-tab-history"
-					role="tab"
-					aria-selected={activeView === "history"}
-					aria-controls="export-panel-history"
-					tabIndex={activeView === "history" ? 0 : -1}
-					className={activeView === "history" ? "is-active" : ""}
-					onClick={() => setActiveView("history")}
-					onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "history")}
-				>
-					<span>History</span>
-					<small>{reportRuns.length} recent</small>
-				</button>
-			</div>
-
+				numbered={false}
+				activeStep={activeView}
+				onChange={setActiveView}
+				steps={[
+					{ id: "run", label: "Reports" },
+					{ id: "one-off", label: "One-off" },
+					{
+						id: "templates",
+						label: "Templates",
+						hint: `${templates.length} saved`,
+					},
+					{
+						id: "history",
+						label: "History",
+						hint: `${reportRuns.length} recent`,
+					},
+				]}
+			/>
 			<div className="export-workspace-panel">
 				{activeView === "templates" ? (
-					<section
-						id="export-panel-templates"
-						className="stack"
-						role="tabpanel"
-						aria-labelledby="export-tab-templates"
-					>
+					<GuidedFlowPanel idPrefix="export" stepId="templates">
 						<article className="card stack panel-card">
 							<div className="panel-header">
 								<div className="stack action-card-header">
 									<h3>Template library</h3>
-									<p className="muted">
-										Create and deliberately maintain report definitions and
-										reusable fragments. Daily report use lives under Reports.
-									</p>
 								</div>
+								<button type="button" onClick={openCreateTemplate}>
+									Create new template
+								</button>
 							</div>
-
 							{templatesQuery.isLoading ? (
 								<div className="muted">Loading templates...</div>
 							) : null}
@@ -1105,16 +980,11 @@ export function ExportsWorkspace() {
 								</button>
 							) : null}
 						</article>
-					</section>
+					</GuidedFlowPanel>
 				) : null}
 
 				{activeView !== "templates" ? (
-					<section
-						id={`export-panel-${activeView}`}
-						className="stack"
-						role="tabpanel"
-						aria-labelledby={`export-tab-${activeView}`}
-					>
+					<GuidedFlowPanel idPrefix="export" stepId={activeView}>
 						{activeView === "run" || activeView === "one-off" ? (
 							<article className="card stack panel-card">
 								<div className="panel-header">
@@ -1124,14 +994,14 @@ export function ExportsWorkspace() {
 												? "Saved reports"
 												: "One-off JSON export"}
 										</h3>
-										<p className="muted">
-											{activeView === "run"
-												? "View the latest acceptable result, explicitly refresh it, or change only this run."
-												: "Keep the full ad-hoc query, hydration, and limit controls for work that should not become a template."}
-										</p>
 									</div>
+									{activeView === "one-off" &&
+									(activeReportTask || lastResult) ? (
+										<a className="row-link" href="#export-latest">
+											Latest result ↓
+										</a>
+									) : null}
 								</div>
-
 								{!templatesQuery.isLoading &&
 								!templatesQuery.isError &&
 								runnableTemplates.length === 0 &&
@@ -1173,97 +1043,37 @@ export function ExportsWorkspace() {
 											{scopeKind === "objects_in_class" ||
 											scopeKind === "related_objects" ? (
 												<div className="control-field">
-													<label htmlFor="export-class">Class ID</label>
-													<div className="directory-id-lookup-control">
-														<input
-															id="export-class"
-															type="number"
-															min={1}
-															value={classId}
-															onChange={(event) => {
-																setClassId(event.target.value);
-																setClassSearch("");
-																setSelectedDirectoryClass(null);
-																setObjectId("");
-																setObjectSearch("");
-															}}
-															placeholder="Enter class ID"
-														/>
-														<ClassDirectoryLookup
-															classes={classDirectoryQuery.data?.items ?? []}
-															helperText={
-																classSearchTerm.length < 2
-																	? "Type at least two characters; exact Class ID always works."
-																	: classDirectoryQuery.isLoading ||
-																			!classSearchIsReady
-																		? "Searching classes visible to your account…"
-																		: classDirectoryQuery.isError
-																			? "Class lookup is unavailable; enter an exact Class ID."
-																			: classDirectoryQuery.data?.isPartial
-																				? "More than 50 classes match; type more to narrow the results."
-																				: classDirectoryQuery.data?.items
-																							.length === 0
-																					? "No matching classes are visible to your account."
-																					: "Choose a class to fill Class ID."
-															}
-															idPrefix="one-off-export-class"
-															onChange={setClassSearch}
-															onSelect={(classItem) => {
-																setClassId(String(classItem.id));
-																setClassSearch(classItem.name);
-																setSelectedDirectoryClass(classItem);
-																setObjectId("");
-																setObjectSearch("");
-															}}
-															value={classSearch}
-														/>
-													</div>
+													<DirectoryIdField
+														id="export-class"
+														label="Class"
+														directory={classDirectory}
+														value={classId}
+														selectedName={selectedClass?.name}
+														onChange={(id, item) => {
+															setClassId(id);
+															setSelectedDirectoryClass(item ?? null);
+															setObjectId("");
+															objectDirectory.setSearch("");
+														}}
+													/>
 												</div>
 											) : null}
 
 											{scopeKind === "related_objects" ? (
 												<div className="control-field">
-													<label htmlFor="export-object">Object ID</label>
-													<div className="directory-id-lookup-control">
-														<input
-															id="export-object"
-															type="number"
-															min={1}
-															value={objectId}
-															onChange={(event) => {
-																setObjectId(event.target.value);
-																setObjectSearch("");
-															}}
-															placeholder="Enter object ID"
-														/>
-														<ObjectDirectoryLookup
-															disabled={parsedClassId === null}
-															disabledHint="Choose a class first"
-															helperText={
-																objectSearchTerm.length < objectSearchMinimum
-																	? "Type at least two characters, or enter an exact object ID."
-																	: objectDirectoryQuery.isLoading ||
-																			!objectSearchIsReady
-																		? "Searching objects visible to your account…"
-																		: objectDirectoryQuery.isError
-																			? "Object lookup is unavailable; enter an exact Object ID."
-																			: objectDirectoryQuery.data?.isPartial
-																				? "More than 50 objects match; type more to narrow the results."
-																				: objectDirectoryQuery.data?.items
-																							.length === 0
-																					? "No matching objects are visible in this class."
-																					: "Choose an object to fill Object ID."
-															}
-															idPrefix="one-off-export-object"
-															objects={objectDirectoryQuery.data?.items ?? []}
-															onChange={setObjectSearch}
-															onSelect={(objectItem) => {
-																setObjectId(String(objectItem.id));
-																setObjectSearch(objectItem.name);
-															}}
-															value={objectSearch}
-														/>
-													</div>
+													<DirectoryIdField
+														id="export-object"
+														label="Object"
+														directory={objectDirectory}
+														value={objectId}
+														disabled={parsedClassId === null}
+														placeholder={
+															parsedClassId === null
+																? "Choose a class first"
+																: "Object name or ID"
+														}
+														onChange={setObjectId}
+													/>
 												</div>
 											) : null}
 
@@ -1340,6 +1150,7 @@ export function ExportsWorkspace() {
 																return (
 																	<div key={filter.id} className="query-row">
 																		<select
+																			aria-label="Filter field"
 																			value={filter.field}
 																			onChange={(event) => {
 																				const nextField =
@@ -1373,6 +1184,7 @@ export function ExportsWorkspace() {
 																			))}
 																		</select>
 																		<select
+																			aria-label="Filter operator"
 																			value={filter.operator}
 																			onChange={(event) =>
 																				setBuilderFilters((current) =>
@@ -1394,6 +1206,7 @@ export function ExportsWorkspace() {
 																			))}
 																		</select>
 																		<input
+																			aria-label="Filter value"
 																			value={filter.value}
 																			onChange={(event) =>
 																				setBuilderFilters((current) =>
@@ -1443,6 +1256,7 @@ export function ExportsWorkspace() {
 															{builderSorts.map((sort) => (
 																<div key={sort.id} className="query-row">
 																	<select
+																		aria-label="Sort field"
 																		value={sort.field}
 																		onChange={(event) =>
 																			setBuilderSorts((current) =>
@@ -1464,6 +1278,7 @@ export function ExportsWorkspace() {
 																		))}
 																	</select>
 																	<select
+																		aria-label="Sort direction"
 																		value={sort.direction}
 																		onChange={(event) =>
 																			setBuilderSorts((current) =>
@@ -1740,10 +1555,6 @@ export function ExportsWorkspace() {
 								<div className="panel-header">
 									<div className="stack action-card-header">
 										<h3>Recent export runs</h3>
-										<p className="muted">
-											Review every recent outcome and retrieve output while it
-											is still stored.
-										</p>
 									</div>
 									<TableExportMenu
 										view={reportRunsExportView}
@@ -1879,17 +1690,15 @@ export function ExportsWorkspace() {
 						) : null}
 
 						{activeView === "one-off" ? (
-							<article className="card stack panel-card">
+							<article id="export-latest" className="card stack panel-card">
 								<div className="panel-header">
-									<div className="stack action-card-header">
-										<h3>Latest result</h3>
-										<p className="muted">
-											Progress and output for the export you most recently
-											started or opened from History.
-										</p>
-									</div>
+									<h3>Latest result</h3>
+									{!activeReportTask && !lastResult ? (
+										<span className="muted">
+											Run an export or open a result from History.
+										</span>
+									) : null}
 								</div>
-
 								{activeReportTask ? (
 									<div className="preview-meta">
 										<span>Task #{activeReportTask.id}</span>
@@ -1979,12 +1788,6 @@ export function ExportsWorkspace() {
 									<div className="muted">Loading stored output...</div>
 								) : null}
 
-								{!activeReportTask && !lastResult ? (
-									<EmptyState
-										title="No export selected"
-										description="Run an export above, or open one from History to preview its output here."
-									/>
-								) : null}
 								{lastResult && lastResultView ? (
 									<div className="stack">
 										<div className="result-toolbar">
@@ -2133,7 +1936,7 @@ export function ExportsWorkspace() {
 								) : null}
 							</article>
 						) : null}
-					</section>
+					</GuidedFlowPanel>
 				) : null}
 			</div>
 		</section>

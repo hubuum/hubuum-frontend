@@ -11,6 +11,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import { PeekButton } from "@/components/investigations";
 import { CreateModal } from "@/components/create-modal";
 import { ObjectDirectoryLookup } from "@/components/object-directory-lookup";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
@@ -401,9 +402,7 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 				debouncedSourceObjectSearchTerm,
 			),
 		enabled:
-			isObjectMode &&
-			parsedSourceClassId !== null &&
-			sourceObjectSearchIsReady,
+			isObjectMode && parsedSourceClassId !== null && sourceObjectSearchIsReady,
 		retry: false,
 		staleTime: 5 * 60 * 1000,
 	});
@@ -1246,12 +1245,18 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 	function renderObjectLink(objectId: number) {
 		const objectInfo = objectContextById.get(objectId);
 		return objectInfo ? (
-			<Link
-				href={`/objects/${objectInfo.classId}/${objectId}`}
-				className="row-link"
-			>
-				{renderObjectById(objectId)}
-			</Link>
+			<>
+				<PeekButton
+					resource={{ type: "object", classId: objectInfo.classId, objectId }}
+					name={renderObjectById(objectId)}
+				/>
+				<Link
+					href={`/objects/${objectInfo.classId}/${objectId}`}
+					className="row-link"
+				>
+					{renderObjectById(objectId)}
+				</Link>
+			</>
 		) : (
 			<span>{renderObjectById(objectId)}</span>
 		);
@@ -1292,9 +1297,15 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 
 	function renderClassLink(classId: number) {
 		return (
-			<Link href={`/classes/${classId}`} className="row-link">
-				{renderClassById(classId)}
-			</Link>
+			<>
+				<PeekButton
+					resource={{ type: "class", classId }}
+					name={renderClassById(classId)}
+				/>
+				<Link href={`/classes/${classId}`} className="row-link">
+					{renderClassById(classId)}
+				</Link>
+			</>
 		);
 	}
 
@@ -1735,42 +1746,39 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 		);
 	}
 
-	const resourceSummary =
-		isClassMode
-			? classRelationsView === "direct"
-				? allClassRelationsQuery.data
-					? buildResourceSummary({
-							shown: hasClassRelationFilters
-								? classDirectRelations.length
-								: null,
-							loaded: allClassRelations.length,
-							selected: selectedClassRelationIds.length,
-						})
-					: parsedSourceClassId
-						? buildResourceSummary({ status: "Loading…" })
-						: buildResourceSummary({ status: "No class selected" })
-				: classConnectedClassesQuery.data
-					? buildResourceSummary({ loaded: connectedClasses.length })
-					: parsedSourceClassId
-						? buildResourceSummary({ status: "Loading…" })
-						: buildResourceSummary({ status: "No class selected" })
-			: objectRelationsView === "direct"
-				? objectDirectRelationsQuery.data
-					? buildResourceSummary({
-							loaded: objectDirectRelations.length,
-							selected: selectedObjectRelationIds.length,
-						})
-					: parsedResolvedSourceObjectId !== null
-						? buildResourceSummary({ status: "Loading…" })
-						: buildResourceSummary({ status: "No object selected" })
-				: relatedObjectsQuery.data
-					? buildResourceSummary({
-							loaded: relatedObjects.length,
-							details: [`depth ${reachabilityDepth}`],
-						})
-					: parsedResolvedSourceObjectId !== null
-						? buildResourceSummary({ status: "Loading…" })
-						: buildResourceSummary({ status: "No object selected" });
+	const resourceSummary = isClassMode
+		? classRelationsView === "direct"
+			? allClassRelationsQuery.data
+				? buildResourceSummary({
+						shown: hasClassRelationFilters ? classDirectRelations.length : null,
+						loaded: allClassRelations.length,
+						selected: selectedClassRelationIds.length,
+					})
+				: parsedSourceClassId
+					? buildResourceSummary({ status: "Loading…" })
+					: buildResourceSummary({ status: "No class selected" })
+			: classConnectedClassesQuery.data
+				? buildResourceSummary({ loaded: connectedClasses.length })
+				: parsedSourceClassId
+					? buildResourceSummary({ status: "Loading…" })
+					: buildResourceSummary({ status: "No class selected" })
+		: objectRelationsView === "direct"
+			? objectDirectRelationsQuery.data
+				? buildResourceSummary({
+						loaded: objectDirectRelations.length,
+						selected: selectedObjectRelationIds.length,
+					})
+				: parsedResolvedSourceObjectId !== null
+					? buildResourceSummary({ status: "Loading…" })
+					: buildResourceSummary({ status: "No object selected" })
+			: relatedObjectsQuery.data
+				? buildResourceSummary({
+						loaded: relatedObjects.length,
+						details: [`depth ${reachabilityDepth}`],
+					})
+				: parsedResolvedSourceObjectId !== null
+					? buildResourceSummary({ status: "Loading…" })
+					: buildResourceSummary({ status: "No object selected" });
 
 	if (classesQuery.isLoading) {
 		return <div className="card">Loading class options...</div>;
@@ -1808,7 +1816,7 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 			) : null}
 
 			{isClassMode ? (
-				<div className="card table-wrap resource-index">
+				<div className="card table-wrap resource-index relations-index">
 					<div className="table-header">
 						<ResourceIndexHeading
 							title="Class relations"
@@ -1817,28 +1825,76 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 							createLabel="New class relation"
 							context={
 								classRelationsView === "connected" ? (
-									<>
-										<span className="resource-index-context-label">of</span>
-										<select
-											aria-label="Relations class context"
-											className="resource-index-context-select"
-											value={resolvedSourceClassId}
-											onChange={onContextClassChange}
-											disabled={classes.length === 0}
-										>
-											{classes.length === 0 ? (
-												<option value="">No classes available</option>
-											) : null}
-											{classes.map((classItem) => (
-												<option key={classItem.id} value={classItem.id}>
-													{classItem.name}
-												</option>
-											))}
-										</select>
-									</>
+									<select
+										aria-label="Relations class context"
+										className="resource-index-context-select"
+										value={resolvedSourceClassId}
+										onChange={onContextClassChange}
+										disabled={classes.length === 0}
+									>
+										{classes.length === 0 ? (
+											<option value="">No classes available</option>
+										) : null}
+										{classes.map((classItem) => (
+											<option key={classItem.id} value={classItem.id}>
+												{classItem.name}
+											</option>
+										))}
+									</select>
 								) : null
 							}
 						/>
+						{classRelationsView === "direct" ? (
+							<fieldset className="relation-filters">
+								<legend className="sr-only">Class relation filters</legend>
+								<label className="relation-class-filter">
+									<span>From class</span>
+									<select
+										value={fromClassFilterId}
+										onChange={(event) =>
+											updateViewQuery({
+												fromClassId: event.target.value || null,
+											})
+										}
+									>
+										<option value="">All classes</option>
+										{classes.map((classItem) => (
+											<option key={classItem.id} value={classItem.id}>
+												{classItem.name} (#{classItem.id})
+											</option>
+										))}
+									</select>
+								</label>
+								<label className="relation-class-filter">
+									<span>To class</span>
+									<select
+										value={toClassFilterId}
+										onChange={(event) =>
+											updateViewQuery({ toClassId: event.target.value || null })
+										}
+									>
+										<option value="">All classes</option>
+										{classes.map((classItem) => (
+											<option key={classItem.id} value={classItem.id}>
+												{classItem.name} (#{classItem.id})
+											</option>
+										))}
+									</select>
+								</label>
+								{hasClassRelationFilters ? (
+									<button
+										type="button"
+										className="ghost"
+										onClick={() => {
+											updateViewQuery({ fromClassId: null, toClassId: null });
+										}}
+									>
+										Clear filters
+									</button>
+								) : null}
+							</fieldset>
+						) : null}
+
 						<div className="table-tools">
 							{classRelationsView === "direct" ? (
 								<TableExportMenu
@@ -1863,55 +1919,6 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 							</select>
 						</div>
 					</div>
-
-					{classRelationsView === "direct" ? (
-						<fieldset className="controls-row relation-filters">
-							<legend className="sr-only">Class relation filters</legend>
-							<label className="control-field">
-								<span>From class</span>
-								<select
-									value={fromClassFilterId}
-									onChange={(event) =>
-										updateViewQuery({ fromClassId: event.target.value || null })
-									}
-								>
-									<option value="">All classes</option>
-									{classes.map((classItem) => (
-										<option key={classItem.id} value={classItem.id}>
-											{classItem.name} (#{classItem.id})
-										</option>
-									))}
-								</select>
-							</label>
-							<label className="control-field">
-								<span>To class</span>
-								<select
-									value={toClassFilterId}
-									onChange={(event) =>
-										updateViewQuery({ toClassId: event.target.value || null })
-									}
-								>
-									<option value="">All classes</option>
-									{classes.map((classItem) => (
-										<option key={classItem.id} value={classItem.id}>
-											{classItem.name} (#{classItem.id})
-										</option>
-									))}
-								</select>
-							</label>
-							{hasClassRelationFilters ? (
-								<button
-									type="button"
-									className="ghost"
-									onClick={() => {
-										updateViewQuery({ fromClassId: null, toClassId: null });
-									}}
-								>
-									Clear filters
-								</button>
-							) : null}
-						</fieldset>
-					) : null}
 
 					{classRelationSuccess ? (
 						<div className="muted">{classRelationSuccess}</div>
@@ -2062,7 +2069,7 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 			) : null}
 
 			{isObjectMode ? (
-				<div className="card table-wrap resource-index">
+				<div className="card table-wrap resource-index relations-index">
 					<div className="table-header">
 						<ResourceIndexHeading
 							title="Object relations"
@@ -2071,7 +2078,6 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 							createLabel="New object relation"
 							context={
 								<>
-									<span className="resource-index-context-label">of</span>
 									<select
 										aria-label="Relations class context"
 										className="resource-index-context-select"
@@ -2105,11 +2111,10 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 										disabled={!resolvedSourceClassId}
 										disabledHint="Choose a class first"
 										helperText={
-											sourceObjectSearchTerm.length <
-											sourceObjectSearchMinimum
+											sourceObjectSearchTerm.length < sourceObjectSearchMinimum
 												? "Type at least three characters to search by object name or ID."
 												: sourceObjectDirectoryQuery.isLoading ||
-													!sourceObjectSearchIsReady
+														!sourceObjectSearchIsReady
 													? "Searching objects visible to your account…"
 													: sourceObjectDirectoryQuery.isError
 														? "Object lookup is unavailable. Try again."

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { GroupMemberLookup } from "@/components/group-member-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { TableExportMenu } from "@/components/table-export-menu";
 import { TablePagination } from "@/components/table-pagination";
 import { getApiErrorMessage } from "@/lib/api/errors";
@@ -16,22 +16,21 @@ import {
 import { fetchGroupMemberDirectory } from "@/lib/api/group-member-directory";
 import { useConfirm } from "@/lib/confirm-context";
 import {
-	formatGroupMembershipCandidateOption,
 	type GroupMembershipCandidate,
 	groupMembershipCandidateKindLabel,
-	resolveGroupMembershipCandidate,
 } from "@/lib/group-membership-candidates";
 import {
 	type ConsoleGroup,
 	type ConsolePrincipalMember,
 	formatScopedIdentityName,
 	isProviderManagedGroup,
+	formatDirectoryIdentity,
 	normalizeIdentityScope,
 } from "@/lib/identity-scopes";
 import { trackRecentItem } from "@/lib/recent-items";
 import type { TableExportColumn, TableExportView } from "@/lib/table-export";
 import { useCursorPagination } from "@/lib/use-cursor-pagination";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 
 type AdminGroupDetailProps = {
 	groupId: number;
@@ -205,9 +204,6 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 	const [formError, setFormError] = useState<string | null>(null);
 	const [formSuccess, setFormSuccess] = useState<string | null>(null);
 	const [memberInput, setMemberInput] = useState("");
-	const [memberSearch, setMemberSearch] = useState("");
-	const [selectedMemberCandidate, setSelectedMemberCandidate] =
-		useState<GroupMembershipCandidate | null>(null);
 	const [membershipError, setMembershipError] = useState<string | null>(null);
 	const [membershipSuccess, setMembershipSuccess] = useState<string | null>(
 		null,
@@ -228,20 +224,20 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 		queryFn: async () =>
 			fetchGroupMembers(groupId, pagination.limit, pagination.cursor),
 	});
-	const memberSearchTerm = memberSearch.trim();
-	const memberSearchMinimum = /^\d+$/.test(memberSearchTerm) ? 1 : 2;
-	const debouncedMemberSearchTerm = useDebouncedValue(memberSearchTerm, 300);
-	const memberSearchIsReady =
-		memberSearchTerm.length >= memberSearchMinimum &&
-		debouncedMemberSearchTerm === memberSearchTerm;
-	const memberDirectoryQuery = useQuery({
-		queryKey: ["group-member-directory", debouncedMemberSearchTerm],
-		queryFn: () => fetchGroupMemberDirectory(debouncedMemberSearchTerm),
-		enabled:
-			memberSearchIsReady &&
-			!(groupQuery.data && isProviderManagedGroup(groupQuery.data)),
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+	const memberDirectory = useDirectorySearch({
+		queryKey: ["group-member-directory"],
+		queryFn: async (term) => {
+			const { candidates, isPartial, unavailableKinds } =
+				await fetchGroupMemberDirectory(term);
+			return {
+				items: candidates,
+				isPartial,
+				unavailable: unavailableKinds.length
+					? "Some principal types are unavailable."
+					: null,
+			};
+		},
+		enabled: !(groupQuery.data && isProviderManagedGroup(groupQuery.data)),
 	});
 
 	useEffect(() => {
@@ -277,18 +273,14 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 		members.every((member) => selectedMemberIds.includes(member.principal_id));
 	const candidatesNotInGroup = useMemo(
 		() =>
-			(memberDirectoryQuery.data?.candidates ?? []).filter(
+			(memberDirectory.query.data?.items ?? []).filter(
 				(candidate) => !memberIdSet.has(candidate.id),
 			),
-		[memberDirectoryQuery.data?.candidates, memberIdSet],
+		[memberDirectory.query.data?.items, memberIdSet],
 	);
-	useEffect(() => {
-		const candidate = resolveGroupMembershipCandidate(
-			memberInput,
-			candidatesNotInGroup,
-		);
-		setSelectedMemberCandidate(candidate);
-	}, [candidatesNotInGroup, memberInput]);
+	const selectedMemberCandidate =
+		candidatesNotInGroup.find((member) => String(member.id) === memberInput) ??
+		null;
 
 	const updateMutation = useMutation({
 		mutationFn: async (payload: UpdateGroupPayload) =>
@@ -349,8 +341,7 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 				`${groupMembershipCandidateKindLabel(candidate)} ${candidate.name} added to group.`,
 			);
 			setMemberInput("");
-			setMemberSearch("");
-			setSelectedMemberCandidate(null);
+			memberDirectory.setSearch("");
 		},
 		onError: (error) => {
 			setMembershipSuccess(null);
@@ -453,9 +444,7 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 			return;
 		}
 
-		const targetCandidate =
-			selectedMemberCandidate ??
-			resolveGroupMembershipCandidate(memberInput, candidatesNotInGroup);
+		const targetCandidate = selectedMemberCandidate;
 		if (!targetCandidate) {
 			setMembershipSuccess(null);
 			setMembershipError(
@@ -641,55 +630,26 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 
 				<div className="form-grid">
 					<div className="control-field control-field--wide">
-						<label htmlFor="admin-group-member">Add member</label>
-						<div className="directory-id-lookup-control">
-							<input
-								id="admin-group-member"
-								value={memberInput}
-								onChange={(event) => {
-									setMemberInput(event.target.value);
-									setMemberSearch(event.target.value);
-									setSelectedMemberCandidate(null);
-								}}
-								placeholder="Select a principal or enter its ID"
-								disabled={providerManaged || isMembershipUpdating}
-							/>
-							<GroupMemberLookup
-								candidates={candidatesNotInGroup}
-								disabled={providerManaged || isMembershipUpdating}
-								disabledHint={
-									providerManaged
-										? "Membership is synchronized from the identity provider"
-										: "Wait for the membership update to finish"
-								}
-								helperText={
-									memberSearchTerm.length < memberSearchMinimum
-										? "Type at least two characters, or enter an exact principal ID."
-										: memberDirectoryQuery.isLoading || !memberSearchIsReady
-											? "Searching principals visible to your account…"
-											: memberDirectoryQuery.isError
-												? "Member lookup is unavailable for your account."
-												: memberDirectoryQuery.data?.isPartial
-													? "More principals match; type more to narrow the results."
-													: memberDirectoryQuery.data?.unavailableKinds.length
-														? "Some principal types could not be searched with your permissions."
-														: candidatesNotInGroup.length === 0
-															? "No matching principals are available to add."
-															: "Choose a principal to fill this field."
-								}
-								idPrefix={`admin-group-${groupId}-member`}
-								onChange={setMemberSearch}
-								onSelect={(candidate) => {
-									setMemberInput(
-										formatGroupMembershipCandidateOption(candidate),
-									);
-									setMemberSearch(candidate.name);
-									setSelectedMemberCandidate(candidate);
-									setMembershipError(null);
-								}}
-								value={memberSearch}
-							/>
-						</div>
+						<DirectoryIdField
+							id="admin-group-member"
+							label="Add member"
+							directory={memberDirectory}
+							value={memberInput}
+							items={candidatesNotInGroup}
+							requireMatch
+							nameOf={formatDirectoryIdentity}
+							detailOf={(item) =>
+								[groupMembershipCandidateKindLabel(item), item.detail]
+									.filter(Boolean)
+									.join(" · ")
+							}
+							placeholder="Username, scope/name or ID"
+							disabled={providerManaged || isMembershipUpdating}
+							onChange={(id) => {
+								setMemberInput(id);
+								setMembershipError(null);
+							}}
+						/>
 					</div>
 				</div>
 
@@ -710,7 +670,7 @@ export function AdminGroupDetail({ groupId }: AdminGroupDetailProps) {
 							? "Membership is synchronized from the identity provider."
 							: selectedMemberCandidate
 								? `${groupMembershipCandidateKindLabel(selectedMemberCandidate)} #${selectedMemberCandidate.id} selected.`
-								: "Search by name or exact principal ID; results respect your permissions."}
+								: "Select a matching user or service account."}
 					</span>
 				</div>
 				{membersQuery.isError ? (

@@ -52,7 +52,7 @@
 	try {
 		const key = "hubuum.density";
 		const stored = window.localStorage.getItem(key);
-		const density = stored === "compact" ? "compact" : "comfortable";
+		const density = stored === "compact" || stored === "dense" ? stored : "comfortable";
 		document.documentElement.setAttribute("data-density", density);
 	} catch {
 		// Ignore density init errors and keep CSS defaults.

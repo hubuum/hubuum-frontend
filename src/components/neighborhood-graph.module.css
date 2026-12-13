@@ -1,11 +1,169 @@
-.viewport {
-	max-width: 100%;
-	max-height: 65vh;
-	height: min(65vh, 48rem);
-	overflow: auto;
+.workspace {
+	--single-line-control-height: 2.25rem;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.55rem;
+}
+.workspace,
+.workspace > * {
+	min-width: 0;
+}
+.workspace details {
+	grid-template-columns: minmax(0, 1fr);
+}
+.workspace summary {
+	cursor: pointer;
+}
+.heading {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.8rem;
+	font-size: 0.9rem;
+}
+.heading h1 {
+	margin: 0;
+	font-size: 1.3rem;
+}
+.bounds,
+.viewport,
+.pathfinder[open] {
 	border: 1px solid var(--line);
 	border-radius: 12px;
 	background: var(--card);
+}
+.bounds,
+.pathfinder[open] {
+	padding: 0.5rem 0.75rem;
+}
+.controls,
+.toolbar,
+.stats {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem 1rem;
+	font-size: 0.875rem;
+}
+.controls label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: var(--single-line-control-height);
+	min-width: 0;
+	max-width: 100%;
+	font-size: inherit;
+}
+.workspace .controls :is(input[type="number"], select, button, output) {
+	height: var(--single-line-control-height);
+	padding: 0.25rem 0.65rem;
+	line-height: 1.2;
+}
+.controls input[type="number"] {
+	width: 4.5rem;
+}
+.controls select {
+	min-width: 0;
+	width: 5rem;
+}
+.controls input[type="checkbox"] {
+	flex: none;
+	margin: 0;
+	width: 1rem;
+	height: 1rem;
+}
+.bounds details[open],
+.pathfinder[open] {
+	flex-basis: 100%;
+	min-width: 0;
+}
+.pathfinder summary {
+	font-weight: 600;
+}
+.pathfinder select {
+	width: min(17rem, 100%);
+}
+.pathfinder[open] > * + * {
+	margin: 0.5rem 0 0;
+}
+.stats,
+.toolbar > p {
+	margin: 0;
+	font-size: 0.825rem;
+}
+.legend {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+.legend::before {
+	content: "";
+	width: 1.8rem;
+	border-top: 3px dotted var(--muted);
+}
+.zoom {
+	gap: 0.35rem;
+}
+.zoom button span[aria-hidden] {
+	display: none;
+}
+.zoom output {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 4.25rem;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--field-bg);
+}
+@media (max-width: 40rem) {
+	.bounds {
+		column-gap: 0.5rem;
+	}
+	.bounds .boundField {
+		flex: 1 1 38%;
+		flex-direction: column;
+		justify-content: flex-end;
+		align-self: stretch;
+		align-items: flex-start;
+		gap: 0.15rem;
+	}
+	.bounds .boundField + .boundField {
+		flex-basis: 55%;
+	}
+	.bounds .boundField :is(input, select) {
+		width: 100%;
+	}
+	.includePeers {
+		flex: 1 1 11rem;
+	}
+	.zoom button span {
+		display: none;
+	}
+	.zoom button span[aria-hidden] {
+		display: inline;
+		font-size: 1.1rem;
+	}
+	.zoom button {
+		min-width: var(--single-line-control-height);
+	}
+}
+@media (max-width: 40rem), (pointer: coarse) {
+	.workspace {
+		--single-line-control-height: max(44px, 2.25rem);
+	}
+	.toolbar summary,
+	.bounds summary {
+		line-height: var(--single-line-control-height);
+	}
+}
+.viewport {
+	max-width: 100%;
+	min-height: min(10rem, 40vh);
+	max-height: min(65vh, 48rem);
+	overflow: auto;
 }
 .scaledCanvas {
 	position: relative;
@@ -23,6 +181,14 @@
 	stroke: var(--muted);
 	stroke-width: 2;
 	opacity: 0.45;
+}
+.gap {
+	fill: none;
+	stroke-width: 2.5;
+	stroke-dasharray: 0.5 6;
+	stroke-linecap: round;
+	pointer-events: stroke;
+	opacity: 0.9;
 }
 .incident {
 	stroke: var(--accent);
@@ -54,16 +220,16 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.controls {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: end;
-	gap: 16px;
+.edge.pathEdge {
+	stroke: var(--accent-strong);
+	stroke-width: 4;
+	opacity: 1;
 }
-.workspace,
-.workspace > * {
-	min-width: 0;
+.node.pathNode {
+	border: 2px solid var(--accent-strong);
+	box-shadow: 0 0 0 4px var(--accent-soft);
 }
-.workspace details {
-	grid-template-columns: minmax(0, 1fr);
+.node.dim:not(:focus),
+.edge.dim {
+	opacity: 0.22;
 }

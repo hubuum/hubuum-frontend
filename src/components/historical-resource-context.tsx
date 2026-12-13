@@ -18,10 +18,12 @@ function Endpoint({
 	endpoint,
 	kind,
 	at,
+	onFollow,
 }: {
 	endpoint: HistoricalEndpointContext;
 	kind: "class" | "object";
 	at: string;
+	onFollow?: (scope: HistoryScope, name: string) => void;
 }) {
 	if (endpoint.status === "unavailable")
 		return (
@@ -40,6 +42,16 @@ function Endpoint({
 						objectId: record.id,
 					}
 				: null;
+	if (scope && onFollow)
+		return (
+			<button
+				type="button"
+				className="ghost"
+				onClick={() => onFollow(scope, record.name)}
+			>
+				{record.name} (#{record.id})
+			</button>
+		);
 	return scope ? (
 		<Link href={resourceHistoryHref(scope, at, record.history_id)}>
 			{record.name} (#{record.id})
@@ -55,10 +67,12 @@ export function HistoricalResourceContext({
 	scope,
 	record,
 	at,
+	onFollow,
 }: {
 	scope: HistoryScope;
 	record: HistoryResponseHistoryMarker;
 	at: string;
+	onFollow?: (scope: HistoryScope, name: string) => void;
 }) {
 	const [relationsOpen, setRelationsOpen] = useState(false);
 	const [populationOpen, setPopulationOpen] = useState(false);
@@ -128,8 +142,19 @@ export function HistoricalResourceContext({
 							<ul className="stack">
 								{edges.map((edge) => (
 									<li key={edge.history_id}>
-										<Endpoint endpoint={edge.from} kind={edge.kind} at={at} /> →{" "}
-										<Endpoint endpoint={edge.to} kind={edge.kind} at={at} />
+										<Endpoint
+											endpoint={edge.from}
+											kind={edge.kind}
+											at={at}
+											onFollow={onFollow}
+										/>{" "}
+										→{" "}
+										<Endpoint
+											endpoint={edge.to}
+											kind={edge.kind}
+											at={at}
+											onFollow={onFollow}
+										/>
 										{edge.kind === "class" && edge.relation.forward_label ? (
 											<> · {edge.relation.forward_label}</>
 										) : null}
@@ -191,19 +216,38 @@ export function HistoricalResourceContext({
 									<ul className="stack">
 										{objects.map((object) => (
 											<li key={object.history_id}>
-												<Link
-													href={resourceHistoryHref(
-														{
-															type: "object",
-															classId: object.hubuum_class_id,
-															objectId: object.id,
-														},
-														at,
-														object.history_id,
-													)}
-												>
-													{object.name} (#{object.id})
-												</Link>
+												{onFollow ? (
+													<button
+														type="button"
+														className="ghost"
+														onClick={() =>
+															onFollow(
+																{
+																	type: "object",
+																	classId: object.hubuum_class_id,
+																	objectId: object.id,
+																},
+																object.name,
+															)
+														}
+													>
+														{object.name} (#{object.id})
+													</button>
+												) : (
+													<Link
+														href={resourceHistoryHref(
+															{
+																type: "object",
+																classId: object.hubuum_class_id,
+																objectId: object.id,
+															},
+															at,
+															object.history_id,
+														)}
+													>
+														{object.name} (#{object.id})
+													</Link>
+												)}
 												<span className="muted">
 													{" "}
 													· Revision {object.revision} · Collection #

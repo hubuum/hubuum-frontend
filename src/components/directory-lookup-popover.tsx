@@ -1,6 +1,7 @@
 "use client";
 
 import {
+	type InputHTMLAttributes,
 	type KeyboardEvent,
 	type ReactNode,
 	type RefObject,
@@ -9,15 +10,13 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { IconSearch } from "@/components/icon-search";
+import {
+	type DirectoryItem,
+	directoryItemDetail,
+	directoryItemName,
+} from "@/lib/directory-id";
 import { useEscapeToCancel } from "@/lib/use-escape-to-cancel";
-
-export type DirectoryLookupOption<T> = {
-	id: string;
-	item: T;
-	primary: string;
-	secondary: string;
-	title: string;
-};
 
 type DirectoryLookupPopoverProps<T> = {
 	disabled?: boolean;
@@ -25,10 +24,18 @@ type DirectoryLookupPopoverProps<T> = {
 	helperText: ReactNode;
 	idPrefix: string;
 	inputLabel: string;
+	showInputLabel?: boolean;
+	inputProps?: Pick<
+		InputHTMLAttributes<HTMLInputElement>,
+		"id" | "pattern" | "required" | "aria-invalid" | "title"
+	>;
+	inputRef?: RefObject<HTMLInputElement | null>;
 	label: string;
 	onChange: (value: string) => void;
 	onSelect: (item: T) => void;
-	options: readonly DirectoryLookupOption<T>[];
+	options: readonly T[];
+	nameOf?: (item: T) => string;
+	detailOf?: (item: T) => string | null | undefined;
 	placeholder: string;
 	value: string;
 	variant?: "inline" | "popover";
@@ -41,27 +48,21 @@ type DirectoryLookupPopoverProps<T> = {
 	buttonRef?: RefObject<HTMLButtonElement | null>;
 };
 
-function IconSearch() {
-	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="M10.5 4a6.5 6.5 0 1 0 4.03 11.6l4.43 4.44 1.42-1.42-4.44-4.43A6.5 6.5 0 0 0 10.5 4m0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9"
-				fill="currentColor"
-			/>
-		</svg>
-	);
-}
-
-export function DirectoryLookupPopover<T>({
+export function DirectoryLookupPopover<T extends DirectoryItem>({
 	disabled = false,
 	disabledHint,
 	helperText,
 	idPrefix,
 	inputLabel,
+	showInputLabel = false,
+	inputProps,
+	inputRef: externalInputRef,
 	label,
 	onChange,
 	onSelect,
 	options,
+	nameOf = directoryItemName,
+	detailOf = directoryItemDetail,
 	placeholder,
 	value,
 	variant = "popover",
@@ -75,36 +76,56 @@ export function DirectoryLookupPopover<T>({
 }: DirectoryLookupPopoverProps<T>) {
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
-	const inputRef = useRef<HTMLInputElement | null>(null);
+	const internalInputRef = useRef<HTMLInputElement | null>(null);
+	const inputRef = externalInputRef ?? internalInputRef;
 	const popoverRef = useRef<HTMLDivElement | null>(null);
 	const [open, setOpen] = useState(false);
 	const [activeOptionIndex, setActiveOptionIndex] = useState(-1);
 	const inline = variant === "inline";
 	const activeOption = options[activeOptionIndex];
 	const listboxOpen = open && options.length > 0;
-	const inputId = `${idPrefix}-search`;
+	const inputId = inputProps?.id ?? `${idPrefix}-search`;
 	const listboxId = `${idPrefix}-options`;
 	const helperId = `${idPrefix}-lookup-hint`;
 	const popoverId = `${idPrefix}-popover`;
+	const visible = inline ? listboxOpen : open;
 	useLayoutEffect(() => {
-		if (!open || inline) return;
+		if (!visible) return;
 		const root = rootRef.current;
 		const popover = popoverRef.current;
 		if (!root || !popover) return;
+		const dialog = root.closest<HTMLElement>(".modal-content");
 		const position = () => {
 			const anchor = root.getBoundingClientRect();
-			const width = popover.getBoundingClientRect().width;
-			const left = Math.max(
-				8,
-				Math.min(anchor.left, document.documentElement.clientWidth - width - 8),
-			);
-			popover.style.left = `${left - anchor.left}px`;
-			popover.style.right = "auto";
+			const bounds = dialog?.getBoundingClientRect();
+			if (!inline) {
+				const start = (bounds?.left ?? 0) + 8;
+				const width = (dialog ?? document.documentElement).clientWidth - 16;
+				popover.style.maxWidth = `${width}px`;
+				const end = start + width - popover.offsetWidth;
+				const preferred = dialog
+					? anchor.right - popover.offsetWidth
+					: anchor.left;
+				const left = Math.max(start, Math.min(preferred, end));
+				popover.style.left = `${left - anchor.left}px`;
+			}
+			if (inline || bounds) {
+				const below = (bounds?.bottom ?? window.innerHeight) - anchor.bottom;
+				const above = anchor.top - (bounds?.top ?? 0);
+				const space = Math.max(above, below) - 8;
+				if (bounds) popover.style.maxHeight = `${Math.max(160, space)}px`;
+				popover.toggleAttribute(
+					"data-above",
+					above > below && below < popover.offsetHeight + 8,
+				);
+			}
 		};
 		position();
+		if (!inline) inputRef.current?.focus();
 		const observer = new ResizeObserver(position);
 		observer.observe(root);
 		observer.observe(popover);
+		if (dialog) observer.observe(dialog);
 		window.addEventListener("resize", position);
 		window.addEventListener("scroll", position, true);
 		return () => {
@@ -112,12 +133,12 @@ export function DirectoryLookupPopover<T>({
 			window.removeEventListener("resize", position);
 			window.removeEventListener("scroll", position, true);
 		};
-	}, [inline, open]);
+	}, [inline, visible, inputRef]);
 	useEffect(() => {
 		onOpenChange?.(open);
 	}, [onOpenChange, open]);
 
-	function optionId(option: DirectoryLookupOption<T>): string {
+	function optionId(option: T): string {
 		return `${idPrefix}-option-${option.id}`;
 	}
 
@@ -129,8 +150,8 @@ export function DirectoryLookupPopover<T>({
 		}
 	}
 
-	function select(option: DirectoryLookupOption<T>) {
-		onSelect(option.item);
+	function select(option: T) {
+		onSelect(option);
 		close(!inline);
 	}
 
@@ -162,7 +183,7 @@ export function DirectoryLookupPopover<T>({
 	}
 
 	useEscapeToCancel({
-		enabled: open,
+		enabled: visible,
 		onCancel: () => close(true),
 	});
 
@@ -176,11 +197,6 @@ export function DirectoryLookupPopover<T>({
 		};
 		window.addEventListener("pointerdown", onPointerDown);
 		return () => window.removeEventListener("pointerdown", onPointerDown);
-	}, [open]);
-
-	useEffect(() => {
-		if (!open) return;
-		window.setTimeout(() => inputRef.current?.focus(), 0);
 	}, [open]);
 
 	useEffect(() => {
@@ -201,14 +217,19 @@ export function DirectoryLookupPopover<T>({
 		<div className="directory-lookup-combobox">
 			<input
 				ref={inputRef}
+				{...inputProps}
 				id={inputId}
 				type="search"
 				role="combobox"
 				value={value}
 				disabled={disabled}
-				title={disabled ? disabledHint : undefined}
+				title={disabled ? disabledHint : inputProps?.title}
 				onFocus={() => {
 					if (inline) setOpen(true);
+				}}
+				onBlur={(event) => {
+					if (inline && !rootRef.current?.contains(event.relatedTarget))
+						close();
 				}}
 				onChange={(event) => {
 					setOpen(true);
@@ -229,32 +250,36 @@ export function DirectoryLookupPopover<T>({
 			{listboxOpen ? (
 				<div
 					id={listboxId}
+					ref={inline ? popoverRef : undefined}
 					className="directory-lookup-options"
 					role="listbox"
 					aria-label={`${label} search results`}
 				>
-					{options.map((option, index) => (
-						<button
-							key={option.id}
-							id={optionId(option)}
-							type="button"
-							role="option"
-							className="directory-lookup-option"
-							aria-selected={index === activeOptionIndex}
-							tabIndex={-1}
-							title={option.title}
-							onMouseEnter={() => setActiveOptionIndex(index)}
-							onMouseDown={(event) => event.preventDefault()}
-							onClick={() => select(option)}
-						>
-							<span className="directory-lookup-option-name">
-								{option.primary}
-							</span>
-							<span className="directory-lookup-option-detail">
-								{option.secondary}
-							</span>
-						</button>
-					))}
+					{options.map((option, index) => {
+						const name = nameOf(option);
+						const detail = detailOf(option);
+						return (
+							<button
+								key={option.id}
+								id={optionId(option)}
+								type="button"
+								role="option"
+								className="directory-lookup-option"
+								aria-selected={index === activeOptionIndex}
+								tabIndex={-1}
+								title={`${name} (#${option.id})`}
+								onMouseEnter={() => setActiveOptionIndex(index)}
+								onMouseDown={(event) => event.preventDefault()}
+								onClick={() => select(option)}
+							>
+								<span className="directory-lookup-option-name">{name}</span>
+								<span className="directory-lookup-option-detail">
+									#{option.id}
+									{detail ? ` · ${detail}` : ""}
+								</span>
+							</button>
+						);
+					})}
 				</div>
 			) : null}
 		</div>
@@ -262,8 +287,15 @@ export function DirectoryLookupPopover<T>({
 
 	if (inline) {
 		return (
-			<div className="directory-lookup directory-lookup--inline" ref={rootRef}>
-				<label className="sr-only" htmlFor={inputId}>
+			<div
+				className="directory-lookup directory-lookup--inline"
+				ref={rootRef}
+				data-escape-popover={listboxOpen ? "" : undefined}
+			>
+				<label
+					className={showInputLabel ? undefined : "sr-only"}
+					htmlFor={inputId}
+				>
 					{inputLabel}
 				</label>
 				{combobox}

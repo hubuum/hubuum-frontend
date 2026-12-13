@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
 	ReactNode,
 	useCallback,
@@ -12,10 +12,10 @@ import {
 	useState,
 } from "react";
 import { BrandMark } from "@/components/brand-mark";
-import { CreateModal } from "@/components/create-modal";
+import { IconEdit } from "@/components/icon-edit";
+import { IconSearch } from "@/components/icon-search";
 import { KeyboardHelp } from "@/components/keyboard-help";
 import { LogoutButton } from "@/components/logout-button";
-import { QuickSearch } from "@/components/quick-search";
 import { ToastContainer } from "@/components/toast-container";
 import {
 	PinnedNavigation,
@@ -59,6 +59,7 @@ import {
 	type SelectionStateEventDetail,
 	TITLE_STATE_EVENT,
 	type TitleStateEventDetail,
+	usesInlineCreate,
 } from "@/lib/create-events";
 import { buildNavigationClassShortcuts } from "@/lib/navigation-class-shortcuts";
 import { buildDocumentTitle, getRouteTitle } from "@/lib/page-title";
@@ -68,7 +69,6 @@ import {
 } from "@/lib/pagination-shortcuts";
 import { getPinnedItems } from "@/lib/pinned-items";
 import { getRecentItems } from "@/lib/recent-items";
-import { normalizeSearchTerm } from "@/lib/resource-search";
 import {
 	countUnread,
 	diffNewlyTerminal,
@@ -420,28 +420,6 @@ function IconPlus() {
 	);
 }
 
-function IconClose() {
-	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z"
-				fill="currentColor"
-			/>
-		</svg>
-	);
-}
-
-function IconSearch() {
-	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="M10.5 4a6.5 6.5 0 1 0 4.03 11.6l4.43 4.44 1.42-1.42-4.44-4.43A6.5 6.5 0 0 0 10.5 4m0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9"
-				fill="currentColor"
-			/>
-		</svg>
-	);
-}
-
 function IconTasks() {
 	return (
 		<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -469,17 +447,6 @@ function IconDelete() {
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<path
 				d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM8 9h8v10H8zm7.5-5-1-1h-5l-1 1H5v2h14V4z"
-				fill="currentColor"
-			/>
-		</svg>
-	);
-}
-
-function IconEdit() {
-	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="m4 16.8 8.9-8.9 3.2 3.2-8.9 8.9H4Zm10-10 1.8-1.8a1.8 1.8 0 0 1 2.5 0l.7.7a1.8 1.8 0 0 1 0 2.5l-1.8 1.8Z"
 				fill="currentColor"
 			/>
 		</svg>
@@ -659,7 +626,6 @@ export function AppShell({
 }: AppShellProps) {
 	const router = useRouter();
 	const pathname = usePathname();
-	const searchParams = useSearchParams();
 	const appPathname = pathname;
 	const { showToast } = useToast();
 	const currentUserId = currentPrincipalId;
@@ -706,7 +672,6 @@ export function AppShell({
 		() => getRelationsView(appPathname),
 		[appPathname],
 	);
-	const isSearchRoute = appPathname.startsWith("/search");
 	const [isSidebarCollapsed, setSidebarCollapsed] = useState(false);
 	const [isMobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 	const sidebarRef = useRef<HTMLElement | null>(null);
@@ -725,7 +690,6 @@ export function AppShell({
 		desktop.addEventListener("change", closeOnDesktop);
 		return () => desktop.removeEventListener("change", closeOnDesktop);
 	}, []);
-	const [isMobileSearchOpen, setMobileSearchOpen] = useState(false);
 	const [isUserMenuOpen, setUserMenuOpen] = useState(false);
 	const [isTaskMenuOpen, setTaskMenuOpen] = useState(false);
 	const [openTopologyMenu, setOpenTopologyMenu] = useState<string | null>(null);
@@ -745,10 +709,9 @@ export function AppShell({
 		useState<FontSizePreference>("100");
 	const [atmospherePreference, setAtmospherePreference] =
 		useState<AtmospherePreset>(DEFAULT_ATMOSPHERE);
-	const [searchInput, setSearchInput] = useState("");
 	const [selectionCount, setSelectionCount] = useState(0);
 	const [deleteHandler, setDeleteHandler] = useState<(() => void) | null>(null);
-	const [editLabel, setEditLabel] = useState("Edit item");
+	const [editLabel, setEditLabel] = useState<string | null>("Edit item");
 	const [editHandler, setEditHandler] = useState<(() => void) | null>(null);
 	const [detailTitle, setDetailTitle] = useState<string | null>(null);
 	const [isKeyboardHelpOpen, setKeyboardHelpOpen] = useState(false);
@@ -984,16 +947,11 @@ export function AppShell({
 		}
 
 		setMobileSidebarOpen(false);
-		setMobileSearchOpen(false);
 		setUserMenuOpen(false);
 		setTaskMenuOpen(false);
 		closeTopologyNavigation();
 		setDetailTitle(null);
 	}, [closeTopologyNavigation, pathname]);
-
-	useEffect(() => {
-		setSearchInput(isSearchRoute ? (searchParams.get("q") ?? "") : "");
-	}, [isSearchRoute, searchParams]);
 
 	useEscapeToCancel({
 		enabled: isUserMenuOpen,
@@ -1135,15 +1093,7 @@ export function AppShell({
 			// "/" to focus search (works anywhere except when typing)
 			if (event.key === "/" && !isTyping) {
 				event.preventDefault();
-				const searchInput = document.querySelector(
-					".topbar-search-input",
-				) as HTMLInputElement;
-				if (searchInput && searchInput.offsetParent !== null) {
-					searchInput.focus();
-					searchInput.select();
-				} else {
-					setMobileSearchOpen(true);
-				}
+				setCommandsOpen(true);
 				return;
 			}
 
@@ -1250,7 +1200,7 @@ export function AppShell({
 			const label = customEvent.detail?.label ?? "Edit item";
 			const handler = customEvent.detail?.editHandler;
 
-			setEditLabel(label);
+			setEditLabel(customEvent.detail?.inline ? null : label);
 
 			if (handler) {
 				setEditHandler(() => handler);
@@ -1392,33 +1342,6 @@ export function AppShell({
 			);
 		})
 		.slice(0, 6);
-
-	const workspaceSearchParams = isSearchRoute
-		? new URLSearchParams(searchParams.toString())
-		: new URLSearchParams();
-	const trimmedSearchTerm = normalizeSearchTerm(searchInput);
-	if (trimmedSearchTerm) workspaceSearchParams.set("q", trimmedSearchTerm);
-	else workspaceSearchParams.delete("q");
-	const workspaceSearchHref = workspaceSearchParams.size
-		? `/search?${workspaceSearchParams}` : "/search";
-
-	function openFullSearch() {
-		setMobileSearchOpen(false);
-		router.push(workspaceSearchHref);
-	}
-
-	function clearSearch() {
-		setSearchInput("");
-		if (!isSearchRoute) {
-			return;
-		}
-
-		const params = new URLSearchParams(searchParams.toString());
-		params.delete("q");
-
-		const query = params.toString();
-		router.push(query ? `/search?${query}` : "/search");
-	}
 
 	function renderNavigationLinks(items: NavItem[], onNavigate?: () => void) {
 		return items.map((item) => {
@@ -1872,65 +1795,14 @@ export function AppShell({
 								type="button"
 								className="ghost command-trigger"
 								onClick={() => setCommandsOpen(true)}
-								aria-label="Go to… Ctrl/⌘ K"
-								aria-keyshortcuts="Control+k Meta+k"
-								title="Go to or create (Ctrl/Cmd+K)"
-							>
-								Go to…
-								<kbd className="keyboard-key shortcut-hint-key">
-									Ctrl/⌘ K
-								</kbd>
-							</button>
-							<div
-								className="topbar-search-form desktop-search-form"
-							>
-								<QuickSearch
-									label="Search collections, classes, and objects"
-									shortcut="/"
-									inputClassName="topbar-search-input"
-									value={searchInput}
-									onChange={setSearchInput}
-									placeholder="Search collections, classes, and objects"
-									searchHref={workspaceSearchHref}
-									dropdown
-								>
-									{searchInput === "" ? (
-										<span className="topbar-search-hint" aria-hidden="true">
-											Type <kbd className="keyboard-key shortcut-hint-key">/</kbd> to search
-										</span>
-									) : null}
-									{normalizeSearchTerm(searchInput) ? (
-										<button
-											type="button"
-											className="ghost topbar-search-clear"
-											onClick={clearSearch}
-											aria-label="Clear search"
-										>
-											<IconClose />
-										</button>
-									) : null}
-								</QuickSearch>
-								<button
-									type="button"
-									onClick={openFullSearch}
-									className="ghost icon-button topbar-search-submit"
-									aria-label="Open search"
-								>
-									<IconSearch />
-								</button>
-							</div>
-
-							<button
-								type="button"
-								className="ghost icon-button mobile-only mobile-search-trigger"
-								onClick={() => setMobileSearchOpen(true)}
-								aria-label="Search workspace"
-								aria-keyshortcuts="/"
-								title="Search workspace"
+								aria-label="Search anything… Ctrl/⌘ K"
+								aria-keyshortcuts="Control+k Meta+k /"
+								title="Search, navigate or create (Ctrl/Cmd+K)"
 							>
 								<IconSearch />
+								Search anything…
+								<kbd className="keyboard-key shortcut-hint-key">Ctrl/⌘ K</kbd>
 							</button>
-
 							<div className="task-menu-wrapper" ref={taskMenuRef}>
 								<button
 									type="button"
@@ -2119,7 +1991,9 @@ export function AppShell({
 											className="menu-item"
 											href="/about"
 											prefetch={false}
-											aria-current={appPathname === "/about" ? "page" : undefined}
+											aria-current={
+												appPathname === "/about" ? "page" : undefined
+											}
 											onClick={() => setUserMenuOpen(false)}
 										>
 											About Hubuum
@@ -2154,7 +2028,7 @@ export function AppShell({
 						<span className="fab-badge">{selectionCount}</span>
 					) : null}
 				</button>
-			) : editHandler ? (
+			) : editHandler && editLabel ? (
 				<button
 					type="button"
 					className="fab fab--extended"
@@ -2165,7 +2039,7 @@ export function AppShell({
 					<IconEdit />
 					<span className="fab-text">{editLabel}</span>
 				</button>
-			) : createSection ? (
+			) : createSection && !usesInlineCreate(createSection) ? (
 				<button
 					type="button"
 					className="fab fab--extended fab--create"
@@ -2191,29 +2065,6 @@ export function AppShell({
 				}
 				onCreate={createSection ? openCreateModal : undefined}
 			/>
-			<CreateModal
-				open={isMobileSearchOpen}
-				title="Search workspace"
-				onClose={() => setMobileSearchOpen(false)}
-			>
-				<div className="stack mobile-search-form">
-					<label htmlFor="mobile-workspace-search">Collections, classes, and objects</label>
-					<QuickSearch
-						inputId="mobile-workspace-search"
-						label="Collections, classes, and objects"
-						value={searchInput}
-						onChange={setSearchInput}
-						placeholder="Search the workspace"
-						searchHref={workspaceSearchHref}
-						onNavigate={() => setMobileSearchOpen(false)}
-					/>
-					<div className="form-actions form-actions--end">
-						<button type="button" className="ghost" onClick={() => setMobileSearchOpen(false)}>Cancel</button>
-						<button type="button" onClick={openFullSearch}>Show all results</button>
-					</div>
-				</div>
-			</CreateModal>
-
 			<KeyboardHelp
 				open={isKeyboardHelpOpen}
 				onClose={() => setKeyboardHelpOpen(false)}

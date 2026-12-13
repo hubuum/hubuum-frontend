@@ -13,11 +13,13 @@ import {
 type UseCursorPaginationOptions = {
 	defaultLimit?: number;
 	cursorKey?: string;
+	pageSearch?: boolean;
 };
 
 export function useCursorPagination({
 	defaultLimit = 100,
 	cursorKey = "cursor",
+	pageSearch = false,
 }: UseCursorPaginationOptions = {}) {
 	const router = useRouter();
 	const pathname = usePathname();
@@ -31,8 +33,10 @@ export function useCursorPagination({
 	const historyStorageKey = useMemo(() => {
 		const params = new URLSearchParams(searchParams.toString());
 		params.delete(cursorKey);
+		// Local Find leaves the server result and its previous pages unchanged.
+		if (pageSearch) params.delete("search");
 		return `hubuum.cursor-trail:v1:${cursorKey === "cursor" ? "" : `${cursorKey}:`}${pathname}?${params.toString()}`;
-	}, [cursorKey, pathname, searchParams]);
+	}, [cursorKey, pageSearch, pathname, searchParams]);
 	const [cursorTrail, setCursorTrail] = useState<CursorTrail>([]);
 	const [hydratedStorageKey, setHydratedStorageKey] = useState<string | null>(
 		null,

@@ -37,7 +37,7 @@ export function SearchConditionEditor({
 			values: condition.values.map((item, i) => (i === index ? value : item)),
 		});
 	return (
-		<div className="stack advanced-condition">
+		<div className="advanced-condition">
 			<div className="advanced-controls">
 				<label htmlFor={`${id}-field`}>
 					Field
@@ -263,6 +263,21 @@ export function SearchNodeEditor({
 				{location}
 			</legend>
 			<div className="advanced-controls">
+				{node.kind === "group" && (
+					<label className="match-mode" htmlFor={`${id}-mode`}>
+						Match
+						<select
+							id={`${id}-mode`}
+							value={node.mode}
+							onChange={(event) =>
+								onChange({ ...node, mode: event.target.value as "and" | "or" })
+							}
+						>
+							<option value="and">Match all (AND)</option>
+							<option value="or">Match any (OR)</option>
+						</select>
+					</label>
+				)}
 				<label className="checkbox-label">
 					<input
 						type="checkbox"
@@ -271,8 +286,11 @@ export function SearchNodeEditor({
 							onChange({ ...node, negate: event.target.checked })
 						}
 					/>
-					NOT — negate this{" "}
-					{node.kind === "group" ? "whole group" : "condition"}
+					NOT
+					<span className="negation-hint">
+						{" "}
+						— negate this {node.kind === "group" ? "whole group" : "condition"}
+					</span>
 				</label>
 				{onRemove && (
 					<button type="button" className="ghost" onClick={onRemove}>
@@ -289,19 +307,6 @@ export function SearchNodeEditor({
 			)}
 			{node.kind === "group" && (
 				<>
-					<label htmlFor={`${id}-mode`}>
-						Match
-						<select
-							id={`${id}-mode`}
-							value={node.mode}
-							onChange={(event) =>
-								onChange({ ...node, mode: event.target.value as "and" | "or" })
-							}
-						>
-							<option value="and">Match all (AND)</option>
-							<option value="or">Match any (OR)</option>
-						</select>
-					</label>
 					{node.children.map((child, index) => (
 						<SearchNodeEditor
 							key={child.id}

@@ -3,25 +3,34 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ResourceDirectory } from "@/lib/api/resource-directory";
+import { parseDirectoryId } from "@/lib/directory-id";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
 type UseDirectorySearchOptions<T> = {
 	enabled?: boolean;
-	queryFn: (query: string) => Promise<ResourceDirectory<T>>;
+	minimumLength?: number;
+	queryFn: (
+		query: string,
+	) => Promise<ResourceDirectory<T> & { unavailable?: string | null }>;
 	queryKey: readonly unknown[];
 };
 
 export function useDirectorySearch<T>({
 	enabled = true,
+	minimumLength: min = 2,
 	queryFn,
 	queryKey,
 }: UseDirectorySearchOptions<T>) {
 	const [search, setSearch] = useState("");
 	const term = search.trim();
-	const minimumLength = /^\d+$/.test(term) ? 1 : 2;
+	const numeric = /^\d+$/.test(term);
+	const minimumLength = numeric ? 1 : min;
 	const debouncedTerm = useDebouncedValue(term, 300);
 	const isReady =
-		term.length >= minimumLength && debouncedTerm === term && enabled;
+		term.length >= minimumLength &&
+		(!numeric || !!parseDirectoryId(term)) &&
+		debouncedTerm === term &&
+		enabled;
 	const query = useQuery({
 		queryKey: [...queryKey, debouncedTerm],
 		queryFn: () => queryFn(debouncedTerm),

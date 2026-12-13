@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ObjectAggregateMeasureOperation } from "@/lib/api/generated/models";
 import type { ObjectAggregateMeasure } from "@/lib/api/object-aggregates";
 import type { ObjectGroupSort } from "@/lib/object-grouping";
 import { useEscapeToCancel } from "@/lib/use-escape-to-cancel";
+import { useTableMenuPosition } from "@/lib/use-table-menu-position";
 
 export type ObjectGroupingFieldSection =
 	| "Object fields"
@@ -97,9 +98,9 @@ export function ObjectGroupingMenu({
 }: ObjectGroupingMenuProps) {
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
-	const menuRef = useRef<HTMLDivElement | null>(null);
 	const fieldRefs = useRef<Array<HTMLSelectElement | null>>([]);
 	const [isOpen, setOpen] = useState(false);
+	const menuRef = useTableMenuPosition(rootRef, isOpen);
 	const fieldsBySection = useMemo(
 		() =>
 			FIELD_SECTIONS.map((section) => ({
@@ -163,44 +164,6 @@ export function ObjectGroupingMenu({
 		window.setTimeout(() => fieldRefs.current[0]?.focus(), 0);
 	}
 
-	useLayoutEffect(() => {
-		if (!isOpen) return;
-		const root = rootRef.current;
-		const menu = menuRef.current;
-		if (!root || !menu) return;
-		const position = () => {
-			if (window.getComputedStyle(menu).position === "fixed") {
-				menu.style.removeProperty("left");
-				menu.style.removeProperty("right");
-				menu.style.maxHeight = `${Math.max(160, window.innerHeight - menu.getBoundingClientRect().top - 16)}px`;
-				return;
-			}
-			const anchor = root.getBoundingClientRect();
-			const bounds = menu.getBoundingClientRect();
-			const left = Math.max(
-				8,
-				Math.min(
-					anchor.right - bounds.width,
-					document.documentElement.clientWidth - bounds.width - 8,
-				),
-			);
-			menu.style.left = `${left - anchor.left}px`;
-			menu.style.right = "auto";
-			menu.style.maxHeight = `${Math.max(160, window.innerHeight - bounds.top - 16)}px`;
-		};
-		position();
-		const observer = new ResizeObserver(position);
-		observer.observe(root);
-		observer.observe(menu);
-		window.addEventListener("resize", position);
-		window.addEventListener("scroll", position, true);
-		return () => {
-			observer.disconnect();
-			window.removeEventListener("resize", position);
-			window.removeEventListener("scroll", position, true);
-		};
-	}, [isOpen]);
-
 	useEffect(() => {
 		if (!isOpen) return;
 		const onPointerDown = (event: PointerEvent) => {
@@ -232,6 +195,7 @@ export function ObjectGroupingMenu({
 				ref={triggerRef}
 				type="button"
 				className="ghost object-grouping-trigger"
+				title="Aggregate"
 				disabled={disabled || fields.length === 0}
 				aria-haspopup="dialog"
 				aria-expanded={isOpen}
@@ -277,7 +241,10 @@ export function ObjectGroupingMenu({
 					{selectedFields.filter((field) => field.serverGroupBy).length > 1 ? (
 						<div className="control-field object-grouping-view">
 							<span>View</span>
-							<fieldset className="segmented-control" aria-label="Aggregate view">
+							<fieldset
+								className="segmented-control"
+								aria-label="Aggregate view"
+							>
 								<button
 									type="button"
 									className={layout === "tree" ? "is-active" : undefined}

@@ -15,17 +15,22 @@ type Shortcut = {
 };
 
 const shortcuts: Shortcut[] = [
-	{ keys: ["Ctrl/Cmd", "K"], description: "Find destinations and actions" },
+	{
+		keys: ["Ctrl/Cmd", "K"],
+		description: "Search resources, destinations and actions",
+	},
 	{ keys: ["C"], description: "Create new item (on applicable pages)" },
 	{ keys: ["E"], description: "Edit current item (on applicable pages)" },
 	{ keys: ["Shift", "Enter"], description: "Save or create from a form" },
 	{ keys: ["D"], description: "Delete selected items" },
 	{ keys: ["Esc"], description: "Deselect all items" },
 	{ keys: ["Ctrl", "A"], description: "Select all visible items" },
-	{ keys: ["/"], description: "Focus global search" },
+	{ keys: ["/"], description: "Open workspace search" },
 	{ keys: ["?"], description: "Show this help" },
 	{ keys: ["↑", "↓"], description: "Navigate table rows" },
 	{ keys: ["Enter"], description: "Open focused row" },
+	{ keys: ["Space"], description: "Preview focused inventory row" },
+	{ keys: ["↑", "↓"], description: "Previous or next resource in preview" },
 	{ keys: ["N"], description: "Go to the next page in the active paged view" },
 	{
 		keys: ["P"],

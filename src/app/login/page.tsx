@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { BrandMark } from "@/components/brand-mark";
 import { LoginBackgroundPicker } from "@/components/login-background-picker";
 import { LoginForm } from "@/components/login-form";
 import { APPLICATION_VERSION } from "@/lib/application-version";
@@ -51,11 +50,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 						: null;
 
 	return (
-		<main className="auth-page">
+		<main className="auth-page login-page">
 			<div className="auth-background" aria-hidden="true" />
-			<header className="auth-masthead">
-				<BrandMark />
-			</header>
 
 			<section className="auth-shell" aria-label="Workspace sign in">
 				<div className="auth-form-panel">

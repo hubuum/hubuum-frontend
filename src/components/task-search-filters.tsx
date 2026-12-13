@@ -71,13 +71,7 @@ export function TaskSearchFilters({
 			inert={!ready}
 			onSubmit={submit}
 		>
-			<h3>Find tasks{activeCount ? ` (${activeCount} filters)` : ""}</h3>
-			<p className="muted">
-				Filters are combined by the server. Task-specific filters select the
-				applicable kinds; leave task kinds empty to search all matching kinds.
-				Resource filters match recorded targets, not current membership.
-			</p>
-			<div className="form-grid">
+			<div className="task-primary">
 				<label className="control-field">
 					Task scope
 					<select
@@ -104,120 +98,150 @@ export function TaskSearchFilters({
 						))}
 					</select>
 				</label>
+				<div className="action-row">
+					<button type="submit">Apply task filters</button>
+					<button
+						type="button"
+						className="ghost"
+						onClick={() => {
+							setDraft({});
+							setScope("mine");
+							setSort(defaultTaskSort);
+							setErrors([]);
+							onApply(taskSearchParams({}, "mine", defaultTaskSort, limit));
+						}}
+					>
+						Clear task filters
+					</button>
+				</div>
 			</div>
-			{taskFilterGroups.map((group) => (
-				<details
-					key={group.label}
-					className="task-filter-group"
-					open={
-						group.fields.some(({ key }) => Boolean(params.get(key))) ||
-						undefined
-					}
-				>
-					<summary className="task-filter-summary">{group.label}</summary>
-					{group.label === "Time ranges" ? (
-						<p className="muted">
-							Use a timezone, for example 2026-09-22T12:00:00Z. Lower bounds are
-							inclusive; upper bounds are exclusive.
-						</p>
-					) : null}
-					{group.label === "Resources and revisions" ? (
-						<p className="muted">
-							Revisions require a class ID. Relation type and ID must be
-							supplied together.
-						</p>
-					) : null}
-					<div className="form-grid">
-						{group.fields.map((field) => {
-							const value = draft[field.key] ?? "";
-							const update = (next: string) =>
-								setDraft((current) => ({ ...current, [field.key]: next }));
-							if (field.type === "list")
-								return (
-									<fieldset key={field.key} className="task-filter-choices">
-										<legend>{field.label}</legend>
-										{field.options?.map((option) => (
-											<label key={option} className="task-filter-choice">
-												<input
-													type="checkbox"
-													className="task-filter-checkbox"
-													checked={value.split(",").includes(option)}
-													onChange={(event) => {
-														const selected = new Set(
-															value.split(",").filter(Boolean),
-														);
-														if (event.target.checked) selected.add(option);
-														else selected.delete(option);
-														update([...selected].join(","));
-													}}
-												/>
-												{taskValueLabel(option)}
-											</label>
-										))}
-									</fieldset>
-								);
-							const options =
-								field.type === "boolean" ? ["true", "false"] : field.options;
-							return (
-								<div key={field.key} className="control-field">
-									<label htmlFor={`task-filter-${field.key}`}>
-										{field.label}
-									</label>
-									{options ? (
-										<select
-											id={`task-filter-${field.key}`}
-											value={value}
-											onChange={(event) => update(event.target.value)}
-										>
-											<option value="">Any</option>
-											{value && !options.includes(value) ? (
-												<option value={value}>{value} (invalid)</option>
-											) : null}
-											{options.map((option) => (
-												<option key={option} value={option}>
-													{field.type === "boolean"
-														? option === "true"
-															? "Yes"
-															: "No"
-														: taskValueLabel(option)}
-												</option>
+			<details
+				className="workflow-more"
+				open={Boolean(activeCount || errors.length) || undefined}
+			>
+				<summary>
+					More filters{activeCount ? ` (${activeCount} active)` : ""}
+				</summary>
+				<p className="muted">
+					Filters are combined by the server. Task-specific filters select the
+					applicable kinds; leave task kinds empty to search all matching kinds.
+					Resource filters match recorded targets, not current membership.
+				</p>
+				{taskFilterGroups.map((group) => (
+					<details
+						key={group.label}
+						className="task-filter-group"
+						open={
+							group.fields.some(({ key }) => Boolean(params.get(key))) ||
+							undefined
+						}
+					>
+						<summary className="task-filter-summary">{group.label}</summary>
+						{group.label === "Time ranges" ? (
+							<p className="muted">
+								Use a timezone, for example 2026-09-22T12:00:00Z. Lower bounds
+								are inclusive; upper bounds are exclusive.
+							</p>
+						) : null}
+						{group.label === "Resources and revisions" ? (
+							<p className="muted">
+								Revisions require a class ID. Relation type and ID must be
+								supplied together.
+							</p>
+						) : null}
+						<div className="form-grid">
+							{group.fields.map((field) => {
+								const value = draft[field.key] ?? "";
+								const update = (next: string) =>
+									setDraft((current) => ({ ...current, [field.key]: next }));
+								if (field.type === "list")
+									return (
+										<fieldset key={field.key} className="task-filter-choices">
+											<legend>{field.label}</legend>
+											{field.options?.map((option) => (
+												<label key={option} className="task-filter-choice">
+													<input
+														type="checkbox"
+														className="task-filter-checkbox"
+														checked={value.split(",").includes(option)}
+														onChange={(event) => {
+															const selected = new Set(
+																value.split(",").filter(Boolean),
+															);
+															if (event.target.checked) selected.add(option);
+															else selected.delete(option);
+															update([...selected].join(","));
+														}}
+													/>
+													{taskValueLabel(option)}
+												</label>
 											))}
-										</select>
-									) : (
-										<input
-											id={`task-filter-${field.key}`}
-											type={field.type === "number" ? "number" : "text"}
-											min={field.minimum ?? 1}
-											step={1}
-											value={value}
-											onChange={(event) => update(event.target.value)}
-											placeholder={
-												field.type === "time"
-													? "YYYY-MM-DDTHH:mm:ssZ"
-													: undefined
-											}
-										/>
-									)}
-									{field.key === "class_id" || field.key === "collection_id" ? (
-										<ResourcePicker
-											kind={field.key === "class_id" ? "class" : "collection"}
-											label={
-												field.key === "class_id"
-													? "Find class"
-													: "Find collection"
-											}
-											value={
-												/^\d+$/.test(value) && Number(value) > 0 ? value : ""
-											}
-											onChange={update}
-										/>
-									) : null}
-								</div>
-							);
-						})}
-					</div>
-				</details>
-			))}
+										</fieldset>
+									);
+								const options =
+									field.type === "boolean" ? ["true", "false"] : field.options;
+								return (
+									<div key={field.key} className="control-field">
+										<label htmlFor={`task-filter-${field.key}`}>
+											{field.label}
+										</label>
+										{options ? (
+											<select
+												id={`task-filter-${field.key}`}
+												value={value}
+												onChange={(event) => update(event.target.value)}
+											>
+												<option value="">Any</option>
+												{value && !options.includes(value) ? (
+													<option value={value}>{value} (invalid)</option>
+												) : null}
+												{options.map((option) => (
+													<option key={option} value={option}>
+														{field.type === "boolean"
+															? option === "true"
+																? "Yes"
+																: "No"
+															: taskValueLabel(option)}
+													</option>
+												))}
+											</select>
+										) : (
+											<input
+												id={`task-filter-${field.key}`}
+												type={field.type === "number" ? "number" : "text"}
+												min={field.minimum ?? 1}
+												step={1}
+												value={value}
+												onChange={(event) => update(event.target.value)}
+												placeholder={
+													field.type === "time"
+														? "YYYY-MM-DDTHH:mm:ssZ"
+														: undefined
+												}
+											/>
+										)}
+										{field.key === "class_id" ||
+										field.key === "collection_id" ? (
+											<ResourcePicker
+												kind={field.key === "class_id" ? "class" : "collection"}
+												label={
+													field.key === "class_id"
+														? "Find class"
+														: "Find collection"
+												}
+												value={
+													/^\d+$/.test(value) && Number(value) > 0 ? value : ""
+												}
+												onChange={update}
+											/>
+										) : null}
+									</div>
+								);
+							})}
+						</div>
+					</details>
+				))}
+			</details>
 			{errors.length ? (
 				<div className="error-banner" role="alert">
 					<ul>
@@ -227,22 +251,6 @@ export function TaskSearchFilters({
 					</ul>
 				</div>
 			) : null}
-			<div className="action-row">
-				<button type="submit">Apply task filters</button>
-				<button
-					type="button"
-					className="ghost"
-					onClick={() => {
-						setDraft({});
-						setScope("mine");
-						setSort(defaultTaskSort);
-						setErrors([]);
-						onApply(taskSearchParams({}, "mine", defaultTaskSort, limit));
-					}}
-				>
-					Clear task filters
-				</button>
-			</div>
 		</form>
 	);
 }

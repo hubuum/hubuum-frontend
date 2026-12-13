@@ -30,6 +30,30 @@ export function normalizeIdentityScope(value: unknown): string {
 		: LOCAL_IDENTITY_SCOPE;
 }
 
+export function identityDirectoryFilters(query: string) {
+	const slash = query.indexOf("/");
+	const scope = slash > 0 ? query.slice(0, slash).trim() : "";
+	const name = (scope ? query.slice(slash + 1) : query).trim();
+	if (!scope && /^\d+$/.test(name)) return { id__in: name };
+	return {
+		...(scope ? { identity_scope__iequals: scope } : {}),
+		...(name ? { name__icontains: name } : {}),
+	};
+}
+
+// A directory may contain the same name in several scopes, including local.
+export function formatDirectoryIdentity(
+	entry:
+		| { identityScope?: string | null; name: string }
+		| Pick<ConsoleGroup, "identity_scope" | "groupname">,
+): string {
+	const [scope, name] =
+		"groupname" in entry
+			? [entry.identity_scope, entry.groupname]
+			: [entry.identityScope, entry.name];
+	return `${normalizeIdentityScope(scope)}/${name}`;
+}
+
 export function formatScopedIdentityName(
 	identityScope: string | null | undefined,
 	name: string,
@@ -52,15 +76,15 @@ export function formatScopedServiceAccountName(
 	return formatScopedIdentityName(account.identity_scope, account.name);
 }
 
-export function isProviderManagedUser(
-	user: { provider_managed?: boolean | null },
-): boolean {
+export function isProviderManagedUser(user: {
+	provider_managed?: boolean | null;
+}): boolean {
 	return user.provider_managed === true;
 }
 
-export function isProviderManagedGroup(
-	group: { managed_by?: string | null },
-): boolean {
+export function isProviderManagedGroup(group: {
+	managed_by?: string | null;
+}): boolean {
 	return Boolean(group.managed_by && group.managed_by !== "local");
 }
 

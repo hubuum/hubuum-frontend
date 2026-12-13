@@ -3,8 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { ClassDirectoryLookup } from "@/components/class-directory-lookup";
-import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { CreateModal } from "@/components/create-modal";
 import {
 	GuidedFlowContinue,
@@ -53,10 +52,7 @@ import {
 } from "@/lib/remote-target-form";
 import { buildResourceSummary } from "@/lib/resource-summary";
 import type { TableExportView } from "@/lib/table-export";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 
 const METHODS: RemoteHttpMethod[] = ["get", "post", "patch", "delete"];
 
@@ -411,6 +407,7 @@ export function AdminRemoteTargetsTable() {
 		subjectType: RemoteTargetSubjectType,
 		checked: boolean,
 	) {
+		if (subjectType === "object" && !checked) classDirectory.setSearch("");
 		setFormError(null);
 		setFormState((current) => {
 			const allowedSubjectTypes = checked
@@ -555,6 +552,7 @@ export function AdminRemoteTargetsTable() {
 		<div className="stack">
 			<CreateModal
 				open={isModalOpen}
+				panelClassName="remote-target-dialog"
 				title={
 					formMode === "edit" ? "Edit remote target" : "Create remote target"
 				}
@@ -575,60 +573,18 @@ export function AdminRemoteTargetsTable() {
 						<GuidedFlowPanel stepId="scope">
 							<div className="form-grid">
 								<div className="control-field">
-									<label htmlFor="remote-target-collection">
-										Collection ID
-									</label>
-									<div className="directory-id-lookup-control">
-										<input
-											id="remote-target-collection"
-											required
-											type="number"
-											min={1}
-											value={formState.collectionId}
-											onChange={(event) => {
-												patchFormState({
-													collectionId: event.target.value,
-													classId: "",
-												});
-												collectionDirectory.setSearch(event.target.value);
-												classDirectory.setSearch("");
-											}}
-											placeholder="Collection ID"
-										/>
-										<CollectionDirectoryLookup
-											collections={collectionDirectory.query.data?.items ?? []}
-											helperText={directoryLookupStatus({
-												count:
-													collectionDirectory.query.data?.items.length ?? 0,
-												isError: collectionDirectory.query.isError,
-												isLoading: collectionDirectory.query.isLoading,
-												isPartial: Boolean(
-													collectionDirectory.query.data?.isPartial,
-												),
-												isReady: collectionDirectory.isReady,
-												minimumLength: collectionDirectory.minimumLength,
-												resourcePlural: "collections",
-												resourceSingular: "collection",
-												term: collectionDirectory.term,
-											})}
-											idPrefix="remote-target-collection-directory"
-											onChange={collectionDirectory.setSearch}
-											onSelect={(collection) => {
-												patchFormState({
-													collectionId: String(collection.id),
-													classId: "",
-												});
-												classDirectory.setSearch("");
-											}}
-											value={collectionDirectory.search}
-										/>
-									</div>
-									{selectedCollection ? (
-										<small className="field-note">
-											Selected: {selectedCollection.name} (#
-											{selectedCollection.id})
-										</small>
-									) : null}
+									<DirectoryIdField
+										id="remote-target-collection"
+										label="Collection"
+										directory={collectionDirectory}
+										value={formState.collectionId}
+										required
+										selectedName={selectedCollection?.name}
+										onChange={(collectionId) => {
+											patchFormState({ collectionId, classId: "" });
+											classDirectory.setSearch("");
+										}}
+									/>
 								</div>
 							</div>
 							<fieldset className="remote-subject-section">
@@ -656,55 +612,26 @@ export function AdminRemoteTargetsTable() {
 							</fieldset>
 							{allowsObjects ? (
 								<div className="control-field control-field--wide">
-									<label htmlFor="remote-target-class">
-										Object class scope
-									</label>
-									<div className="directory-id-lookup-control">
-										<input
-											id="remote-target-class"
-											required
-											type="number"
-											min={1}
-											value={formState.classId}
-												onChange={(event) => {
-													patchFormState({ classId: event.target.value });
-													classDirectory.setSearch(event.target.value);
-											}}
-											placeholder="Class ID"
-										/>
-										<ClassDirectoryLookup
-											classes={classDirectory.query.data?.items ?? []}
-											disabled={
-												!Number.isFinite(parsedCollectionId) ||
-												parsedCollectionId < 1
-											}
-											disabledHint="Choose a collection first"
-											helperText={directoryLookupStatus({
-												count: classDirectory.query.data?.items.length ?? 0,
-												isError: classDirectory.query.isError,
-												isLoading: classDirectory.query.isLoading,
-												isPartial: Boolean(
-													classDirectory.query.data?.isPartial,
-												),
-												isReady: classDirectory.isReady,
-												minimumLength: classDirectory.minimumLength,
-												resourcePlural: "classes",
-												resourceSingular: "class",
-												scope: "in the selected collection",
-												term: classDirectory.term,
-											})}
-											idPrefix="remote-target-class-directory"
-											onChange={classDirectory.setSearch}
-												onSelect={(hubuumClass) => {
-													patchFormState({ classId: String(hubuumClass.id) });
-												}}
-											value={classDirectory.search}
-										/>
-									</div>
+									<DirectoryIdField
+										id="remote-target-class"
+										label="Object class scope"
+										directory={classDirectory}
+										requireMatch
+										value={formState.classId}
+										required
+										selectedName={selectedClass?.name}
+										disabled={
+											!Number.isFinite(parsedCollectionId) ||
+											parsedCollectionId < 1
+										}
+										placeholder={
+											formState.collectionId
+												? "Class name or ID"
+												: "Choose a collection first"
+										}
+										onChange={(classId) => patchFormState({ classId })}
+									/>
 									<span className="field-note">
-										{selectedClass
-											? `Selected: ${selectedClass.name} (#${selectedClass.id}). `
-											: ""}
 										Object targets apply only to objects in this class.
 									</span>
 								</div>
@@ -1087,7 +1014,12 @@ export function AdminRemoteTargetsTable() {
 										<td>{formatTimestamp(target.updated_at)}</td>
 										<td>
 											<div className="action-row">
-												<Link className="link-chip" href={`/admin/remote-targets/${target.id}/history`}>History</Link>
+												<Link
+													className="link-chip"
+													href={`/admin/remote-targets/${target.id}/history`}
+												>
+													History
+												</Link>
 												<button
 													type="button"
 													className="ghost"

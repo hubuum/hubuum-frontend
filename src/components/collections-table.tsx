@@ -9,12 +9,13 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { CreateModal } from "@/components/create-modal";
 import { EmptyState } from "@/components/empty-state";
-import { GroupDirectoryLookup } from "@/components/group-directory-lookup";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
+import { PeekButton, useInvestigation } from "@/components/investigations";
 import { TableExportMenu } from "@/components/table-export-menu";
+import { TableFind } from "@/components/table-find";
 import { TablePagination } from "@/components/table-pagination";
 import { TableQueryStatus } from "@/components/table-query-status";
 import { getApiErrorMessage } from "@/lib/api/errors";
@@ -43,7 +44,7 @@ import {
 	SELECT_ALL_EVENT,
 	SELECTION_STATE_EVENT,
 } from "@/lib/create-events";
-import { formatScopedGroupName } from "@/lib/identity-scopes";
+import { formatDirectoryIdentity } from "@/lib/identity-scopes";
 import {
 	matchesFreeTextSearch,
 	normalizeSearchTerm,
@@ -51,25 +52,11 @@ import {
 import { buildResourceSummary } from "@/lib/resource-summary";
 import type { TableExportView } from "@/lib/table-export";
 import { useCursorPagination } from "@/lib/use-cursor-pagination";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 import { useResizableTable } from "@/lib/use-resizable-table";
 import { useShiftSelect } from "@/lib/use-shift-select";
 import { useTableKeyboardNav } from "@/lib/use-table-keyboard-nav";
 import { useTableSort } from "@/lib/use-table-sort";
-
-function IconSearch() {
-	return (
-		<svg viewBox="0 0 24 24" aria-hidden="true">
-			<path
-				d="M10.5 4a6.5 6.5 0 1 0 4.03 11.6l4.43 4.44 1.42-1.42-4.44-4.43A6.5 6.5 0 0 0 10.5 4m0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9"
-				fill="currentColor"
-			/>
-		</svg>
-	);
-}
 
 type CollectionsPageData = {
 	collections: Collection[];
@@ -122,7 +109,7 @@ export function CollectionsTable() {
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
 	const [groupId, setGroupId] = useState("");
-	const [parentCollectionId, setParentCollectionId] = useState("");
+	const [parentOverride, setParentOverride] = useState<string | null>(null);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [formSuccess, setFormSuccess] = useState<string | null>(null);
 	const [selectedCollectionIds, setSelectedCollectionIds] = useState<number[]>(
@@ -131,16 +118,16 @@ export function CollectionsTable() {
 	const [tableError, setTableError] = useState<string | null>(null);
 	const [tableSuccess, setTableSuccess] = useState<string | null>(null);
 	const [isCreateModalOpen, setCreateModalOpen] = useState(false);
-	const [searchInput, setSearchInput] = useState(
-		searchParams.get("search") ?? "",
-	);
 
 	useResizableTable({
 		tableId: "collections-table",
 		storageKey: "collections",
 	});
 
-	const pagination = useCursorPagination({ defaultLimit: 100 });
+	const pagination = useCursorPagination({
+		defaultLimit: 100,
+		pageSearch: true,
+	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: selections belong to the current page.
 	useEffect(() => {
 		setSelectedCollectionIds([]);
@@ -188,10 +175,8 @@ export function CollectionsTable() {
 			await queryClient.invalidateQueries({ queryKey: ["collections"] });
 			setName("");
 			setDescription("");
-			const rootCollection = (query.data?.collections ?? []).find(
-				isRootCollection,
-			);
-			setParentCollectionId(rootCollection ? String(rootCollection.id) : "");
+			setParentOverride(null);
+			parentDirectory.setSearch("");
 			setFormError(null);
 			setFormSuccess("Collection created.");
 			setCreateModalOpen(false);
@@ -249,9 +234,8 @@ export function CollectionsTable() {
 		[collections],
 	);
 	const rootCollection = collections.find(isRootCollection);
-	const selectedGroup = groupDirectory.query.data?.items.find(
-		(group) => String(group.id) === groupId,
-	);
+	const parentCollectionId =
+		parentOverride ?? (rootCollection ? String(rootCollection.id) : "");
 	const selectedParentCollection = [
 		...collections,
 		...(parentDirectory.query.data?.items ?? []),
@@ -428,7 +412,21 @@ export function CollectionsTable() {
 		getId: (collection) => collection.id,
 	});
 
+	const { peek } = useInvestigation();
+	const [stacked, setStacked] = useState(true);
+	const previewRows = filteredCollections.map((item) => ({
+		resource: { type: "collection" as const, collectionId: item.id },
+		name: item.name,
+	}));
 	const keyboardNav = useTableKeyboardNav({
+		onPreview: (item) =>
+			peek(
+				{
+					resource: { type: "collection", collectionId: item.id },
+					name: item.name,
+				},
+				previewRows,
+			),
 		enabled: !query.isPlaceholderData,
 		items: filteredCollections,
 		getId: (collection) => collection.id,
@@ -447,19 +445,6 @@ export function CollectionsTable() {
 			params.toString() ? `${pathname}?${params.toString()}` : pathname,
 		);
 	}, [pathname, router, searchParams]);
-
-	useEffect(() => {
-		setSearchInput(searchParams.get("search") ?? "");
-	}, [searchParams]);
-
-	useEffect(() => {
-		if (parentCollectionId || !rootCollection) {
-			return;
-		}
-
-		setParentCollectionId(String(rootCollection.id));
-		parentDirectory.setSearch(String(rootCollection.id));
-	}, [parentCollectionId, parentDirectory.setSearch, rootCollection]);
 
 	useEffect(() => {
 		if (!selectedCollectionIds.length) {
@@ -525,6 +510,7 @@ export function CollectionsTable() {
 
 	const resourceSummary = query.data
 		? buildResourceSummary({
+				compactLoadedTotal: true,
 				shown: searchTerm ? filteredCollections.length : null,
 				loaded: collections.length,
 				total: pageData?.totalCount,
@@ -552,32 +538,6 @@ export function CollectionsTable() {
 				</button>
 			</div>
 		);
-	}
-
-	function onFilterSubmit(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-
-		const trimmedSearchTerm = normalizeSearchTerm(searchInput);
-		const params = new URLSearchParams(searchParams.toString());
-		if (trimmedSearchTerm) {
-			params.set("search", trimmedSearchTerm);
-		} else {
-			params.delete("search");
-		}
-		params.delete("cursor");
-
-		const query = params.toString();
-		router.push(query ? `${pathname}?${query}` : pathname);
-	}
-
-	function clearFilter() {
-		setSearchInput("");
-		const params = new URLSearchParams(searchParams.toString());
-		params.delete("search");
-		params.delete("cursor");
-
-		const query = params.toString();
-		router.push(query ? `${pathname}?${query}` : pathname);
 	}
 
 	function renderSortIndicator(column: string) {
@@ -619,88 +579,29 @@ export function CollectionsTable() {
 					</label>
 
 					<div className="control-field">
-						<label htmlFor="collection-assignee-group">Assignee group ID</label>
-						<div className="directory-id-lookup-control">
-							<input
-								id="collection-assignee-group"
-								required
-								type="number"
-								min={1}
-								value={groupId}
-								onChange={(event) => {
-									setGroupId(event.target.value);
-									groupDirectory.setSearch(event.target.value);
-								}}
-								placeholder="Group ID"
-							/>
-							<GroupDirectoryLookup
-								groups={groupDirectory.query.data?.items ?? []}
-								helperText={directoryLookupStatus({
-									count: groupDirectory.query.data?.items.length ?? 0,
-									isError: groupDirectory.query.isError,
-									isLoading: groupDirectory.query.isLoading,
-									isPartial: Boolean(groupDirectory.query.data?.isPartial),
-									isReady: groupDirectory.isReady,
-									minimumLength: groupDirectory.minimumLength,
-									resourcePlural: "groups",
-									resourceSingular: "group",
-									term: groupDirectory.term,
-								})}
-								idPrefix="collection-assignee-group-directory"
-								onChange={groupDirectory.setSearch}
-								onSelect={(group) => {
-									setGroupId(String(group.id));
-								}}
-								value={groupDirectory.search}
-							/>
-						</div>
-						{selectedGroup ? (
-							<small className="field-note">
-								Selected: {formatScopedGroupName(selectedGroup)} (#
-								{selectedGroup.id})
-							</small>
-						) : null}
+						<DirectoryIdField
+							id="collection-assignee-group"
+							label="Assignee group"
+							directory={groupDirectory}
+							value={groupId}
+							required
+							nameOf={formatDirectoryIdentity}
+							placeholder="Group name, scope/name or ID"
+							onChange={setGroupId}
+						/>
 					</div>
 
 					<div className="control-field control-field--wide">
-						<label htmlFor="collection-parent">Parent collection ID</label>
-						<div className="directory-id-lookup-control">
-							<input
-								id="collection-parent"
-								type="number"
-								min={1}
-								value={parentCollectionId}
-								onChange={(event) => {
-									setParentCollectionId(event.target.value);
-									parentDirectory.setSearch(event.target.value);
-								}}
-								placeholder="Blank creates a root collection"
-							/>
-							<CollectionDirectoryLookup
-								collections={parentDirectory.query.data?.items ?? []}
-								helperText={directoryLookupStatus({
-									count: parentDirectory.query.data?.items.length ?? 0,
-									isError: parentDirectory.query.isError,
-									isLoading: parentDirectory.query.isLoading,
-									isPartial: Boolean(parentDirectory.query.data?.isPartial),
-									isReady: parentDirectory.isReady,
-									minimumLength: parentDirectory.minimumLength,
-									resourcePlural: "collections",
-									resourceSingular: "collection",
-									term: parentDirectory.term,
-								})}
-								idPrefix="collection-create-parent-directory"
-								onChange={parentDirectory.setSearch}
-								onSelect={(collection) => {
-									setParentCollectionId(String(collection.id));
-								}}
-								value={parentDirectory.search}
-							/>
-						</div>
+						<DirectoryIdField
+							id="collection-parent"
+							label="Parent collection"
+							directory={parentDirectory}
+							value={parentCollectionId}
+							selectedName={selectedParentCollection?.name}
+							onChange={setParentOverride}
+						/>
 						<small className="field-note">
-							{selectedParentCollection
-								? `Selected: ${selectedParentCollection.name} (#${selectedParentCollection.id})`
-								: "Leave blank to create a root collection."}
+							Leave blank to create a root collection.
 						</small>
 					</div>
 
@@ -737,7 +638,7 @@ export function CollectionsTable() {
 				{renderCreateCollectionForm()}
 			</CreateModal>
 
-			<div className="card resource-index">
+			<div className="card resource-index" data-stacked={stacked}>
 				<TableQueryStatus query={query} />
 				<div className="table-header">
 					<ResourceIndexHeading
@@ -749,47 +650,43 @@ export function CollectionsTable() {
 					<div className="table-tools collections-table-tools">
 						<TableExportMenu
 							view={exportView}
+							scope="visible"
 							compact
 							disabled={query.isFetching}
 						/>
-						<Link
-							className="link-chip"
-							href={`/search?kinds=collection&q=${encodeURIComponent(searchInput.trim())}`}
+						<button
+							className="ghost inventory-layout"
+							type="button"
+							onClick={() => setStacked(!stacked)}
 						>
-							Search all collections
-						</Link>
-						<form className="table-filter-form" onSubmit={onFilterSubmit}>
-							<div className="table-filter-field">
-								<input
-									aria-label="Find collections on this loaded page"
-									className="table-filter-input"
-									value={searchInput}
-									onChange={(event) => setSearchInput(event.target.value)}
-									placeholder="Find on this page"
-								/>
-								{normalizeSearchTerm(searchInput) ? (
-									<button
-										type="button"
-										className="ghost table-filter-clear"
-										onClick={clearFilter}
-										aria-label="Clear collection filter"
-									>
-										Clear
-									</button>
-								) : null}
-							</div>
-							<button
-								type="submit"
-								className="ghost icon-button"
-								aria-label="Find collections on this page"
-							>
-								<IconSearch />
-							</button>
-						</form>
+							{stacked ? "Full table" : "Cards"}
+						</button>
+						<TableFind resource="collections" />
 					</div>
 				</div>
 				{tableError ? <div className="error-banner">{tableError}</div> : null}
 				{tableSuccess ? <div className="muted">{tableSuccess}</div> : null}
+				{selectedCollectionIds.length > 0 ? (
+					<div className="investigation-actions selection-toolbar">
+						<strong>{selectedCollectionIds.length} selected</strong>
+						<TableExportMenu
+							view={{
+								...exportView,
+								rows: exportView.rows.filter((row) =>
+									selectedCollectionIds.includes(row.id),
+								),
+							}}
+							scope="selected"
+						/>
+						<button
+							type="button"
+							className="ghost"
+							onClick={() => setSelectedCollectionIds([])}
+						>
+							Clear selection
+						</button>
+					</div>
+				) : null}
 				{filteredCollections.length === 0 ? (
 					<EmptyState
 						title={
@@ -925,16 +822,29 @@ export function CollectionsTable() {
 												</td>
 												<td>{collection.id}</td>
 												<td>
-													<Link
-														href={`/collections/${collection.id}`}
-														className="row-link"
-														title={pathLabel}
+													<div
+														className="inventory-row-name"
 														style={{
-															paddingLeft: depth > 0 ? `${depth * 1.25}rem` : 0,
+															paddingInlineStart:
+																depth > 0 ? `${depth * 1.25}rem` : 0,
 														}}
 													>
-														{collection.name}
-													</Link>
+														<PeekButton
+															resource={{
+																type: "collection",
+																collectionId: collection.id,
+															}}
+															name={collection.name}
+															rows={previewRows}
+														/>
+														<Link
+															href={`/collections/${collection.id}`}
+															className="row-link"
+															title={pathLabel}
+														>
+															{collection.name}
+														</Link>
+													</div>
 												</td>
 												<td>
 													{parent ? (
@@ -948,7 +858,13 @@ export function CollectionsTable() {
 														<span className="muted">Root</span>
 													)}
 												</td>
-												<td>{childCount}</td>
+												<td
+													data-child-label={
+														childCount === 1 ? " child" : " children"
+													}
+												>
+													{childCount}
+												</td>
 												<td>{collection.description || "-"}</td>
 											</tr>
 										);

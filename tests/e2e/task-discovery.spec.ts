@@ -56,6 +56,45 @@ test.describe("task discovery", () => {
 		await page.waitForURL("**/app");
 	});
 
+	test("Home keeps task activity without listing or requesting failed tasks separately", async ({
+		page,
+	}) => {
+		const filters: (string | null)[] = [];
+		await page.route(`**${prefix}/tasks?*`, (route) => {
+			const params = new URL(route.request().url()).searchParams;
+			filters.push(params.get("status"));
+			const submitted_by = Number(params.get("submitted_by"));
+			return route.fulfill({
+				json: [
+					task({
+						submitted_by,
+						status: "failed",
+						created_at: "2020-01-01T00:00:00Z",
+						finished_at: "2020-01-01T00:00:01Z",
+					}),
+					task({ submitted_by, id: 701, status: "running" }),
+				],
+			});
+		});
+		await page.reload();
+		const trigger = page.getByRole("button", { name: "Task activity" });
+		await expect(trigger).toHaveText("1");
+		await page.getByText("Customize home", { exact: true }).click();
+		await expect(
+			page.getByRole("checkbox", { name: "Continue working" }),
+		).toBeVisible();
+		await expect(
+			page.getByText("Needs attention", { exact: true }),
+		).toHaveCount(0);
+		expect(filters).not.toContain("failed");
+		await trigger.click();
+		await expect(
+			page.getByRole("link", { name: /failed.*export #700/ }),
+		).toBeVisible();
+		await page.getByRole("link", { name: "Open tasks" }).click();
+		await expect(page.getByRole("form", { name: "Task search" })).toBeVisible();
+	});
+
 	test("searches on the server and preserves filters through pagination, reload and back", async ({
 		page,
 	}) => {
@@ -80,6 +119,7 @@ test.describe("task discovery", () => {
 			page.getByRole("link", { name: "#700", exact: true }),
 		).toBeVisible();
 		await form.getByLabel("Task scope").selectOption("all");
+		await form.getByText("More filters").click();
 		await form.getByText("Lifecycle", { exact: true }).click();
 		await form
 			.getByRole("group", { name: "Task kinds", exact: true })

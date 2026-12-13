@@ -33,6 +33,7 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
 const DENSITY_OPTIONS: Array<{ value: DensityPreference; label: string }> = [
 	{ value: "comfortable", label: "Comfortable" },
 	{ value: "compact", label: "Compact" },
+	{ value: "dense", label: "Dense" },
 ];
 
 const FONT_SIZE_OPTIONS: Array<{

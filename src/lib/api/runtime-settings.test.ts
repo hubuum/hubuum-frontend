@@ -35,6 +35,24 @@ const descriptor: RuntimeSettingsDescriptor = {
 };
 afterEach(() => vi.unstubAllGlobals());
 describe("runtime configuration discovery", () => {
+	it("capitalizes group titles without changing group keys or acronyms", async () => {
+		const groups = [
+			{ ...descriptor, key: "tasks", title: "tasks" },
+			{ ...descriptor, key: "query_limits", title: "query limits" },
+			{ ...descriptor, key: "ldap", title: "LDAP settings" },
+		];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn().mockResolvedValue(Response.json({ schema_version: 1, groups })),
+		);
+		const catalogue = await fetchRuntimeSettingsCatalogue();
+		expect(catalogue?.groups.map(({ key, title }) => [key, title])).toEqual([
+			["tasks", "Tasks"],
+			["query_limits", "Query limits"],
+			["ldap", "LDAP settings"],
+		]);
+	});
+
 	it("accepts the optional read-only explanation being omitted", async () => {
 		const { read_only_reason: _, ...advertised } = descriptor;
 		vi.stubGlobal(

@@ -38,7 +38,7 @@ export function UserSettingsSync({
 	initialSnapshot,
 	backendRevision,
 }: UserSettingsSyncProps) {
-	const initializedSnapshot = useRef<UserSettingsSnapshot | null>(null);
+	const initializedSnapshot = useRef(initialSnapshot);
 	const [cacheRevision, setCacheRevision] = useState(() => {
 		if (typeof window !== "undefined") {
 			setBrowserBackendRevision(backendRevision);

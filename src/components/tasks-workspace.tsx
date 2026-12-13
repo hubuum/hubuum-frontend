@@ -165,17 +165,23 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 	}
 
 	return (
-		<section className="stack">
-			<header className="stack action-card-header">
-				<div className="stack action-card-header">
-					<h2>Background task overview</h2>
-				</div>
-				<p className="muted">
-					Watch task activity available to your account, then jump into a
-					specific task page for detailed progress, events, and results.
-				</p>
+		<section className="stack workflow-page tasks-workspace">
+			<header className="workflow-bar">
+				<h2>Background tasks</h2>
+				<form className="action-row" onSubmit={handleLoadTask}>
+					<input
+						type="number"
+						min={1}
+						value={taskLookupInput}
+						onChange={(event) => setTaskLookupInput(event.target.value)}
+						placeholder="Task ID"
+						aria-label="Task ID"
+					/>
+					<button type="submit" className="ghost">
+						Open task
+					</button>
+				</form>
 			</header>
-
 			<TaskSearchFilters
 				key={filterKey.toString()}
 				search={search}
@@ -191,239 +197,147 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 					visible tasks to use the server’s access scope.
 				</div>
 			) : null}
-			<div className="imports-layout">
-				<section className="stack">
-					<article className="card stack panel-card">
-						<div className="stack action-card-header">
-							<h3>Activity on this page</h3>
-							<p className="muted">
-								Counts cover the current page of matching tasks and refresh
-								automatically.
-							</p>
-						</div>
 
-						{issuedTasksQuery.isLoading ? (
-							<div className="muted">Loading recent task activity...</div>
+			<article className="card stack panel-card">
+				{canSearch && issuedTasksQuery.isSuccess ? (
+					<div className="task-activity">
+						<strong>Page activity</strong>
+						<span>
+							Active <b>{taskSummary.activeTasks}</b>
+						</span>
+						<span>
+							Queued <b>{taskSummary.queuedTasks}</b>
+						</span>
+						<span>
+							Running <b>{taskSummary.runningTasks}</b>
+						</span>
+						<span>
+							Validating <b>{taskSummary.validatingTasks}</b>
+						</span>
+						<span>
+							Failed <b>{taskSummary.failedTasks}</b>
+						</span>
+						<span>
+							Partial <b>{taskSummary.partiallySucceededTasks}</b>
+						</span>
+						{taskSummary.oldestQueuedAt ? (
+							<span>
+								Oldest queued {formatTimestamp(taskSummary.oldestQueuedAt)}
+							</span>
 						) : null}
-						{issuedTasksQuery.isError ? (
-							<div className="error-banner">
-								Failed to load recent task activity.{" "}
-								{issuedTasksQuery.error instanceof Error
-									? issuedTasksQuery.error.message
-									: "Unknown error"}
-							</div>
+						{taskSummary.oldestActiveAt ? (
+							<span>
+								Oldest active {formatTimestamp(taskSummary.oldestActiveAt)}
+							</span>
 						) : null}
-
-						{canSearch &&
-						!issuedTasksQuery.isLoading &&
-						!issuedTasksQuery.isError ? (
-							<>
-								<div className="summary-grid">
-									<div className="summary-pill">
-										<span>Active</span>
-										<strong>{taskSummary.activeTasks}</strong>
-									</div>
-									<div className="summary-pill">
-										<span>Queued</span>
-										<strong>{taskSummary.queuedTasks}</strong>
-									</div>
-									<div className="summary-pill">
-										<span>Running</span>
-										<strong>{taskSummary.runningTasks}</strong>
-									</div>
-									<div className="summary-pill">
-										<span>Validating</span>
-										<strong>{taskSummary.validatingTasks}</strong>
-									</div>
-									<div className="summary-pill">
-										<span>Failed</span>
-										<strong>{taskSummary.failedTasks}</strong>
-									</div>
-									<div className="summary-pill">
-										<span>Partial</span>
-										<strong>{taskSummary.partiallySucceededTasks}</strong>
-									</div>
-								</div>
-
-								<div className="task-details-grid">
-									<div>
-										<strong>Oldest queued</strong>
-										<p className="muted">
-											{formatTimestamp(taskSummary.oldestQueuedAt)}
-										</p>
-									</div>
-									<div>
-										<strong>Oldest active</strong>
-										<p className="muted">
-											{formatTimestamp(taskSummary.oldestActiveAt)}
-										</p>
-									</div>
-									<div>
-										<strong>Loaded tasks</strong>
-										<p className="muted">{taskSummary.totalLoaded}</p>
-									</div>
-									<div>
-										<strong>Scope</strong>
-										<p className="muted">
-											{scope === "mine"
-												? "My matching tasks"
-												: "All visible matching tasks"}
-										</p>
-									</div>
-								</div>
-							</>
-						) : null}
-					</article>
-				</section>
-
-				<section className="stack">
-					<article className="card stack panel-card">
-						<div className="panel-header">
-							<div className="stack action-card-header">
-								<h3>Issued tasks</h3>
-								<p className="muted">
-									Matching submissions from the server. Open a task to inspect
-									its details.
-								</p>
-							</div>
-							<TableExportMenu
-								view={issuedTasksExportView}
-								disabled={issuedTasksQuery.isFetching}
-								compact
-							/>
-						</div>
-
-						<label className="control-field">
-							Tasks per page
-							<select
-								value={pagination.limit}
-								onChange={(event) =>
-									pagination.setLimit(Number(event.target.value))
-								}
-							>
-								{[...new Set([20, 50, 100, 250, pagination.limit])]
-									.sort((a, b) => a - b)
-									.map((limit) => (
-										<option key={limit} value={limit}>
-											{limit}
-										</option>
-									))}
-							</select>
-						</label>
-						{pagination.cursor && !pagination.hasPrevPage ? (
-							<button
-								type="button"
-								className="ghost"
-								onClick={pagination.goToFirstPage}
-							>
-								Return to first page
-							</button>
-						) : null}
-						<TablePagination
-							hasNextPage={
-								canSearch && Boolean(issuedTasksQuery.data?.nextCursor)
+					</div>
+				) : null}
+				<div className="workflow-bar">
+					<TableExportMenu
+						view={issuedTasksExportView}
+						disabled={issuedTasksQuery.isFetching}
+						compact
+					/>
+					<label className="task-page-size">
+						Tasks per page
+						<select
+							value={pagination.limit}
+							onChange={(event) =>
+								pagination.setLimit(Number(event.target.value))
 							}
-							hasPrevPage={pagination.hasPrevPage}
-							onNextPage={() => {
-								if (issuedTasksQuery.data?.nextCursor)
-									pagination.goToNextPage(issuedTasksQuery.data.nextCursor);
-							}}
-							onPrevPage={() => pagination.goToPrevPage()}
-							onFirstPage={pagination.goToFirstPage}
-							currentCount={issuedTasks.length}
-							busy={issuedTasksQuery.isFetching || !canSearch}
-						/>
+						>
+							{[...new Set([20, 50, 100, 250, pagination.limit])]
+								.sort((a, b) => a - b)
+								.map((limit) => (
+									<option key={limit} value={limit}>
+										{limit}
+									</option>
+								))}
+						</select>
+					</label>
+					{pagination.cursor && !pagination.hasPrevPage ? (
+						<button
+							type="button"
+							className="ghost"
+							onClick={pagination.goToFirstPage}
+						>
+							Return to first page
+						</button>
+					) : null}
+					<TablePagination
+						hasNextPage={
+							canSearch && Boolean(issuedTasksQuery.data?.nextCursor)
+						}
+						hasPrevPage={pagination.hasPrevPage}
+						onNextPage={() => {
+							if (issuedTasksQuery.data?.nextCursor)
+								pagination.goToNextPage(issuedTasksQuery.data.nextCursor);
+						}}
+						onPrevPage={() => pagination.goToPrevPage()}
+						onFirstPage={pagination.goToFirstPage}
+						currentCount={issuedTasks.length}
+						busy={issuedTasksQuery.isFetching || !canSearch}
+					/>
+				</div>
+				{issuedTasksQuery.isLoading ? (
+					<div className="muted">Loading recent tasks...</div>
+				) : null}
+				{issuedTasksQuery.isError ? (
+					<div className="error-banner">
+						Failed to load recent tasks.{" "}
+						{issuedTasksQuery.error instanceof Error
+							? issuedTasksQuery.error.message
+							: "Unknown error"}
+					</div>
+				) : null}
 
-						{issuedTasksQuery.isLoading ? (
-							<div className="muted">Loading recent tasks...</div>
-						) : null}
-						{issuedTasksQuery.isError ? (
-							<div className="error-banner">
-								Failed to load recent tasks.{" "}
-								{issuedTasksQuery.error instanceof Error
-									? issuedTasksQuery.error.message
-									: "Unknown error"}
-							</div>
-						) : null}
+				{canSearch &&
+				!issuedTasksQuery.isLoading &&
+				!issuedTasksQuery.isError &&
+				issuedTasks.length === 0 ? (
+					<div className="empty-state">No tasks match these filters.</div>
+				) : null}
 
-						{canSearch &&
-						!issuedTasksQuery.isLoading &&
-						!issuedTasksQuery.isError &&
-						issuedTasks.length === 0 ? (
-							<div className="empty-state">No tasks match these filters.</div>
-						) : null}
+				{issuedTasks.length ? (
+					<div className="table-wrap">
+						<table>
+							<thead>
+								<tr>
+									<th>ID</th>
+									<th>Kind</th>
+									<th>Status</th>
+									<th>Created</th>
+									<th>Summary</th>
+								</tr>
+							</thead>
+							<tbody>
+								{issuedTasks.map((task) => (
+									<tr key={task.id}>
+										<td>
+											<Link className="row-link" href={`/tasks/${task.id}`}>
+												#{task.id}
+											</Link>
+										</td>
+										<td>{getTaskLabel(task)}</td>
+										<td>{task.status}</td>
+										<td>{formatTimestamp(task.created_at)}</td>
+										<td>{task.summary ?? "n/a"}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+				) : null}
 
-						{issuedTasks.length ? (
-							<div className="table-wrap">
-								<table>
-									<thead>
-										<tr>
-											<th>ID</th>
-											<th>Kind</th>
-											<th>Status</th>
-											<th>Created</th>
-											<th>Summary</th>
-										</tr>
-									</thead>
-									<tbody>
-										{issuedTasks.map((task) => (
-											<tr key={task.id}>
-												<td>
-													<Link className="row-link" href={`/tasks/${task.id}`}>
-														#{task.id}
-													</Link>
-												</td>
-												<td>{getTaskLabel(task)}</td>
-												<td>{task.status}</td>
-												<td>{formatTimestamp(task.created_at)}</td>
-												<td>{task.summary ?? "n/a"}</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
-						) : null}
-					</article>
-
-					<article className="card stack panel-card">
-						<div className="stack action-card-header">
-							<h3>Open a task</h3>
-							<p className="muted">
-								Task pages are the detailed view. Use a known ID to jump
-								directly to one.
-							</p>
-						</div>
-
-						<form className="action-row" onSubmit={handleLoadTask}>
-							<input
-								type="number"
-								min={1}
-								value={taskLookupInput}
-								onChange={(event) => setTaskLookupInput(event.target.value)}
-								placeholder="Task ID"
-								aria-label="Task ID"
-							/>
-							<button type="submit" className="ghost">
-								Open task
-							</button>
-						</form>
-					</article>
-
-					<article className="card stack panel-card">
-						<div className="stack action-card-header">
-							<h3>Create work</h3>
-						</div>
-						<div className="action-row">
-							<Link className="link-chip" href="/imports">
-								Submit import
-							</Link>
-							<Link className="link-chip" href="/exports">
-								Run export
-							</Link>
-						</div>
-					</article>
-				</section>
-			</div>
+				<footer className="action-row">
+					<Link className="link-chip" href="/imports">
+						Submit import
+					</Link>
+					<Link className="link-chip" href="/exports">
+						Run export
+					</Link>
+				</footer>
+			</article>
 		</section>
 	);
 }

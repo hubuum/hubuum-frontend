@@ -1178,9 +1178,9 @@ test.describe("resource history", () => {
 			"retired-server",
 		);
 		await page.getByRole("button", { name: /Drill down to entity/ }).click();
-		await expect(page.getByLabel("Entity ID", { exact: true })).toHaveValue(
-			"27",
-		);
+		await expect(
+			page.getByRole("combobox", { name: "Entity", exact: true }),
+		).toHaveValue("27");
 		await expect(
 			page.getByRole("button", { name: "Entity ID", exact: true }),
 		).toHaveAttribute("aria-pressed", "true");

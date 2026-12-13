@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import {
 	type CreateSection,
 	OPEN_CREATE_EVENT,
+	usesInlineCreate,
 } from "@/lib/create-events";
 
 type ResourceIndexHeadingProps = {
@@ -12,6 +13,7 @@ type ResourceIndexHeadingProps = {
 	context?: ReactNode;
 	createLabel: string;
 	createSection: CreateSection;
+	pageSizePicker?: ReactNode;
 	summary: readonly string[];
 	title: string;
 };
@@ -29,6 +31,7 @@ export function ResourceIndexHeading({
 	context,
 	createLabel,
 	createSection,
+	pageSizePicker,
 	summary,
 	title,
 }: ResourceIndexHeadingProps) {
@@ -40,38 +43,65 @@ export function ResourceIndexHeading({
 		);
 	}
 
+	const objects = createSection === "objects";
+	const compact = usesInlineCreate(createSection);
+	const count = summary.length ? (
+		<span
+			className="resource-index-summary"
+			aria-live="polite"
+			title={compactSummary ? summary.join(", ") : undefined}
+		>
+			<span className="sr-only">{summary.join(", ")}</span>
+			{(compactSummary ?? summary).map((segment) => (
+				<span
+					aria-hidden="true"
+					className="resource-index-summary-item"
+					key={segment}
+				>
+					{segment}
+				</span>
+			))}
+		</span>
+	) : null;
+	const create = (
+		<button
+			type="button"
+			className="create-button resource-index-create"
+			onClick={openCreateModal}
+			aria-label={createLabel}
+			title={createLabel}
+		>
+			<IconPlus />
+			{!compact ? (
+				<span className="create-button-text">{createLabel}</span>
+			) : null}
+		</button>
+	);
+
 	return (
 		<div className="resource-index-heading">
-			<h2>{title}</h2>
+			<h2 className={objects ? "sr-only" : undefined}>{title}</h2>
 			{context}
-			{summary.length ? (
-				<span
-					className="resource-index-summary"
-					aria-live="polite"
-					title={compactSummary ? summary.join(", ") : undefined}
-				>
-					<span className="sr-only">{summary.join(", ")}</span>
-					{(compactSummary ?? summary).map((segment) => (
-						<span
-							aria-hidden="true"
-							className="resource-index-summary-item"
-							key={segment}
-						>
-							{segment}
+			{compact ? (
+				<div className="object-count-create">
+					<span aria-hidden="true">(</span>
+					{pageSizePicker ? (
+						<span className="object-page-size">
+							{count}
+							{pageSizePicker}
 						</span>
-					))}
-				</span>
-			) : null}
-			<button
-				type="button"
-				className="create-button resource-index-create"
-				onClick={openCreateModal}
-				aria-label={createLabel}
-				title={createLabel}
-			>
-				<IconPlus />
-				<span className="create-button-text">{createLabel}</span>
-			</button>
+					) : (
+						count
+					)}
+					{create}
+					<span aria-hidden="true">)</span>
+				</div>
+			) : (
+				<>
+					{count}
+					{create}
+				</>
+			)}
 		</div>
 	);
 }

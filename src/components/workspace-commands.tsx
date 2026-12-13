@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useInvestigation } from "@/components/investigations";
 import { useEffect, useState } from "react";
 import { CreateModal } from "@/components/create-modal";
 import { QuickSearch, type QuickSearchOption } from "@/components/quick-search";
@@ -19,6 +21,7 @@ function pinnedDestinations() {
 }
 
 export function PinnedNavigation() {
+	const { bookmarks } = useInvestigation();
 	const [pins, setPins] = useState<ReturnType<typeof pinnedDestinations>>([]);
 	useEffect(() => {
 		const sync = () => setPins(pinnedDestinations());
@@ -26,11 +29,17 @@ export function PinnedNavigation() {
 		window.addEventListener(USER_SETTINGS_CHANGED_EVENT, sync);
 		return () => window.removeEventListener(USER_SETTINGS_CHANGED_EVENT, sync);
 	}, []);
-	if (!pins.length) return null;
+	const pinned = [
+		...bookmarks
+			.filter((item) => item.pinned)
+			.map((item) => ({ label: item.name, href: item.href })),
+		...pins,
+	];
+	if (!pinned.length) return null;
 	return (
 		<nav className="workspace-pinned-nav" aria-label="Pinned destinations">
 			<span className="muted">Pinned</span>
-			{pins.slice(0, 3).map((pin) => (
+			{pinned.slice(0, 3).map((pin) => (
 				<Link key={pin.href} href={pin.href} prefetch={false}>
 					{pin.label}
 				</Link>
@@ -53,15 +62,26 @@ export function WorkspaceCommands({
 	onCreate?: () => void;
 }) {
 	const [search, setSearch] = useState("");
+	const { bookmarks } = useInvestigation();
+	const current = useSearchParams();
+	const inSearch = usePathname() === "/search";
+	const params = new URLSearchParams(inSearch ? current : undefined);
+	if (search.trim()) params.set("q", search.trim());
+	else params.delete("q");
 	const [pins, setPins] = useState<ReturnType<typeof pinnedDestinations>>([]);
 	useEffect(() => {
 		if (open) {
-			setSearch("");
+			setSearch(inSearch ? (current.get("q") ?? "") : "");
 			setPins(pinnedDestinations());
 		}
-	}, [open]);
+	}, [open, inSearch, current]);
 	const destinations = [
 		...pins,
+		...bookmarks.map((item) => ({
+			label: item.name,
+			href: item.href,
+			detail: item.pinned ? "Pinned investigation" : "Saved investigation",
+		})),
 		...[
 			"Home",
 			"Collections",
@@ -112,19 +132,21 @@ export function WorkspaceCommands({
 	return (
 		<CreateModal
 			open={open}
-			title="Go to or create"
+			title="Search workspace"
 			onClose={onClose}
 			panelClassName="command-dialog"
 		>
 			<div className="stack">
-				<label htmlFor="command-search">Find a destination or action</label>
+				<label htmlFor="command-search">
+					Find a resource, destination or action
+				</label>
 				<QuickSearch
 					inputId="command-search"
-					label="Find a destination or action"
+					label="Find a resource, destination or action"
 					value={search}
 					onChange={setSearch}
-					placeholder="Objects, tasks, create…"
-					searchHref={`/search?q=${encodeURIComponent(search.trim())}`}
+					placeholder="Search anything…"
+					searchHref={`/search?${params}`}
 					localOptions={options}
 					onNavigate={onClose}
 				/>

@@ -26,6 +26,20 @@ The CI step writes the largest chunks and route bundles to the GitHub Actions
 step summary. A failure identifies every asset or route over budget rather than
 stopping at the first violation.
 
+## Observed Objects startup
+
+The authenticated Playwright test **Objects starts with one list read** in
+`workspace-quality.spec.ts` reports the number of distinct Next.js scripts
+requested through the first visible row and their combined gzip size at level
+nine. It records the result in the test log and a performance annotation.
+The test also checks for duplicate list reads on the initial visit.
+
+To compare with the manifest budget, point `PLAYWRIGHT_BASE_URL` at a local
+production build backed by the disposable authenticated test stack. Use the
+same build for both measurements. Development builds include extra tooling.
+The runtime sample includes scripts loaded during startup that can be absent
+from the route manifest. It excludes later interactions such as opening Peek.
+
 ## Configuration
 
 `performance-budgets.json` is deliberately small and reviewable:

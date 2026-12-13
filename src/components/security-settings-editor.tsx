@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { BrowserAuthentication } from "@/components/browser-authentication";
 import { ProviderInventory } from "@/components/provider-inventory";
 import { CreateModal } from "@/components/create-modal";
@@ -1146,74 +1147,83 @@ function SecurityForm({
 					Discard draft and reload
 				</button>
 			)}
-			<CreateModal
-				open={approval}
-				title="Approve security activation"
-				closeDisabled={busy}
-				onClose={() => {
-					if (approvalPassword.current) approvalPassword.current.value = "";
-					setApproval(false);
-				}}
-			>
-				{candidate && (
-					<form
-						className="stack"
-						onSubmit={(event) => {
-							event.preventDefault();
-							const password = approvalPassword.current?.value ?? "";
-							if (approvalPassword.current) approvalPassword.current.value = "";
-							setApproval(false);
-							void run(async () => {
-								try {
-									const result = await activateCandidate(
-										candidate.id,
-										candidate.base_revision,
-										password,
-									);
-									if (result.group !== candidate.group)
-										throw new Error(
-											"Activation result could not be confirmed.",
-										);
-									setCandidate(null);
-									setPreview(null);
-									setDirty(false);
-									onSaved(
-										`Committed ${result.group} revision ${result.revision}. Reload to confirm this replica has applied it; other replicas reconcile independently.`,
-									);
-								} catch (caught) {
-									setUncertain(true);
+			{/* The settings card's backdrop filter would anchor a fixed overlay to the card. */}
+			{approval && candidate
+				? createPortal(
+						<CreateModal
+							open
+							panelClassName="security-activation-dialog"
+							title="Approve security activation"
+							closeDisabled={busy}
+							onClose={() => {
+								if (approvalPassword.current)
+									approvalPassword.current.value = "";
+								setApproval(false);
+							}}
+						>
+							<form
+								className="stack"
+								onSubmit={(event) => {
+									event.preventDefault();
+									const password = approvalPassword.current?.value ?? "";
+									if (approvalPassword.current)
+										approvalPassword.current.value = "";
+									setApproval(false);
+									void run(async () => {
+										try {
+											const result = await activateCandidate(
+												candidate.id,
+												candidate.base_revision,
+												password,
+											);
+											if (result.group !== candidate.group)
+												throw new Error(
+													"Activation result could not be confirmed.",
+												);
+											setCandidate(null);
+											setPreview(null);
+											setDirty(false);
+											onSaved(
+												`Committed ${result.group} revision ${result.revision}. Reload to confirm this replica has applied it; other replicas reconcile independently.`,
+											);
+										} catch (caught) {
+											setUncertain(true);
 
-									throw caught;
-								}
-							});
-						}}
-					>
-						<p>
-							Activate {candidate.group} candidate{" "}
-							<code style={{ overflowWrap: "anywhere" }}>{candidate.id}</code>{" "}
-							against revision {candidate.base_revision}.
-						</p>
-						<ul>
-							{summary.map((line) => (
-								<li key={line}>{line}</li>
-							))}
-						</ul>
-						<label className="stack" htmlFor={`${prefix}-approve-password`}>
-							Local administrator password
-							<input
-								id={`${prefix}-approve-password`}
-								ref={approvalPassword}
-								type="password"
-								autoComplete="current-password"
-								required
-							/>
-						</label>
-						<button disabled={busy || expired} type="submit">
-							Approve and activate
-						</button>
-					</form>
-				)}
-			</CreateModal>
+											throw caught;
+										}
+									});
+								}}
+							>
+								<p>
+									Activate {candidate.group} candidate{" "}
+									<code style={{ overflowWrap: "anywhere" }}>
+										{candidate.id}
+									</code>{" "}
+									against revision {candidate.base_revision}.
+								</p>
+								<ul>
+									{summary.map((line) => (
+										<li key={line}>{line}</li>
+									))}
+								</ul>
+								<label className="stack" htmlFor={`${prefix}-approve-password`}>
+									Local administrator password
+									<input
+										id={`${prefix}-approve-password`}
+										ref={approvalPassword}
+										type="password"
+										autoComplete="current-password"
+										required
+									/>
+								</label>
+								<button disabled={busy || expired} type="submit">
+									Approve and activate
+								</button>
+							</form>
+						</CreateModal>,
+						document.body,
+					)
+				: null}
 		</div>
 	);
 }

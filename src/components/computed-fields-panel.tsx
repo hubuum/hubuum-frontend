@@ -206,55 +206,56 @@ function ComputedScopeCard({
 	return (
 		<article className="card stack panel-card computed-scope-card">
 			<header className="computed-scope-card-heading">
-				<div className="relations-toolbar">
-					<h3>{scope === "shared" ? "Shared fields" : "Personal fields"}</h3>
+				<div className="computed-summary">
+					<h3
+						title={
+							scope === "shared"
+								? "Shared fields apply to every reader of this class."
+								: "Personal fields are visible only to you."
+						}
+					>
+						{scope === "shared" ? "Shared fields" : "Personal fields"}
+					</h3>
+					{!isLoading && !loadError ? (
+						<span className="detail-count">{definitions.length}</span>
+					) : null}
+					{state ? (
+						<>
+							<span className="muted">
+								Evaluation revision {state.evaluation_revision}
+							</span>
+							<span className="muted">
+								Rebuild status{" "}
+								<strong>{state.rebuild_status.replaceAll("_", " ")}</strong>
+							</span>
+							{state.active_task_id ? (
+								<Link
+									className="row-link"
+									href={`/tasks/${state.active_task_id}`}
+								>
+									Active task #{state.active_task_id}
+								</Link>
+							) : null}
+						</>
+					) : null}
+				</div>
+				<div className="action-row">
+					{scope === "shared" && definitions.length > 0 ? (
+						<button
+							className="ghost"
+							type="button"
+							onClick={() => rebuildMutation.mutate()}
+							disabled={rebuildMutation.isPending || !state}
+						>
+							{rebuildMutation.isPending ? "Queuing…" : "Rebuild values"}
+						</button>
+					) : null}
+
 					<button type="button" onClick={onCreate} disabled={editorOpen}>
 						New field
 					</button>
 				</div>
-				<p className="muted">
-					{scope === "shared"
-						? "Shared definitions apply to every reader of this class and are materialized by background tasks."
-						: "Personal definitions are stored by the server and visible only to you."}
-				</p>
 			</header>
-
-			{state ? (
-				<div className="summary-grid">
-					<div className="summary-pill">
-						<span>Evaluation revision</span>
-						<strong>{state.evaluation_revision}</strong>
-					</div>
-					<div className="summary-pill">
-						<span>Rebuild status</span>
-						<strong>{state.rebuild_status.replaceAll("_", " ")}</strong>
-					</div>
-					{state.active_task_id ? (
-						<div className="summary-pill">
-							<span>Active task</span>
-							<strong>
-								<Link href={`/tasks/${state.active_task_id}`}>
-									#{state.active_task_id}
-								</Link>
-							</strong>
-						</div>
-					) : null}
-				</div>
-			) : null}
-
-			{scope === "shared" && definitions.length > 0 ? (
-				<div className="action-card-actions">
-					<button
-						className="ghost"
-						type="button"
-						onClick={() => rebuildMutation.mutate()}
-						disabled={rebuildMutation.isPending || !state}
-					>
-						{rebuildMutation.isPending ? "Queuing…" : "Rebuild values"}
-					</button>
-				</div>
-			) : null}
-
 			{isLoading ? <p>Loading computed fields…</p> : null}
 			{loadError ? (
 				<div className="error-banner" role="alert">
@@ -272,24 +273,27 @@ function ComputedScopeCard({
 				</div>
 			) : null}
 
-			{!isLoading && !loadError && definitions.length === 0 ? (
-				<p className="muted">No {scope} computed fields yet.</p>
-			) : null}
 			{definitions.map((definition) => (
-				<div className="object-detail-row" key={definition.id}>
-					<div className="object-detail-label">
-						{definition.enabled ? "Enabled" : "Disabled"}
-					</div>
-					<div className="object-detail-body">
-						<strong>{definition.label}</strong>
-						<code>{definition.key}</code>
-						<span className="muted">
-							{operationSummary(definition)} · {definition.result_type} · rev{" "}
-							{definition.revision}
-						</span>
-						{definition.description ? (
-							<span>{definition.description}</span>
-						) : null}
+				<div className="computed-definition" key={definition.id}>
+					<div>
+						<div className="computed-summary">
+							<strong>{definition.label}</strong>
+							<code>{definition.key}</code>
+							<span
+								className={
+									definition.enabled
+										? "status-pill status-pill--success"
+										: "status-pill"
+								}
+							>
+								{definition.enabled ? "Enabled" : "Disabled"}
+							</span>
+							<span className="muted">
+								{operationSummary(definition)} · {definition.result_type} · rev{" "}
+								{definition.revision}
+							</span>
+						</div>
+						{definition.description ? <p>{definition.description}</p> : null}
 					</div>
 					<div className="object-detail-row-actions">
 						<button
@@ -1288,15 +1292,7 @@ export function ComputedFieldsPanel({
 
 	return (
 		<section id="computed-fields" className="stack">
-			<header className="detail-section-heading">
-				<div className="detail-section-heading-copy">
-					<h2>Computed fields</h2>
-					<p className="muted">
-						Build typed values for object reads, filtering, and sorting.
-					</p>
-				</div>
-			</header>
-
+			<h2>Computed fields</h2>
 			{editor ? (
 				<ComputedFieldEditor
 					key={`${editor.scope}-${editor.definition?.id ?? "new"}`}
@@ -1313,7 +1309,7 @@ export function ComputedFieldsPanel({
 				/>
 			) : null}
 
-			<div className="grid cols-2">
+			<div className="stack computed-scopes">
 				<ComputedScopeCard
 					classId={classId}
 					definitions={sharedDefinitions}

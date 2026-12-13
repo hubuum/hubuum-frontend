@@ -8,6 +8,7 @@ const FOCUSABLE_SELECTOR = [
 	"button:not([disabled])",
 	"input:not([disabled]):not([type='hidden'])",
 	"select:not([disabled])",
+	"details > summary:not([tabindex='-1'])",
 	"textarea:not([disabled])",
 	"[tabindex]:not([tabindex='-1'])",
 ].join(",");
@@ -145,7 +146,18 @@ export function useDialogAccessibility({
 			if (openDialogCount === 0) document.body.classList.remove("modal-open");
 			const previousFocus = previousFocusRef.current;
 			window.requestAnimationFrame(() => {
-				if (previousFocus?.isConnected) previousFocus.focus();
+				// Respect focus moved elsewhere, but restore it from a hidden panel
+				// that stays mounted, such as mobile navigation.
+				const active = document.activeElement;
+				if (
+					active &&
+					active !== document.body &&
+					active !== document.documentElement &&
+					!overlay?.contains(active)
+				)
+					return;
+				if (previousFocus?.isConnected)
+					previousFocus.focus({ preventScroll: true });
 				if (
 					!previousFocus?.isConnected ||
 					document.activeElement !== previousFocus

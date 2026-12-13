@@ -6,12 +6,14 @@ import {
 	getApiV1RemoteTargets,
 } from "@/lib/api/generated/client";
 import { fetchUnifiedSearchKindPage } from "@/lib/api/search";
-import { auditActorCandidateInputValue } from "@/lib/audit-actor-options";
 import {
 	type AuditEntityCandidate,
 	type AuditEntityDirectoryKind,
 } from "@/lib/audit-entity-options";
-import { formatScopedIdentityName } from "@/lib/identity-scopes";
+import {
+	formatDirectoryIdentity,
+	identityDirectoryFilters,
+} from "@/lib/identity-scopes";
 
 export const AUDIT_ENTITY_SEARCH_LIMIT = 50;
 
@@ -34,7 +36,7 @@ export async function fetchAuditEntityDirectory(
 			candidates: directory.candidates.map((candidate) => ({
 				details: candidate.details,
 				id: candidate.id,
-				inputValue: auditActorCandidateInputValue(candidate),
+				inputValue: formatDirectoryIdentity(candidate),
 				kind,
 				name: candidate.name,
 			})),
@@ -48,7 +50,7 @@ export async function fetchAuditEntityDirectory(
 		const params = {
 			include_total: false,
 			limit: AUDIT_ENTITY_SEARCH_LIMIT,
-			name__icontains: query,
+			...identityDirectoryFilters(query),
 			sort: "id.asc",
 		};
 		const response = await getApiV1IamGroups(params, {
@@ -63,10 +65,7 @@ export async function fetchAuditEntityDirectory(
 			candidates: response.data.map((group) => ({
 				details: group.description.trim() ? [group.description] : [],
 				id: group.id,
-				inputValue: formatScopedIdentityName(
-					group.identity_scope,
-					group.groupname,
-				),
+				inputValue: formatDirectoryIdentity(group),
 				kind,
 				name: group.groupname,
 			})),

@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+	type Ref,
+	useImperativeHandle,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	getObjectServerFilterEditorDataFields,
 	getObjectServerFilterEditorDraft,
@@ -23,6 +31,7 @@ import {
 	resolveObjectServerFilterRelativeDates,
 } from "@/lib/object-server-filters";
 import { useEscapeToCancel } from "@/lib/use-escape-to-cancel";
+import { useTableMenuPosition } from "@/lib/use-table-menu-position";
 
 export type {
 	ServerFilterComputedField,
@@ -30,6 +39,7 @@ export type {
 } from "@/lib/object-server-filter-fields";
 
 type ObjectServerFilterMenuProps = {
+	openFromFind?: Ref<(term: string) => void>;
 	filters: readonly ObjectServerFilter[];
 	dataFields: readonly ServerFilterDataField[];
 	computedFields: readonly ServerFilterComputedField[];
@@ -108,7 +118,7 @@ const DATA_BOOLEAN_OPERATORS: OperatorOption[] = [
 	{ value: "is_null", label: "is missing or null" },
 ];
 const DATA_IP_OPERATORS: OperatorOption[] = [
-	{ value: "inet_equals", label: "equals (normalized address/network)" },
+	{ value: "inet_equals", label: "equals (normalized)" },
 	{ value: "within_network", label: "is within network" },
 	{ value: "contains_network", label: "contains address/network" },
 	{ value: "contains_ip", label: "strictly contains host IP" },
@@ -192,6 +202,7 @@ function IconServerFilter() {
 }
 
 export function ObjectServerFilterMenu({
+	openFromFind,
 	filters,
 	dataFields: discoveredDataFields,
 	computedFields,
@@ -206,6 +217,7 @@ export function ObjectServerFilterMenu({
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	const fieldRef = useRef<HTMLSelectElement | null>(null);
 	const [isOpen, setOpen] = useState(false);
+	const menuRef = useTableMenuPosition(rootRef, isOpen && !embeddedInForm);
 	const [field, setField] = useState("name");
 	const [operator, setOperator] =
 		useState<ObjectServerFilterBaseOperator>("icontains");
@@ -411,6 +423,12 @@ export function ObjectServerFilterMenu({
 		window.setTimeout(() => fieldRef.current?.focus(), 0);
 	}
 
+	useImperativeHandle(openFromFind, () => (term) => {
+		cancelEditing();
+		setValue(term);
+		openMenu();
+	});
+
 	function closeMenu({ restoreFocus = false } = {}) {
 		setOpen(false);
 		if (restoreFocus) {
@@ -545,6 +563,7 @@ export function ObjectServerFilterMenu({
 				ref={triggerRef}
 				type="button"
 				className="ghost server-filter-trigger"
+				title="Server filters"
 				disabled={disabled}
 				aria-haspopup="dialog"
 				aria-expanded={isOpen}
@@ -558,6 +577,7 @@ export function ObjectServerFilterMenu({
 			</button>
 			{isOpen ? (
 				<div
+					ref={menuRef}
 					className="server-filter-menu card"
 					role="dialog"
 					aria-label="Server filters"

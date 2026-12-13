@@ -13,11 +13,12 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { ClassSchemaStatus } from "@/components/class-schema-status";
-import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
 import { ComputedFieldsPanel } from "@/components/computed-fields-panel";
 import { FieldDiscoveryPanel } from "@/components/field-discovery-panel";
 import { InlineFieldEditTrigger } from "@/components/inline-field-edit-trigger";
+import { PeekButton } from "@/components/investigations";
 import { PinButton } from "@/components/pin-button";
 import { RemoteInvocationsPanel } from "@/components/remote-invocations-panel";
 import { ResourceActivityPanel } from "@/components/resource-activity-panel";
@@ -50,10 +51,7 @@ import {
 	objectNameHistoryHref,
 	resourceHistoryHref,
 } from "@/lib/resource-history";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 import { useEscapeToCancel } from "@/lib/use-escape-to-cancel";
 
 const JsonEditor = dynamic(
@@ -131,6 +129,12 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 		queryKey: ["class", classId],
 		queryFn: async () => fetchClass(classId),
 	});
+	// Class sections mount after the initial request, past native fragment navigation.
+	useEffect(() => {
+		if (!classQuery.isSuccess || !window.location.hash) return;
+		document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+	}, [classQuery.isSuccess]);
+
 	const schemaSupportQuery = useQuery({
 		queryKey: ["schema-support", classId],
 		queryFn: ({ signal }) => supportsSchemaRevisions(classId, signal),
@@ -355,6 +359,7 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 	useEffect(() => {
 		const detail: EditStateEventDetail = {
 			label: "Edit class",
+			inline: true,
 			editHandler:
 				!hasActiveEdits && !isSavingOrDeleting ? beginGlobalEdit : null,
 		};
@@ -534,424 +539,390 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 	}
 
 	return (
-		<section className="stack class-detail-page">
+		<section className="stack resource-detail-page">
+			<header className="card resource-detail-header">
+				<div className="resource-detail-heading">
+					<div className="detail-title-line">
+						<h1 className="detail-title">{classData.name}</h1>
+						<PeekButton
+							resource={{ type: "class", classId }}
+							name={classData.name}
+						/>
+						<PinButton
+							type="class"
+							id={classData.id}
+							name={classData.name}
+							collectionId={classData.collection.id}
+							collectionName={classData.collection.name}
+						/>
+					</div>
+					<div className="resource-detail-header-actions">
+						{!hasActiveEdits ? (
+							<button
+								type="button"
+								className="ghost"
+								title="Edit class (E)"
+								onClick={beginGlobalEdit}
+								disabled={isSavingOrDeleting}
+							>
+								Edit class
+							</button>
+						) : null}
+						<Link
+							className="link-chip"
+							href={`/objects?create=1&classId=${classId}`}
+						>
+							Create object
+						</Link>
+						<Link
+							className="link-chip link-chip--primary"
+							href={`/objects?classId=${classId}`}
+						>
+							Browse objects
+						</Link>
+					</div>
+				</div>
+				<nav aria-label="Class sections" className="resource-detail-nav">
+					<div>
+						<a href="#class-field-discovery">Discover fields</a>
+						<a href="#computed-fields">Computed fields</a>
+						<a href="#remote-invocations">Remote invocations</a>
+						<a href="#resource-activity">Audit and history</a>
+					</div>
+					<div>
+						<Link href={`/classes/${classId}/query-usage`}>Query usage</Link>
+						<Link href={resourceHistoryHref({ type: "class", classId })}>
+							Browse history
+						</Link>
+						<Link href={objectNameHistoryHref(classId)}>
+							Object history by name
+						</Link>
+						<Link href={`/classes/${classId}/graph`}>Neighborhood graph</Link>
+					</div>
+				</nav>
+			</header>
 			<div className="class-detail-primary-grid">
-				<section className="stack class-detail-section">
-					<header className="detail-section-heading">
-						<div className="detail-section-heading-copy">
-							<div className="detail-title-line">
-								<h1 className="detail-title">{classData.name}</h1>
-								<PinButton
-									type="class"
-									id={classData.id}
-									name={classData.name}
-									collectionId={classData.collection.id}
-									collectionName={classData.collection.name}
-								/>
+				<form
+					className="card stack class-detail-definition-card"
+					onSubmit={onSubmit}
+					onKeyDownCapture={onSubmitShortcut}
+				>
+					<div className="object-detail-list resource-detail-field-grid">
+						<section
+							className={`object-detail-row${editingFields.includes("name") ? " is-editing" : ""}`}
+						>
+							<div className="object-detail-label">Name</div>
+							<div className="object-detail-body">
+								{editingFields.includes("name") ? (
+									<label className="control-field">
+										<span className="sr-only">Class name</span>
+										<input
+											ref={nameInputRef}
+											required
+											value={name}
+											onChange={(event) => setName(event.target.value)}
+										/>
+									</label>
+								) : (
+									<InlineFieldEditTrigger
+										fieldLabel="class name"
+										valueText={renderFieldText(classData.name)}
+										onClick={() => toggleFieldEditing("name", classData)}
+									>
+										{renderFieldText(classData.name)}
+									</InlineFieldEditTrigger>
+								)}
 							</div>
-						</div>
-						<div className="class-detail-header-actions">
-							<Link
-								className="link-chip"
-								href={`/classes/${classId}/query-usage`}
-							>
-								Query usage
-							</Link>
-							<Link
-								className="link-chip"
-								href={resourceHistoryHref({ type: "class", classId })}
-							>
-								Browse history
-							</Link>
-							<Link className="link-chip" href={objectNameHistoryHref(classId)}>
-								Object history by name
-							</Link>
-							<Link className="link-chip" href={`/classes/${classId}/graph`}>
-								Neighborhood graph
-							</Link>
-							<Link
-								className="link-chip"
-								href={`/objects?create=1&classId=${classId}`}
-							>
-								Create object
-							</Link>
-							<Link className="link-chip" href={`/objects?classId=${classId}`}>
-								Browse objects
-							</Link>
-						</div>
-					</header>
-
-					<form
-						className="card stack class-detail-definition-card"
-						onSubmit={onSubmit}
-						onKeyDownCapture={onSubmitShortcut}
-					>
-						<div className="object-detail-list class-detail-field-grid">
-							<section
-								className={`object-detail-row${editingFields.includes("name") ? " is-editing" : ""}`}
-							>
-								<div className="object-detail-label">Name</div>
-								<div className="object-detail-body">
-									{editingFields.includes("name") ? (
-										<label className="control-field">
-											<span className="sr-only">Class name</span>
-											<input
-												ref={nameInputRef}
-												required
-												value={name}
-												onChange={(event) => setName(event.target.value)}
-											/>
-										</label>
-									) : (
-										<InlineFieldEditTrigger
-											fieldLabel="class name"
-											valueText={renderFieldText(classData.name)}
-											onClick={() => toggleFieldEditing("name", classData)}
-										>
-											{renderFieldText(classData.name)}
-										</InlineFieldEditTrigger>
-									)}
-								</div>
-								<div className="object-detail-row-actions">
-									{editingFields.includes("name") ? (
-										<button
-											type="button"
-											className="ghost"
-											onClick={() => toggleFieldEditing("name", classData)}
-										>
-											Cancel
-										</button>
-									) : null}
-								</div>
-							</section>
-
-							<section
-								className={`object-detail-row${editingFields.includes("description") ? " is-editing" : ""}`}
-							>
-								<div className="object-detail-label">Description</div>
-								<div className="object-detail-body">
-									{editingFields.includes("description") ? (
-										<label className="control-field">
-											<span className="sr-only">Class description</span>
-											<input
-												ref={descriptionInputRef}
-												required
-												value={description}
-												onChange={(event) => setDescription(event.target.value)}
-											/>
-										</label>
-									) : (
-										<InlineFieldEditTrigger
-											fieldLabel="class description"
-											valueText={renderFieldText(classData.description ?? "")}
-											onClick={() =>
-												toggleFieldEditing("description", classData)
-											}
-										>
-											{renderFieldText(classData.description ?? "")}
-										</InlineFieldEditTrigger>
-									)}
-								</div>
-								<div className="object-detail-row-actions">
-									{editingFields.includes("description") ? (
-										<button
-											type="button"
-											className="ghost"
-											onClick={() =>
-												toggleFieldEditing("description", classData)
-											}
-										>
-											Cancel
-										</button>
-									) : null}
-								</div>
-							</section>
-
-							<section
-								className={`object-detail-row${editingFields.includes("collection") ? " is-editing" : ""}`}
-							>
-								<div className="object-detail-label">Collection</div>
-								<div className="object-detail-body">
-									{editingFields.includes("collection") ? (
-										<div className="control-field">
-											<label
-												htmlFor="class-detail-collection"
-												className="sr-only"
-											>
-												Collection
-											</label>
-											<div className="directory-id-lookup-control">
-												<input
-													ref={collectionInputRef}
-													id="class-detail-collection"
-													required
-													type="number"
-													min={1}
-													value={collectionId}
-													onChange={(event) => {
-														setCollectionId(event.target.value);
-														collectionDirectory.setSearch(event.target.value);
-													}}
-													placeholder="Collection ID"
-												/>
-												<CollectionDirectoryLookup
-													collections={
-														collectionDirectory.query.data?.items ?? []
-													}
-													helperText={directoryLookupStatus({
-														count:
-															collectionDirectory.query.data?.items.length ?? 0,
-														isError: collectionDirectory.query.isError,
-														isLoading: collectionDirectory.query.isLoading,
-														isPartial: Boolean(
-															collectionDirectory.query.data?.isPartial,
-														),
-														isReady: collectionDirectory.isReady,
-														minimumLength: collectionDirectory.minimumLength,
-														resourcePlural: "collections",
-														resourceSingular: "collection",
-														term: collectionDirectory.term,
-													})}
-													idPrefix="class-detail-collection-directory"
-													onChange={collectionDirectory.setSearch}
-													onSelect={(collection) => {
-														setCollectionId(String(collection.id));
-													}}
-													value={collectionDirectory.search}
-												/>
-											</div>
-											{selectedCollection ? (
-												<small className="field-note">
-													Selected: {selectedCollection.name} (#
-													{selectedCollection.id})
-												</small>
-											) : null}
-										</div>
-									) : (
-										<InlineFieldEditTrigger
-											fieldLabel="class collection"
-											valueText={collectionLabel}
-											onClick={() =>
-												toggleFieldEditing("collection", classData)
-											}
-										>
-											{collectionLabel}
-										</InlineFieldEditTrigger>
-									)}
-								</div>
-								<div className="object-detail-row-actions">
-									{editingFields.includes("collection") ? (
-										<button
-											type="button"
-											className="ghost"
-											onClick={() =>
-												toggleFieldEditing("collection", classData)
-											}
-										>
-											Cancel
-										</button>
-									) : null}
-								</div>
-							</section>
-
-							{legacySchemaEditing ? (
-								<section
-									className={`object-detail-row${editingFields.includes("validate_schema") ? " is-editing" : ""}`}
-								>
-									<div className="object-detail-label">Schema validation</div>
-									<div className="object-detail-body">
-										{editingFields.includes("validate_schema") ? (
-											<label className="control-check">
-												<input
-													ref={validateSchemaInputRef}
-													type="checkbox"
-													checked={validateSchema}
-													onChange={(event) =>
-														setValidateSchema(event.target.checked)
-													}
-												/>
-												<span>Validate objects against JSON schema</span>
-											</label>
-										) : (
-											<InlineFieldEditTrigger
-												fieldLabel="schema validation"
-												valueText={
-													classData.validate_schema ? "Enabled" : "Disabled"
-												}
-												onClick={() =>
-													toggleFieldEditing("validate_schema", classData)
-												}
-											>
-												{classData.validate_schema ? "Enabled" : "Disabled"}
-											</InlineFieldEditTrigger>
-										)}
-									</div>
-									<div className="object-detail-row-actions">
-										{editingFields.includes("validate_schema") ? (
-											<button
-												type="button"
-												className="ghost"
-												onClick={() =>
-													toggleFieldEditing("validate_schema", classData)
-												}
-											>
-												Cancel
-											</button>
-										) : null}
-									</div>
-								</section>
-							) : null}
-						</div>
-
-						{legacySchemaEditing ? (
-							<div className="object-detail-list class-detail-schema-panel">
-								<section
-									className={`object-detail-row object-detail-row--data${editingFields.includes("json_schema") ? " is-editing" : ""}`}
-								>
-									<div className="object-detail-label">JSON schema</div>
-									<div className="object-detail-body">
-										{editingFields.includes("json_schema") ? (
-											<div ref={jsonSchemaEditorRef}>
-												<JsonEditor
-													id="class-detail-json-schema"
-													label="JSON schema (optional)"
-													value={jsonSchemaInput}
-													onChange={setJsonSchemaInput}
-													placeholder='{"type":"object","properties":{"name":{"type":"string"}}}'
-													mode="schema"
-													rows={8}
-													helperText="Use a JSON Schema object for object validation preview and backend enforcement."
-												/>
-											</div>
-										) : (
-											<InlineFieldEditTrigger
-												className={`inline-field-edit-trigger--complex${isSchemaExpanded ? " is-expanded" : ""}`}
-												fieldLabel="JSON schema"
-												valueText={
-													classData.json_schema === undefined
-														? "No JSON schema defined"
-														: "JSON schema configured"
-												}
-												onClick={() =>
-													toggleFieldEditing("json_schema", classData)
-												}
-											>
-												{classData.json_schema === undefined ? (
-													<span className="muted">No JSON schema defined.</span>
-												) : (
-													<span className="inline-schema-preview">
-														{schemaSummary.length > 0 ? (
-															<span className="inline-schema-summary">
-																{schemaSummary.join(" · ")}
-															</span>
-														) : null}
-														<span className="inline-schema-code">
-															{schemaPreview}
-														</span>
-													</span>
-												)}
-											</InlineFieldEditTrigger>
-										)}
-									</div>
-									<div className="object-detail-row-actions">
-										{editingFields.includes("json_schema") ? (
-											<button
-												type="button"
-												className="ghost"
-												onClick={() =>
-													toggleFieldEditing("json_schema", classData)
-												}
-											>
-												Cancel
-											</button>
-										) : classData.json_schema !== undefined ? (
-											<button
-												type="button"
-												className="ghost"
-												onClick={() => setSchemaExpanded((current) => !current)}
-											>
-												{isSchemaExpanded ? "Collapse" : "Expand"}
-											</button>
-										) : null}
-									</div>
-								</section>
-							</div>
-						) : (
-							<>
-								{schemaSupportQuery.data === true ? (
-									<ClassSchemaStatus classId={classId} />
-								) : null}
-								{schemaSupportQuery.isPending ? (
-									<p role="status">Loading schema capabilities…</p>
-								) : null}
-								{schemaSupportQuery.isError ? (
-									<div className="stack">
-										<p role="alert">
-											Could not check schema capabilities.{" "}
-											{schemaSupportQuery.error.message}
-										</p>
-										<button
-											type="button"
-											className="ghost"
-											onClick={() => void schemaSupportQuery.refetch()}
-										>
-											Retry schema check
-										</button>
-									</div>
-								) : null}
-							</>
-						)}
-
-						{formError ? <div className="error-banner">{formError}</div> : null}
-						{formSuccess ? <div className="muted">{formSuccess}</div> : null}
-
-						<footer className="class-detail-form-footer">
-							{hasActiveEdits ? (
-								<div className="form-actions">
-									<button type="submit" disabled={updateMutation.isPending}>
-										{updateMutation.isPending ? "Saving..." : "Save changes"}
-									</button>
+							<div className="object-detail-row-actions">
+								{editingFields.includes("name") ? (
 									<button
 										type="button"
 										className="ghost"
-										onClick={cancelActiveEdits}
-										disabled={updateMutation.isPending}
+										onClick={() => toggleFieldEditing("name", classData)}
 									>
 										Cancel
 									</button>
-								</div>
-							) : (
-								<p className="class-detail-record-times">
-									<span>Created {formatTimestamp(classData.created_at)}</span>
-									<span>Updated {formatTimestamp(classData.updated_at)}</span>
-								</p>
-							)}
-							{hasActiveEdits ? null : (
-								<button
-									type="button"
-									className="danger"
-									onClick={onDelete}
-									disabled={deleteMutation.isPending}
-								>
-									{deleteMutation.isPending ? "Deleting..." : "Delete class"}
-								</button>
-							)}
-						</footer>
-					</form>
-				</section>
-
-				<section className="stack class-detail-section class-detail-relations-section">
-					<header className="detail-section-heading">
-						<div className="detail-section-heading-copy">
-							<div className="class-detail-relations-title-line">
-								<h2>Relations</h2>
-								{!classRelationsQuery.isLoading &&
-								!classRelationsQuery.isError ? (
-									<span className="relation-depth-badge relation-depth-badge--direct">
-										{directRelations.length} direct
-									</span>
 								) : null}
 							</div>
+						</section>
+
+						<section
+							className={`object-detail-row${editingFields.includes("collection") ? " is-editing" : ""}`}
+						>
+							<div className="object-detail-label">Collection</div>
+							<div className="object-detail-body">
+								{editingFields.includes("collection") ? (
+									<div className="control-field">
+										<DirectoryIdField
+											id="class-detail-collection"
+											label="Collection"
+											directory={collectionDirectory}
+											value={collectionId}
+											hideLabel
+											required
+											inputRef={collectionInputRef}
+											selectedName={selectedCollection?.name}
+											onChange={setCollectionId}
+										/>
+									</div>
+								) : (
+									<InlineFieldEditTrigger
+										fieldLabel="class collection"
+										valueText={collectionLabel}
+										onClick={() => toggleFieldEditing("collection", classData)}
+									>
+										{collectionLabel}
+									</InlineFieldEditTrigger>
+								)}
+							</div>
+							<div className="object-detail-row-actions">
+								{editingFields.includes("collection") ? (
+									<button
+										type="button"
+										className="ghost"
+										onClick={() => toggleFieldEditing("collection", classData)}
+									>
+										Cancel
+									</button>
+								) : null}
+							</div>
+						</section>
+
+						<section
+							className={`object-detail-row resource-description-row${editingFields.includes("description") ? " is-editing" : ""}`}
+						>
+							<div className="object-detail-label">Description</div>
+							<div className="object-detail-body">
+								{editingFields.includes("description") ? (
+									<label className="control-field">
+										<span className="sr-only">Class description</span>
+										<input
+											ref={descriptionInputRef}
+											required
+											value={description}
+											onChange={(event) => setDescription(event.target.value)}
+										/>
+									</label>
+								) : (
+									<InlineFieldEditTrigger
+										fieldLabel="class description"
+										valueText={renderFieldText(classData.description ?? "")}
+										onClick={() => toggleFieldEditing("description", classData)}
+									>
+										{renderFieldText(classData.description ?? "")}
+									</InlineFieldEditTrigger>
+								)}
+							</div>
+							<div className="object-detail-row-actions">
+								{editingFields.includes("description") ? (
+									<button
+										type="button"
+										className="ghost"
+										onClick={() => toggleFieldEditing("description", classData)}
+									>
+										Cancel
+									</button>
+								) : null}
+							</div>
+						</section>
+
+						{legacySchemaEditing ? (
+							<section
+								className={`object-detail-row${editingFields.includes("validate_schema") ? " is-editing" : ""}`}
+							>
+								<div className="object-detail-label">Schema validation</div>
+								<div className="object-detail-body">
+									{editingFields.includes("validate_schema") ? (
+										<label className="control-check">
+											<input
+												ref={validateSchemaInputRef}
+												type="checkbox"
+												checked={validateSchema}
+												onChange={(event) =>
+													setValidateSchema(event.target.checked)
+												}
+											/>
+											<span>Validate objects against JSON schema</span>
+										</label>
+									) : (
+										<InlineFieldEditTrigger
+											fieldLabel="schema validation"
+											valueText={
+												classData.validate_schema ? "Enabled" : "Disabled"
+											}
+											onClick={() =>
+												toggleFieldEditing("validate_schema", classData)
+											}
+										>
+											{classData.validate_schema ? "Enabled" : "Disabled"}
+										</InlineFieldEditTrigger>
+									)}
+								</div>
+								<div className="object-detail-row-actions">
+									{editingFields.includes("validate_schema") ? (
+										<button
+											type="button"
+											className="ghost"
+											onClick={() =>
+												toggleFieldEditing("validate_schema", classData)
+											}
+										>
+											Cancel
+										</button>
+									) : null}
+								</div>
+							</section>
+						) : null}
+					</div>
+
+					{legacySchemaEditing ? (
+						<div className="object-detail-list class-detail-schema-panel">
+							<section
+								className={`object-detail-row object-detail-row--data${editingFields.includes("json_schema") ? " is-editing" : ""}`}
+							>
+								<div className="object-detail-label">JSON schema</div>
+								<div className="object-detail-body">
+									{editingFields.includes("json_schema") ? (
+										<div ref={jsonSchemaEditorRef}>
+											<JsonEditor
+												id="class-detail-json-schema"
+												label="JSON schema (optional)"
+												value={jsonSchemaInput}
+												onChange={setJsonSchemaInput}
+												placeholder='{"type":"object","properties":{"name":{"type":"string"}}}'
+												mode="schema"
+												rows={8}
+												helperText="Use a JSON Schema object for object validation preview and backend enforcement."
+											/>
+										</div>
+									) : (
+										<InlineFieldEditTrigger
+											className={`inline-field-edit-trigger--complex${isSchemaExpanded ? " is-expanded" : ""}`}
+											fieldLabel="JSON schema"
+											valueText={
+												classData.json_schema === undefined
+													? "No JSON schema defined"
+													: "JSON schema configured"
+											}
+											onClick={() =>
+												toggleFieldEditing("json_schema", classData)
+											}
+										>
+											{classData.json_schema === undefined ? (
+												<span className="muted">No JSON schema defined.</span>
+											) : (
+												<span className="inline-schema-preview">
+													{schemaSummary.length > 0 ? (
+														<span className="inline-schema-summary">
+															{schemaSummary.join(" · ")}
+														</span>
+													) : null}
+													<span className="inline-schema-code">
+														{schemaPreview}
+													</span>
+												</span>
+											)}
+										</InlineFieldEditTrigger>
+									)}
+								</div>
+								<div className="object-detail-row-actions">
+									{editingFields.includes("json_schema") ? (
+										<button
+											type="button"
+											className="ghost"
+											onClick={() =>
+												toggleFieldEditing("json_schema", classData)
+											}
+										>
+											Cancel
+										</button>
+									) : classData.json_schema !== undefined ? (
+										<button
+											type="button"
+											className="ghost"
+											onClick={() => setSchemaExpanded((current) => !current)}
+										>
+											{isSchemaExpanded ? "Collapse" : "Expand"}
+										</button>
+									) : null}
+								</div>
+							</section>
+						</div>
+					) : (
+						<>
+							{schemaSupportQuery.data === true ? (
+								<ClassSchemaStatus classId={classId} />
+							) : null}
+							{schemaSupportQuery.isPending ? (
+								<p role="status">Loading schema capabilities…</p>
+							) : null}
+							{schemaSupportQuery.isError ? (
+								<div className="stack">
+									<p role="alert">
+										Could not check schema capabilities.{" "}
+										{schemaSupportQuery.error.message}
+									</p>
+									<button
+										type="button"
+										className="ghost"
+										onClick={() => void schemaSupportQuery.refetch()}
+									>
+										Retry schema check
+									</button>
+								</div>
+							) : null}
+						</>
+					)}
+
+					{formError ? <div className="error-banner">{formError}</div> : null}
+					{formSuccess ? <div className="muted">{formSuccess}</div> : null}
+
+					<footer className="class-detail-form-footer">
+						{hasActiveEdits ? (
+							<div className="form-actions">
+								<button type="submit" disabled={updateMutation.isPending}>
+									{updateMutation.isPending ? "Saving..." : "Save changes"}
+								</button>
+								<button
+									type="button"
+									className="ghost"
+									onClick={cancelActiveEdits}
+									disabled={updateMutation.isPending}
+								>
+									Cancel
+								</button>
+							</div>
+						) : (
+							<p className="resource-detail-record-times">
+								<span>Created {formatTimestamp(classData.created_at)}</span>
+								<span>Updated {formatTimestamp(classData.updated_at)}</span>
+							</p>
+						)}
+						{hasActiveEdits ? null : (
+							<button
+								type="button"
+								className="danger"
+								onClick={onDelete}
+								disabled={deleteMutation.isPending}
+							>
+								{deleteMutation.isPending ? "Deleting..." : "Delete class"}
+							</button>
+						)}
+					</footer>
+				</form>
+				<section
+					className="card stack class-detail-relations-card"
+					aria-label="Class relations"
+				>
+					<header>
+						<div className="class-detail-relations-title-line">
+							<h2>Relations</h2>
+							{!classRelationsQuery.isLoading &&
+							!classRelationsQuery.isError ? (
+								<span className="relation-depth-badge relation-depth-badge--direct">
+									{directRelations.length} direct
+								</span>
+							) : null}
 						</div>
 						<div className="class-detail-relations-actions">
 							<Link
@@ -969,33 +940,36 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 						</div>
 					</header>
 
-					<article className="card stack class-detail-relations-card">
-						{classRelationsQuery.isLoading ? (
-							<div className="muted">Loading direct class relations...</div>
-						) : null}
-						{classRelationsQuery.isError ? (
-							<div className="error-banner">
-								Failed to load class relations.{" "}
-								{classRelationsQuery.error instanceof Error
-									? classRelationsQuery.error.message
-									: "Unknown error"}
+					{classRelationsQuery.isLoading ? (
+						<div className="muted">Loading direct class relations...</div>
+					) : null}
+					{classRelationsQuery.isError ? (
+						<div className="error-banner">
+							Failed to load class relations.{" "}
+							{classRelationsQuery.error instanceof Error
+								? classRelationsQuery.error.message
+								: "Unknown error"}
+						</div>
+					) : null}
+					{!classRelationsQuery.isLoading && !classRelationsQuery.isError ? (
+						directRelations.length === 0 ? (
+							<div className="class-detail-relations-empty">
+								<strong>No direct connections yet</strong>
+								<p className="muted">
+									Connect this class to make related objects and paths
+									discoverable.
+								</p>
 							</div>
-						) : null}
-						{!classRelationsQuery.isLoading && !classRelationsQuery.isError ? (
-							directRelations.length === 0 ? (
-								<div className="class-detail-relations-empty">
-									<strong>No direct connections yet</strong>
-									<p className="muted">
-										Connect this class to make related objects and paths
-										discoverable.
-									</p>
-								</div>
-							) : (
-								<div className="class-detail-relations-list">
-									{visibleRelatedRelations.map(
-										({ relation, relatedClassId, direction, alias }) => (
+						) : (
+							<div className="class-detail-relations-list">
+								{visibleRelatedRelations.map(
+									({ relation, relatedClassId, direction, alias }) => (
+										<div className="class-detail-connection" key={relation.id}>
+											<PeekButton
+												resource={{ type: "class", classId: relatedClassId }}
+												name={renderClassLabel(relatedClassId)}
+											/>
 											<Link
-												key={relation.id}
 												className="class-detail-relation-row"
 												href={`/classes/${relatedClassId}`}
 											>
@@ -1010,25 +984,25 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 												</span>
 												<span aria-hidden="true">→</span>
 											</Link>
-										),
-									)}
-									{relatedRelations.length > visibleRelatedRelations.length ? (
-										<Link
-											className="class-detail-relations-more"
-											href={`/relations/classes?classId=${classId}&classView=connected`}
-										>
-											View all {relatedRelations.length} connections
-										</Link>
-									) : null}
-								</div>
-							)
-						) : null}
-						{relatedClassesQuery.isError ? (
-							<div className="muted">
-								Could not load class names automatically. Showing IDs instead.
+										</div>
+									),
+								)}
+								{relatedRelations.length > visibleRelatedRelations.length ? (
+									<Link
+										className="class-detail-relations-more"
+										href={`/relations/classes?classId=${classId}&classView=connected`}
+									>
+										View all {relatedRelations.length} connections
+									</Link>
+								) : null}
 							</div>
-						) : null}
-					</article>
+						)
+					) : null}
+					{relatedClassesQuery.isError ? (
+						<div className="muted">
+							Could not load class names automatically. Showing IDs instead.
+						</div>
+					) : null}
 				</section>
 			</div>
 

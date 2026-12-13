@@ -8,6 +8,15 @@ export type CreateSection =
 	| "admin-service-accounts"
 	| "admin-remote-targets";
 
+export function usesInlineCreate(section: CreateSection) {
+	return (
+		section === "objects" ||
+		section === "classes" ||
+		section === "collections" ||
+		section === "relations"
+	);
+}
+
 export type OpenCreateEventDetail = {
 	section: CreateSection;
 };
@@ -18,6 +27,7 @@ export type SelectionStateEventDetail = {
 };
 
 export type EditStateEventDetail = {
+	inline?: boolean;
 	label: string;
 	editHandler: (() => void) | null;
 };

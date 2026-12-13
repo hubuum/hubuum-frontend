@@ -1,6 +1,5 @@
-import { AdminPrincipalSettings } from "@/components/admin-principal-settings";
-import { EffectiveAccessInspector } from "@/components/effective-access-inspector";
 import { LoginRateLimits } from "@/components/login-rate-limits";
+import { SecurityInspectors } from "@/components/security-inspectors";
 import { requireServerSession } from "@/lib/auth/guards";
 export default async function AdminSecurityPage() {
 	await requireServerSession();
@@ -13,8 +12,7 @@ export default async function AdminSecurityPage() {
 				</p>
 			</header>
 			<LoginRateLimits />
-			<AdminPrincipalSettings />
-			<EffectiveAccessInspector />
+			<SecurityInspectors />
 		</section>
 	);
 }

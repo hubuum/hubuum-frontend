@@ -2,6 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { PeekButton } from "@/components/investigations";
+import { objectResource } from "@/lib/investigation";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -619,6 +621,10 @@ export function SearchWorkspace() {
 	}
 
 	function renderCollectionTable() {
+		const previewRows = mergedResults.collections.map((item) => ({
+			resource: { type: "collection" as const, collectionId: item.id },
+			name: item.name,
+		}));
 		return (
 			<table>
 				<thead>
@@ -630,7 +636,7 @@ export function SearchWorkspace() {
 					</tr>
 				</thead>
 				<tbody>
-					{mergedResults.collections.map((collection) => (
+					{mergedResults.collections.map((collection, index) => (
 						<tr key={`collection-${collection.id}`}>
 							<td>#{collection.id}</td>
 							<td>
@@ -640,6 +646,11 @@ export function SearchWorkspace() {
 								>
 									{collection.name}
 								</Link>
+								<PeekButton
+									resource={previewRows[index].resource}
+									name={collection.name}
+									rows={previewRows}
+								/>
 							</td>
 							<td>{collection.description || "-"}</td>
 							<td>{formatTimestamp(collection.updated_at)}</td>
@@ -651,6 +662,10 @@ export function SearchWorkspace() {
 	}
 
 	function renderClassesTable() {
+		const previewRows = mergedResults.classes.map((item) => ({
+			resource: { type: "class" as const, classId: item.id },
+			name: item.name,
+		}));
 		return (
 			<table>
 				<thead>
@@ -662,13 +677,18 @@ export function SearchWorkspace() {
 					</tr>
 				</thead>
 				<tbody>
-					{mergedResults.classes.map((classItem) => (
+					{mergedResults.classes.map((classItem, index) => (
 						<tr key={`class-${classItem.id}`}>
 							<td>#{classItem.id}</td>
 							<td>
 								<Link href={`/classes/${classItem.id}`} className="row-link">
 									{classItem.name}
 								</Link>
+								<PeekButton
+									resource={previewRows[index].resource}
+									name={classItem.name}
+									rows={previewRows}
+								/>
 							</td>
 							<td>
 								{classItem.collection.name} (#{classItem.collection.id})
@@ -682,6 +702,10 @@ export function SearchWorkspace() {
 	}
 
 	function renderObjectsTable() {
+		const previewRows = mergedResults.objects.map((item) => ({
+			resource: objectResource(item),
+			name: item.name,
+		}));
 		return (
 			<table>
 				<thead>
@@ -695,7 +719,7 @@ export function SearchWorkspace() {
 					</tr>
 				</thead>
 				<tbody>
-					{mergedResults.objects.map((objectItem) => {
+					{mergedResults.objects.map((objectItem, index) => {
 						const { classLabel, collectionId, collectionLabel } =
 							getObjectDisplayContext(objectItem);
 
@@ -709,6 +733,11 @@ export function SearchWorkspace() {
 									>
 										{objectItem.name}
 									</Link>
+									<PeekButton
+										resource={previewRows[index].resource}
+										name={objectItem.name}
+										rows={previewRows}
+									/>
 								</td>
 								<td>
 									{classLabel} (#{objectItem.hubuum_class_id})
@@ -853,28 +882,28 @@ export function SearchWorkspace() {
 	if (!searchQuery) {
 		return (
 			<section className="stack search-page">
-				<header className="stack search-page-header">
+				<header className="workflow-bar search-page-header">
 					<h2>Unified search</h2>
-					<Link href="/search/advanced">Advanced search</Link>
+					<Link className="link-chip" href="/search/advanced">
+						Advanced search
+					</Link>
 					<p className="muted search-summary">
 						Use the top bar to search across collections, classes, and objects.
 					</p>
 				</header>
 
 				{renderControls()}
-
-				<div className="card empty-state search-empty-state search-empty-state--hero">
-					Enter a search term in the top bar to start a unified search.
-				</div>
 			</section>
 		);
 	}
 
 	return (
 		<section className="stack search-page">
-			<header className="stack search-page-header">
+			<header className="workflow-bar search-page-header">
 				<h2>Results for "{searchQuery}"</h2>
-				<Link href="/search/advanced">Advanced search</Link>
+				<Link className="link-chip" href="/search/advanced">
+					Advanced search
+				</Link>
 				<p className="muted search-summary">
 					{totalLoadedResults} loaded across {selectedGroups.length} kind
 					{selectedGroups.length === 1 ? "" : "s"}. Up to{" "}

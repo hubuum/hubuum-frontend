@@ -22,9 +22,11 @@ export type GraphNode = {
 	y: number;
 };
 export type GraphEdge = { id: number; from: number; to: number };
+type GraphGap = { from: number; to: number; hiddenCount: number };
 export type NeighborhoodGraph = {
 	nodes: GraphNode[];
 	edges: GraphEdge[];
+	gaps: GraphGap[];
 	width: number;
 	height: number;
 	rootId: number;
@@ -136,6 +138,17 @@ export function layoutRelatedGraph(
 			a.name.localeCompare(b.name) ||
 			a.id - b.id,
 	);
+	// A shortest path can cross excluded nodes. Keep these spans separate from
+	// relations so neither counts nor Pathfinder treat them as single hops.
+	const gaps: GraphGap[] = [];
+	for (const { id, path } of nodes) {
+		if (path.length < 3) continue;
+		let previous = path.length - 2;
+		while (previous > 0 && !nodesById.has(path[previous])) previous--;
+		const hiddenCount = path.length - 2 - previous;
+		if (hiddenCount > 0 && path[previous] !== id)
+			gaps.push({ from: path[previous], to: id, hiddenCount });
+	}
 	// Wrap crowded depth groups so hundreds of neighbors do not form one tall column.
 	let x = 24;
 	for (let depth = 0; depth <= bounds.depth; depth++) {
@@ -149,8 +162,77 @@ export function layoutRelatedGraph(
 	return {
 		nodes,
 		edges: [...edgesById.values()],
+		gaps,
 		rootId,
 		width: Math.max(520, ...nodes.map((node) => node.x + 236)),
 		height: Math.max(180, ...nodes.map((node) => node.y + 88)),
 	};
+}
+
+/** Route through the 48px column and 24px row gutters, clear of unrelated nodes. */
+export function graphGapPath(from: GraphNode, to: GraphNode) {
+	const x = from.x + 212;
+	const y = from.y + (to.y > from.y ? 45 : 15);
+	const lane = to.y + (to.y < from.y ? 72 : -12);
+	const endY = to.y + (to.y < from.y ? 45 : 15);
+	return [
+		`M ${x} ${y}`,
+		`C ${x + 24} ${y} ${x + 12} ${lane} ${x + 36} ${lane}`,
+		`H ${to.x - 36}`,
+		`C ${to.x - 12} ${lane} ${to.x - 24} ${endY} ${to.x} ${endY}`,
+	].join(" ");
+}
+
+// The server can omit intermediates. Only walk direct edges with both endpoints loaded.
+export function findGraphPaths(
+	graph: NeighborhoodGraph,
+	start: number,
+	end: number,
+) {
+	const adjacent = new Map(
+		graph.nodes.map((node) => [node.id, [] as number[]]),
+	);
+	for (const { from, to } of graph.edges) {
+		adjacent.get(from)?.push(to);
+		adjacent.get(to)?.push(from);
+	}
+	function distances(source: number) {
+		const distance = new Map([[source, 0]]);
+		const queue = [source];
+		for (const id of queue) {
+			for (const next of adjacent.get(id) ?? []) {
+				if (distance.has(next)) continue;
+				distance.set(next, (distance.get(id) ?? 0) + 1);
+				queue.push(next);
+			}
+		}
+		return distance;
+	}
+	if (!adjacent.has(start) || !adjacent.has(end)) return null;
+	const from = distances(start);
+	const length = from.get(end);
+	if (length === undefined) return null;
+	const to = distances(end);
+	const nodes = new Set<number>();
+	const edges = new Set<number>();
+	const route = [start];
+	for (const [id, distance] of from) {
+		if (distance + (to.get(id) ?? Infinity) === length) nodes.add(id);
+	}
+	for (const edge of graph.edges) {
+		if (
+			nodes.has(edge.from) &&
+			nodes.has(edge.to) &&
+			from.get(edge.from) !== from.get(edge.to)
+		)
+			edges.add(edge.id);
+	}
+	for (let i = 0; i < length; i++) {
+		const next = adjacent
+			.get(route[i])
+			?.find((id) => nodes.has(id) && from.get(id) === i + 1);
+		if (next === undefined) return null;
+		route.push(next);
+	}
+	return { nodes, edges, route };
 }

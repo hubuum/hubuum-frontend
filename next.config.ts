@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
 	experimental: {
 		// Next.js still needs the TypeScript 6 API; package scripts use native tsc 7.
 		useTypeScriptCli: false,
+		// Keep shared inventory and directory controls reusable across routes.
+		turbopackChunking: { minChunkSize: 10_000 },
 	},
 	output: "standalone",
 	outputFileTracingExcludes: {

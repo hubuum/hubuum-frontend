@@ -169,7 +169,9 @@ test("retains a settings draft after a conflict and supports merge, JSON Patch, 
 		name: "Principal settings",
 		exact: true,
 	});
-	await panel.getByLabel("Principal ID", { exact: true }).fill("42");
+	await panel
+		.getByRole("combobox", { name: "Principal", exact: true })
+		.fill("42");
 	await panel.getByRole("button", { name: "Inspect settings" }).click();
 	await panel.getByLabel("Settings JSON").fill('{"custom":true}');
 	async function save() {
@@ -226,6 +228,162 @@ test("retains a settings draft after a conflict and supports merge, JSON Patch, 
 	await expect.poll(() => writes.length).toBe(4);
 	expect(writes[3].method).toBe("DELETE");
 });
+test("selects a scoped username with the keyboard and inspects only that principal ID", async ({
+	page,
+}) => {
+	const reads: string[] = [];
+	await page.route(`**${prefix}/api/v1/iam/users?*`, (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		const scope = params.get("identity_scope__iequals");
+		const users = [
+			{ id: 42, name: "alex", identity_scope: "local" },
+			{ id: 73, name: "alex", identity_scope: "campus" },
+		];
+		return route.fulfill({
+			json: users.filter(
+				(u) =>
+					(!params.has("id__in") || String(u.id) === params.get("id__in")) &&
+					(!scope || u.identity_scope === scope) &&
+					u.name.includes(params.get("name__icontains") ?? ""),
+			),
+		});
+	});
+	await page.route(`**${prefix}/api/v1/iam/service-accounts?*`, (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await page.route(`**${prefix}/api/v1/iam/principals/*/settings`, (route) => {
+		reads.push(new URL(route.request().url()).pathname);
+		return route.fulfill({
+			headers: { ETag: '"settings-3"' },
+			json: { revision: 3, settings: { theme: "dark" } },
+		});
+	});
+	await page.goto("/admin/security");
+	await expect(page.getByText(/tracked;.*shown/)).toBeVisible();
+	const panel = page.getByRole("region", { name: "Principal settings" });
+	const principal = panel.getByRole("combobox", {
+		name: "Principal",
+		exact: true,
+	});
+	const inspect = panel.getByRole("button", { name: "Inspect settings" });
+	await principal.fill("alex");
+	await expect(
+		panel.getByRole("option", { name: /local\/alex.*#42/ }),
+	).toBeVisible();
+	await expect(
+		panel.getByRole("option", { name: /campus\/alex.*#73/ }),
+	).toBeVisible();
+	await expect(inspect).toBeDisabled();
+	await principal.fill("campus/al");
+	await expect(panel.getByRole("option")).toHaveCount(1);
+	await principal.press("ArrowDown");
+	await principal.press("Enter");
+	await expect(principal).toHaveValue("campus/alex");
+	expect(reads).toEqual([]);
+	await inspect.click();
+	await expect(
+		panel.getByText(/campus\/alex \(#73\) · revision 3/),
+	).toBeVisible();
+	expect(reads).toEqual([`${prefix}/api/v1/iam/principals/73/settings`]);
+	await principal.fill("another");
+	await expect(inspect).toBeDisabled();
+	await expect(
+		panel.getByText(/campus\/alex \(#73\) · revision 3/),
+	).toBeVisible();
+	await principal.fill("42");
+	await principal.press("Tab");
+	await expect(principal).toHaveValue("local/alex");
+	await expect(inspect).toBeEnabled();
+	expect(reads).toHaveLength(1);
+});
+
+test("inspects a named collection for a service account and then a scoped group on mobile", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.route(`**${prefix}/api/v1/collections?*`, (route) =>
+		route.fulfill({ json: [{ id: 7, name: "Operations" }] }),
+	);
+	await page.route(`**${prefix}/api/v1/iam/users?*`, (route) =>
+		route.fulfill({ json: [] }),
+	);
+	await page.route(`**${prefix}/api/v1/iam/service-accounts?*`, (route) =>
+		route.fulfill({
+			json: [{ id: 56, name: "backup", identity_scope: "local" }],
+		}),
+	);
+	await page.route(`**${prefix}/api/v1/iam/groups?*`, (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		return route.fulfill({
+			json:
+				params.get("identity_scope__iequals") === "campus" &&
+				params.get("name__icontains") === "ops"
+					? [{ id: 3, groupname: "Ops", identity_scope: "campus" }]
+					: [],
+		});
+	});
+	const reads: string[] = [];
+	await page.route(
+		`**${prefix}/api/v1/collections/*/permissions/effective/**`,
+		(route) => {
+			reads.push(new URL(route.request().url()).pathname);
+			return route.fulfill({ json: [] });
+		},
+	);
+	await page.goto("/admin/security");
+	await expect(page.getByText(/tracked;.*shown/)).toBeVisible();
+	const panel = page.getByRole("region", { name: "Effective permissions" });
+	const inspect = panel.getByRole("button", { name: "Inspect permissions" });
+	const collection = panel.getByRole("combobox", { name: "Collection" });
+	await collection.fill("Oper");
+	await panel.getByRole("option", { name: /Operations.*#7/ }).click();
+	await expect(collection).toHaveValue("Operations");
+	await panel
+		.getByRole("combobox", { name: "Principal", exact: true })
+		.fill("back");
+	const account = panel.getByRole("option", {
+		name: /local\/backup.*Service account/,
+	});
+	await expect(account).toBeVisible();
+	expect(
+		(
+			await new AxeBuilder({ page })
+				.include('section[aria-label="Effective permissions"]')
+				.analyze()
+		).violations,
+	).toEqual([]);
+	await account.click();
+	await inspect.click();
+	await expect(
+		panel.getByText("Collection Operations · principal local/backup"),
+	).toBeVisible();
+	await panel
+		.getByRole("combobox", { name: "Permission subject" })
+		.selectOption("group");
+	const group = panel.getByRole("combobox", { name: "Group", exact: true });
+	await expect(group).toHaveValue("");
+	await expect(inspect).toBeDisabled();
+	await expect(panel.getByText(/principal local\/backup/)).toHaveCount(0);
+	await group.fill("campus/ops");
+	await panel.getByRole("option", { name: /campus\/Ops.*#3/ }).click();
+	await inspect.click();
+	await expect(
+		panel.getByText("Collection Operations · group campus/Ops"),
+	).toBeVisible();
+	await expect(
+		panel.getByText("No effective collection grants."),
+	).toBeVisible();
+	expect(reads).toEqual([
+		`${prefix}/api/v1/collections/7/permissions/effective/principal/56`,
+		`${prefix}/api/v1/collections/7/permissions/effective/group/3`,
+	]);
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth <= window.innerWidth,
+		),
+	).toBe(true);
+});
+
 test("inspects effective permissions for a selected group", async ({
 	page,
 }) => {
@@ -255,11 +413,11 @@ test("inspects effective permissions for a selected group", async ({
 		name: "Effective permissions",
 		exact: true,
 	});
-	await panel.getByLabel("Collection ID", { exact: true }).fill("7");
+	await panel.getByRole("combobox", { name: "Collection" }).fill("7");
 	await panel
 		.getByRole("combobox", { name: "Permission subject" })
 		.selectOption("group");
-	await panel.getByLabel("Subject ID", { exact: true }).fill("3");
+	await panel.getByRole("combobox", { name: "Group", exact: true }).fill("3");
 	await panel.getByRole("button", { name: "Inspect permissions" }).click();
 	await expect(panel.getByText("Operators (#3)")).toBeVisible();
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -412,7 +570,9 @@ test("keeps a settings draft paired with its reviewed revision across background
 		name: "Principal settings",
 		exact: true,
 	});
-	await panel.getByLabel("Principal ID", { exact: true }).fill("42");
+	await panel
+		.getByRole("combobox", { name: "Principal", exact: true })
+		.fill("42");
 	await panel.getByRole("button", { name: "Inspect settings" }).click();
 	await panel.getByLabel("Settings JSON").fill('{"draft":true}');
 	revision = 2;

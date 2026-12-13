@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useMemo, useState } from "react";
 
-import { ObjectDirectoryLookup } from "@/components/object-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import { ReportQueryBuilder } from "@/components/report-query-builder";
 import {
 	CLASS_OBJECT_SAMPLES_GC_TIME,
@@ -38,7 +38,7 @@ import {
 	buildBookmarkableReportOverrides,
 	type ReportConfiguratorValues,
 } from "@/lib/report-configuration";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 
 type PreparedReport = {
 	href: string;
@@ -78,35 +78,16 @@ export function ReportConfigurator({
 	);
 	const [error, setError] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<string | null>(null);
-	const [objectSearch, setObjectSearch] = useState("");
 	const templateQuery = useQuery({
 		queryKey: ["export-template", templateId],
 		queryFn: () => getReportTemplate(templateId),
 	});
 	const template = templateQuery.data ?? null;
-	const objectSearchTerm = objectSearch.trim();
-	const objectSearchMinimum = /^\d+$/.test(objectSearchTerm) ? 1 : 2;
-	const debouncedObjectSearchTerm = useDebouncedValue(objectSearchTerm, 300);
-	const objectSearchIsReady =
-		objectSearchTerm.length >= objectSearchMinimum &&
-		debouncedObjectSearchTerm === objectSearchTerm;
-	const objectDirectoryQuery = useQuery({
-		queryKey: [
-			"report-object-directory",
-			template?.class_id ?? null,
-			debouncedObjectSearchTerm,
-		],
-		queryFn: () =>
-			fetchClassObjectDirectory(
-				template?.class_id ?? 0,
-				debouncedObjectSearchTerm,
-			),
+	const objectDirectory = useDirectorySearch({
+		queryKey: ["report-object-directory", template?.class_id ?? null],
+		queryFn: (term) => fetchClassObjectDirectory(template?.class_id ?? 0, term),
 		enabled:
-			template?.scope_kind === "related_objects" &&
-			template.class_id != null &&
-			objectSearchIsReady,
-		retry: false,
-		staleTime: 5 * 60 * 1000,
+			template?.scope_kind === "related_objects" && template.class_id != null,
 	});
 	const usesObjectServerFilters =
 		template?.scope_kind === "objects_in_class" && template.class_id != null;
@@ -285,7 +266,7 @@ export function ReportConfigurator({
 		};
 		setValues(emptyValues);
 		setQueryOverrideEnabled(false);
-		setObjectSearch("");
+		objectDirectory.setSearch("");
 		setPreparedReport(null);
 		setError(null);
 		setFeedback("Restored the saved template defaults.");
@@ -436,45 +417,14 @@ export function ReportConfigurator({
 
 				{template.scope_kind === "related_objects" ? (
 					<div className="control-field report-root-object-field">
-						<label htmlFor="report-root-object">Root object ID</label>
-						<div className="directory-id-lookup-control">
-							<input
-								id="report-root-object"
-								type="number"
-								min={1}
-								value={values.objectId}
-								onChange={(event) => {
-									setObjectSearch("");
-									updateValue("objectId", event.target.value);
-								}}
-								placeholder="Required"
-							/>
-							<ObjectDirectoryLookup
-								disabled={template.class_id == null}
-								disabledHint="This template does not specify a class"
-								helperText={
-									objectSearchTerm.length < objectSearchMinimum
-										? "Type at least two characters, or enter an exact object ID."
-										: objectDirectoryQuery.isLoading || !objectSearchIsReady
-											? "Searching objects visible to your account…"
-											: objectDirectoryQuery.isError
-												? "Object lookup is unavailable; enter an exact object ID."
-												: objectDirectoryQuery.data?.isPartial
-													? "More than 50 objects match; type more to narrow the results."
-													: objectDirectoryQuery.data?.items.length === 0
-														? "No matching objects are visible in this class."
-														: "Choose an object to fill Root object ID."
-								}
-								idPrefix="report-root-object"
-								objects={objectDirectoryQuery.data?.items ?? []}
-								onChange={setObjectSearch}
-								onSelect={(objectItem) => {
-									setObjectSearch(objectItem.name);
-									updateValue("objectId", String(objectItem.id));
-								}}
-								value={objectSearch}
-							/>
-						</div>
+						<DirectoryIdField
+							id="report-root-object"
+							label="Root object"
+							directory={objectDirectory}
+							value={values.objectId}
+							disabled={template.class_id == null}
+							onChange={(id) => updateValue("objectId", id)}
+						/>
 					</div>
 				) : null}
 

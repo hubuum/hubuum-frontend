@@ -11,8 +11,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { CollectionDirectoryLookup } from "@/components/collection-directory-lookup";
-import { GroupDirectoryLookup } from "@/components/group-directory-lookup";
+import { DirectoryIdField } from "@/components/directory-id-field";
 import {
 	GuidedFlowContinue,
 	GuidedFlowPanel,
@@ -46,16 +45,13 @@ import {
 	getImportPermissionGroups,
 } from "@/lib/import-permission-groups";
 import {
-	formatScopedGroupName,
+	formatDirectoryIdentity,
 	normalizeIdentityScope,
 } from "@/lib/identity-scopes";
 import { MAX_IDEMPOTENCY_KEY_BYTES } from "@/lib/idempotency-key";
 import { filterMine } from "@/lib/task-notifications";
 import { useCurrentUserId } from "@/lib/use-current-user-id";
-import {
-	directoryLookupStatus,
-	useDirectorySearch,
-} from "@/lib/use-directory-search";
+import { useDirectorySearch } from "@/lib/use-directory-search";
 
 type ImportSummary = {
 	totalItems: number;
@@ -234,7 +230,7 @@ export function ImportsWorkspace({
 	const [collectionMode, setCollectionMode] = useState<CollectionMode>(
 		canCreateCollections ? "file" : "existing_override",
 	);
-	const [targetCollectionName, setTargetCollectionName] = useState("");
+	const [target, setTarget] = useState({ id: "", name: "" });
 	const [targetCollectionDescription, setTargetCollectionDescription] =
 		useState("");
 	const [delegateGroupId, setDelegateGroupId] = useState("");
@@ -293,6 +289,13 @@ export function ImportsWorkspace({
 		() => (parsedImport ? getImportPermissionGroups(parsedImport) : []),
 		[parsedImport],
 	);
+	// The import API requires an unambiguous name even when an ID was entered.
+	const targetCollectionName =
+		target.name ||
+		collectionDirectory.query.data?.items.find(
+			(item) => String(item.id) === target.id,
+		)?.name ||
+		"";
 	const exactTargetCollectionsQuery = useQuery({
 		queryKey: [
 			"collections",
@@ -301,8 +304,7 @@ export function ImportsWorkspace({
 			targetCollectionName.trim().toLocaleLowerCase(),
 		],
 		queryFn: async () => fetchCollectionsByExactName(targetCollectionName),
-		enabled:
-			isExistingCollectionMode && targetCollectionName.trim().length > 0,
+		enabled: isExistingCollectionMode && targetCollectionName.trim().length > 0,
 		retry: false,
 		staleTime: 5 * 60 * 1000,
 	});
@@ -329,15 +331,15 @@ export function ImportsWorkspace({
 	});
 	const exactTargetCollections = exactTargetCollectionsQuery.data ?? [];
 	const hasAmbiguousTargetCollection =
-		isExistingCollectionMode &&
-		exactTargetCollections.length > 1;
+		isExistingCollectionMode && exactTargetCollections.length > 1;
 	const resolvedTargetCollection =
 		exactTargetCollections.length === 1 ? exactTargetCollections[0] : null;
 	const hasResolvedTargetCollection =
 		!isExistingCollectionMode ||
 		(exactTargetCollectionsQuery.isSuccess &&
 			!exactTargetCollectionsQuery.isFetching &&
-			resolvedTargetCollection !== null);
+			resolvedTargetCollection !== null &&
+			(!target.id || String(resolvedTargetCollection.id) === target.id));
 	const canSubmitCollectionOptions =
 		!requiresTargetCollection ||
 		(targetCollectionName.trim() !== "" &&
@@ -400,7 +402,7 @@ export function ImportsWorkspace({
 			parsedImport,
 		]);
 	const hasValidDelegateGroup =
-		delegateGroupId.trim() === "" ||
+		(delegateGroupId.trim() === "" && !delegateGroupDirectory.term) ||
 		(parsedDelegateGroupId !== null &&
 			selectedDelegateGroupQuery.isSuccess &&
 			!selectedDelegateGroupQuery.isFetching &&
@@ -474,11 +476,11 @@ export function ImportsWorkspace({
 			const collectionSuggestion = getImportCollectionSuggestion(payload);
 			const nextCollectionMode =
 				canCreateCollections &&
-					!collectionSuggestion.isExistingCollectionPayload
+				!collectionSuggestion.isExistingCollectionPayload
 					? "file"
 					: "existing_override";
 			setCollectionMode(nextCollectionMode);
-			setTargetCollectionName(collectionSuggestion.collectionName);
+			setTarget({ id: "", name: collectionSuggestion.collectionName });
 			collectionDirectory.setSearch(
 				nextCollectionMode === "existing_override"
 					? collectionSuggestion.collectionName
@@ -550,7 +552,9 @@ export function ImportsWorkspace({
 					<input
 						required
 						value={targetCollectionName}
-						onChange={(event) => setTargetCollectionName(event.target.value)}
+						onChange={(event) =>
+							setTarget({ id: "", name: event.target.value })
+						}
 						placeholder="Shared Import"
 					/>
 				</label>
@@ -564,27 +568,23 @@ export function ImportsWorkspace({
 					"target-collection",
 					"All collection references in the submitted import will be rewritten to this existing collection.",
 				)}
-				<CollectionDirectoryLookup
-					collections={collectionDirectory.query.data?.items ?? []}
-					helperText={directoryLookupStatus({
-						count: collectionDirectory.query.data?.items.length ?? 0,
-						isError: collectionDirectory.query.isError,
-						isLoading: collectionDirectory.query.isLoading,
-						isPartial: Boolean(collectionDirectory.query.data?.isPartial),
-						isReady: collectionDirectory.isReady,
-						minimumLength: collectionDirectory.minimumLength,
-						resourcePlural: "collections",
-						resourceSingular: "collection",
-						term: collectionDirectory.term,
-					})}
-					idPrefix="import-target-collection-directory"
-					onChange={collectionDirectory.setSearch}
-					onSelect={(collection) => {
-						setTargetCollectionName(collection.name);
-						collectionDirectory.setSearch("");
+				<DirectoryIdField
+					label="Target collection"
+					directory={collectionDirectory}
+					hideLabel
+					required
+					requireMatch
+					value={
+						target.id ||
+						(resolvedTargetCollection
+							? String(resolvedTargetCollection.id)
+							: "")
+					}
+					selectedName={targetCollectionName || undefined}
+					onChange={(id, item) => {
+						setTarget({ id, name: item?.name ?? "" });
 						setSubmitError(null);
 					}}
-					value={collectionDirectory.search}
 				/>
 				{exactTargetCollectionsQuery.isFetching ? (
 					<span className="field-note">
@@ -631,47 +631,26 @@ export function ImportsWorkspace({
 					"delegate-group",
 					"Use file values keeps permission groups declared in the JSON. Choosing a group replaces those grants with full permissions for that group.",
 				)}
-				<div className="directory-id-lookup-control">
-					<input
-						aria-label="Delegate group override"
-						type="number"
-						min={1}
-						value={delegateGroupId}
-						onChange={(event) => {
-							setDelegateGroupId(event.target.value);
-							delegateGroupDirectory.setSearch(event.target.value);
-							setSubmitError(null);
-						}}
-						placeholder="Blank uses file values"
-					/>
-					<GroupDirectoryLookup
-						groups={delegateGroupDirectory.query.data?.items ?? []}
-						helperText={directoryLookupStatus({
-							count: delegateGroupDirectory.query.data?.items.length ?? 0,
-							isError: delegateGroupDirectory.query.isError,
-							isLoading: delegateGroupDirectory.query.isLoading,
-							isPartial: Boolean(
-								delegateGroupDirectory.query.data?.isPartial,
-							),
-							isReady: delegateGroupDirectory.isReady,
-							minimumLength: delegateGroupDirectory.minimumLength,
-							resourcePlural: "groups",
-							resourceSingular: "group",
-							term: delegateGroupDirectory.term,
-						})}
-						idPrefix="import-delegate-group-directory"
-						onChange={delegateGroupDirectory.setSearch}
-						onSelect={(group) => {
-							setDelegateGroupId(String(group.id));
-							delegateGroupDirectory.setSearch("");
-							setSubmitError(null);
-						}}
-						value={delegateGroupDirectory.search}
-					/>
-				</div>
+				<DirectoryIdField
+					label="Delegate group override"
+					directory={delegateGroupDirectory}
+					value={delegateGroupId}
+					hideLabel
+					selectedName={
+						selectedDelegateGroup
+							? formatDirectoryIdentity(selectedDelegateGroup)
+							: undefined
+					}
+					nameOf={formatDirectoryIdentity}
+					placeholder="Group name, scope/name or ID"
+					onChange={(id) => {
+						setDelegateGroupId(id);
+						setSubmitError(null);
+					}}
+				/>
 				{selectedDelegateGroup ? (
 					<span className="field-note">
-						Selected: {formatScopedGroupName(selectedDelegateGroup)} (#
+						Selected: {formatDirectoryIdentity(selectedDelegateGroup)} (#
 						{selectedDelegateGroup.id})
 					</span>
 				) : delegateGroupId.trim() ? (
@@ -681,7 +660,9 @@ export function ImportsWorkspace({
 							: "Choose an existing group by name or exact ID."}
 					</span>
 				) : (
-					<span className="field-note">Using permission groups from the file.</span>
+					<span className="field-note">
+						Using permission groups from the file.
+					</span>
 				)}
 				{filePermissionGroupValidation?.kind === "valid" ? (
 					<span className="field-note">
@@ -730,12 +711,10 @@ export function ImportsWorkspace({
 
 	function renderFileSummary() {
 		return (
-			<div className="file-summary">
+			<div className="file-summary" aria-live="polite">
 				<div>
 					<strong>Selected file</strong>
-					<p className="muted">
-						{fileName || "Choose a JSON import file to inspect it."}
-					</p>
+					<p className="muted">{fileName}</p>
 				</div>
 				{importSummary ? (
 					<div className="summary-grid">
@@ -750,11 +729,7 @@ export function ImportsWorkspace({
 							</div>
 						))}
 					</div>
-				) : (
-					<div className="empty-state">
-						Load a valid import document to inspect section counts.
-					</div>
-				)}
+				) : null}
 			</div>
 		);
 	}
@@ -777,28 +752,11 @@ export function ImportsWorkspace({
 				: `Create ${targetCollectionName || "a new collection"}`;
 
 	return (
-		<section className="stack">
-			<header className="stack action-card-header">
-				<div className="stack action-card-header">
-					<h2>Submit import tasks</h2>
-				</div>
-				<p className="muted">
-					Upload a JSON import document, choose execution mode, then continue on
-					a dedicated task page for progress, events, and per-item outcomes.
-				</p>
-			</header>
-
+		<section className="stack workflow-page imports-workspace">
+			<h2>Submit import tasks</h2>
 			<div className="stack">
 				<section className="stack">
 					<article className="card stack panel-card">
-						<div className="stack action-card-header">
-							<h3>Import submission</h3>
-							<p className="muted">
-								The file stays client-side until you submit a JSON request body
-								to the backend.
-							</p>
-						</div>
-
 						<form className="stack" onSubmit={handleSubmit}>
 							<GuidedFlowTabs
 								activeStep={activeStep}
@@ -812,13 +770,9 @@ export function ImportsWorkspace({
 
 							{activeStep === "file" ? (
 								<GuidedFlowPanel stepId="file">
-									<label className="control-field control-field--wide">
-										{renderFieldLabel(
-											"Import file",
-											"import-file",
-											"Choose a Hubuum import JSON file. The file is parsed locally before submission.",
-										)}
+									<div className="workflow-bar">
 										<input
+											aria-label="Import file"
 											ref={fileInputRef}
 											className="json-editor-file"
 											type="file"
@@ -833,37 +787,29 @@ export function ImportsWorkspace({
 											>
 												{fileName ? "Replace file" : "Choose file"}
 											</button>
-											<span
-												className="muted file-picker-status"
-												aria-live="polite"
-											>
-												{fileName || "No file selected."}
-											</span>
+											{!fileName && (
+												<span className="muted">
+													Choose a JSON import file. It stays on this device
+													until you submit.
+												</span>
+											)}
 										</div>
-									</label>
-									{renderFileSummary()}
-									<GuidedFlowContinue
-										disabled={!fileReady}
-										nextLabel="Destination"
-										onContinue={() => continueFrom("file", "destination")}
-										summary={
-											importSummary
-												? `${importSummary.totalItems} items parsed locally`
-												: "Choose a valid Hubuum import document"
-										}
-										title={
-											fileReady
-												? "File ready"
-												: "Select and inspect an import file"
-										}
-									/>
+										<button
+											type="button"
+											disabled={!fileReady}
+											onClick={() => continueFrom("file", "destination")}
+										>
+											Continue to destination
+										</button>
+									</div>
+									{fileName && renderFileSummary()}
 								</GuidedFlowPanel>
 							) : null}
 
 							{activeStep === "destination" ? (
 								<GuidedFlowPanel stepId="destination">
 									<div className="form-grid">
-										<label className="control-field">
+										<div className="control-field">
 											{renderFieldLabel(
 												"Collection handling",
 												"collection-handling",
@@ -872,11 +818,12 @@ export function ImportsWorkspace({
 													: "Your account can only import into an existing collection, so collection creation and permission changes are not submitted.",
 											)}
 											<select
+												aria-label="Collection handling"
 												value={collectionMode}
 												onChange={(event) => {
-													const nextMode =
-														event.target.value as CollectionMode;
+													const nextMode = event.target.value as CollectionMode;
 													setCollectionMode(nextMode);
+													setTarget({ id: "", name: targetCollectionName });
 													setDelegateGroupId("");
 													delegateGroupDirectory.setSearch("");
 													collectionDirectory.setSearch(
@@ -900,7 +847,7 @@ export function ImportsWorkspace({
 													</option>
 												) : null}
 											</select>
-										</label>
+										</div>
 										{requiresTargetCollection
 											? renderTargetCollectionControl()
 											: renderDelegateGroupOverrideControl()}
@@ -1021,11 +968,10 @@ export function ImportsWorkspace({
 									{collisionPolicy === "overwrite" ? (
 										<div className="warning-banner">
 											Matching records may be overwritten when this import
-											executes.
-											On servers with versioned schemas, changing a populated
-											class policy requires a saved revision from its Schema
-											workspace and matching schema_activation in the import
-											file. Run a dry run before importing.
+											executes. On servers with versioned schemas, changing a
+											populated class policy requires a saved revision from its
+											Schema workspace and matching schema_activation in the
+											import file. Run a dry run before importing.
 										</div>
 									) : null}
 									<GuidedFlowContinue

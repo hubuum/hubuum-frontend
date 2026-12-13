@@ -1,0 +1,235 @@
+/* Keep the default query and its results together, even on small screens. */
+.workflow-page {
+	--single-line-control-height: max(2.35rem, 36px);
+	min-width: 0;
+}
+.workflow-page.stack,
+.workflow-page :is(form, fieldset, .guided-flow-panel).stack,
+html[data-design-variant] .content .workflow-page .card.panel-card {
+	gap: 0.65rem;
+	min-width: 0;
+}
+html[data-design-variant] .content .workflow-page .card.panel-card,
+html[data-design-variant] .content .advanced-search > form.card {
+	padding: clamp(0.65rem, 1.2vw, 1rem);
+}
+.workflow-bar,
+.workflow-page .audit-results-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	min-width: 0;
+}
+.workflow-bar :is(h1, h2),
+:is(.workflow-page, .export-workspace) > h2 {
+	font-size: 1.35rem;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.workflow-page .control-field,
+.advanced-form label:not(.checkbox-label) {
+	font-size: 0.875rem;
+	font-weight: 600;
+	gap: 0.25rem;
+}
+.workflow-page
+	:is(.control-field, .advanced-controls, .advanced-value)
+	:is(select, input:not([type="checkbox"], [type="radio"])),
+.workflow-page .workflow-bar form input,
+.workflow-page .task-page-size select {
+	min-width: 0;
+	height: var(--single-line-control-height);
+	padding-block: 0.25rem;
+	font-size: 0.9rem;
+}
+.imports-workspace .guided-flow-tabs button,
+.workflow-page .advanced-controls > button,
+.workflow-page
+	:is(
+		.workflow-bar,
+		.task-primary,
+		.audit-filter-actions,
+		.audit-results-header
+	)
+	button:not(.icon-button) {
+	min-height: var(--single-line-control-height);
+	padding: 0.35rem 0.65rem;
+	font-size: 0.875rem;
+}
+.workflow-page .audit-results-header .action-row {
+	flex-wrap: wrap;
+	gap: 0.4rem;
+}
+.workflow-page .workflow-more {
+	min-width: 0;
+	align-self: center;
+}
+.workflow-more > summary {
+	min-height: var(--single-line-control-height);
+}
+.workflow-more[open] > summary {
+	margin-bottom: 0.45rem;
+	background: var(--accent-soft);
+}
+.workflow-more > .muted,
+.workflow-page .file-picker .muted,
+.workflow-page .audit-results-header p {
+	font-size: 0.85rem;
+}
+.workflow-more > .control-check {
+	margin-block: 0.65rem 0.2rem;
+}
+.task-primary {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+	align-items: end;
+	gap: 0.6rem;
+}
+.task-primary .control-field {
+	min-width: 0;
+}
+.task-primary .control-field select {
+	width: 100%;
+}
+.tasks-workspace .workflow-bar form input {
+	width: 7rem;
+}
+.tasks-workspace .workflow-bar .table-pagination {
+	margin: 0;
+	padding: 0;
+}
+.task-page-size,
+.task-activity {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem 0.8rem;
+	font-size: 0.85rem;
+}
+.task-activity {
+	padding-bottom: 0.5rem;
+	border-bottom: 1px solid var(--line);
+	color: var(--muted);
+}
+.task-activity :is(strong, b) {
+	color: var(--ink);
+	font-variant-numeric: tabular-nums;
+}
+.tasks-workspace .table-wrap table,
+.imports-workspace .table-wrap table {
+	min-width: 48rem;
+}
+.imports-workspace .guided-flow-tabs button small {
+	display: none;
+}
+.imports-workspace .file-picker {
+	flex: 1 1 18rem;
+}
+.imports-workspace .file-picker .muted {
+	flex: 1 1 14rem;
+}
+.advanced-form {
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+}
+.advanced-form > :not(.advanced-target, .advanced-actions) {
+	grid-column: 1 / -1;
+}
+.advanced-form .advanced-controls,
+.advanced-form .advanced-condition {
+	gap: 0.6rem;
+}
+.advanced-form .advanced-group {
+	padding: 0.6rem 0.8rem;
+}
+.advanced-form .advanced-condition {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+	align-items: start;
+}
+.advanced-condition > .advanced-controls {
+	display: contents;
+}
+.advanced-form .advanced-controls > label.checkbox-label {
+	display: flex;
+	align-items: center;
+	min-height: var(--single-line-control-height);
+	flex: 0 1 auto;
+}
+.advanced-actions {
+	align-items: center;
+}
+.advanced-form .advanced-target > .stack {
+	flex: 1 1 15rem;
+}
+.workflow-page
+	:is(.workflow-bar form, .task-primary, .audit-filter-actions)
+	button:not(.icon-button) {
+	height: var(--single-line-control-height);
+	padding-block: 0.25rem;
+}
+.imports-workspace .detail-section-heading {
+	flex-flow: row wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+.imports-workspace .detail-section-heading h2 {
+	font-size: 1.3rem;
+}
+.search-page-header .search-summary {
+	flex-basis: 100%;
+	max-width: none;
+	font-size: 0.875rem;
+	color: var(--muted);
+}
+.advanced-form .advanced-controls > .match-mode {
+	flex: 0 1 16rem;
+}
+.workflow-page .advanced-form .checkbox-label input {
+	margin-right: 0.4rem;
+}
+@media (max-width: 950px) {
+	.advanced-form {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (max-width: 760px) {
+	.workflow-page .audit-results-header {
+		align-items: flex-start;
+	}
+	.workflow-page .audit-results-header .action-row {
+		justify-content: flex-start;
+	}
+	.advanced-form .negation-hint {
+		position: absolute;
+		clip-path: inset(50%);
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+	.advanced-form .advanced-controls > .match-mode {
+		flex: 1 1 11rem;
+	}
+	.advanced-form .advanced-group {
+		padding: 0.35rem 0.5rem;
+	}
+	.task-primary {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.tasks-workspace .task-primary .action-row {
+		grid-column: 1 / -1;
+	}
+	.tasks-workspace .task-primary .action-row button {
+		flex: 1 1 auto;
+	}
+	.imports-workspace .guided-flow-tabs {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@media (pointer: coarse), (max-width: 760px) {
+	.workflow-page {
+		--single-line-control-height: 44px;
+	}
+}

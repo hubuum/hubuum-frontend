@@ -16,7 +16,11 @@ export type RuntimeSettingsDescriptor = Omit<
 
 const descriptorSchema: z.ZodType<RuntimeSettingsDescriptor> = z.object({
 	key: z.string().regex(/^[a-zA-Z0-9_]+$/),
-	title: z.string(),
+	// Some server titles are derived from lowercase group keys.
+	title: z
+		.string()
+		.trim()
+		.transform((title) => title.charAt(0).toUpperCase() + title.slice(1)),
 	description: z.string(),
 	schema: z.record(z.string(), z.unknown()),
 	patch_supported: z.boolean(),

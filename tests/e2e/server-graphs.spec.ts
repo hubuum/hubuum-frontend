@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
 const api = "/_hubuum-bff/hubuum/api/v1";
 const nodes = [
@@ -119,6 +119,103 @@ test("bound failures stay explicit without an unbounded fallback", async ({
 	await expect.poll(() => requests).toBe(before + 1);
 });
 
+test("hidden graph steps bridge the last visible node and stay out of direct relations", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.route(`**${api}/classes/1/objects/1/related/graph?*`, (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		const includePeer = !params.has("class_id__not_equals");
+		const objects = [
+			{ id: 1, name: "Root", hubuum_class_id: 1, path: [1] },
+			{ id: 2, name: "Rack", hubuum_class_id: 2, path: [1, 2] },
+			{ id: 3, name: "Room", hubuum_class_id: 3, path: [1, 2, 3] },
+		];
+		if (includePeer)
+			objects.push({
+				id: 4,
+				name: "Peer",
+				hubuum_class_id: 1,
+				path: [1, 2, 4],
+			});
+		if (params.get("depth__lte") === "3")
+			objects.push({
+				id: 5,
+				name: "Target",
+				hubuum_class_id: 4,
+				path: [1, 2, 4, 5],
+			});
+		return route.fulfill({
+			json: {
+				objects: objects.map((object) => ({ ...object, description: "" })),
+				relations: objects
+					.slice(1)
+					.filter(({ id }) => includePeer || id !== 5)
+					.map(({ id, path }) => ({
+						id,
+						from_hubuum_object_id: path.at(-2),
+						to_hubuum_object_id: id,
+					})),
+				class_relations: [],
+			},
+		});
+	});
+	await page.goto("/objects/1/1/graph");
+	const depth = page.getByLabel("Maximum depth");
+	const peers = page.getByRole("checkbox", {
+		name: "Include objects of the same class",
+	});
+	const load = page.getByRole("button", { name: "Load graph" });
+	await depth.fill("3");
+	await load.click();
+	const diagram = page.getByRole("region", { name: "Neighborhood diagram" });
+	await expect(diagram.locator("svg path")).toHaveText(
+		"Rack → Target via 1 hidden node",
+	);
+	await expect(
+		page.getByText("Direct relations (2)", { exact: true }),
+	).toBeVisible();
+	await diagram.getByRole("button", { name: "Inspect Target (#5)" }).click();
+	await expect(
+		page.getByRole("region", { name: "Selected node" }),
+	).toContainText("Root → Rack → #4 (hidden) → Target");
+	async function expectAligned(...row: Locator[]) {
+		const centers = await Promise.all(
+			row.map((control) =>
+				control.evaluate((element) => {
+					const { top, height } = element.getBoundingClientRect();
+					return top + height / 2;
+				}),
+			),
+		);
+		expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+	}
+	const limit = page.getByLabel("Maximum related nodes");
+	const zoom = [
+		page.getByRole("button", { name: "Zoom out" }),
+		page.getByLabel("Graph zoom"),
+		page.getByRole("button", { name: "Zoom in" }),
+	];
+	await expectAligned(depth, limit, peers, load);
+	await expectAligned(...zoom);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expectAligned(depth, limit);
+	await expectAligned(peers, load);
+	await expectAligned(...zoom);
+	await page.getByRole("button", { name: "Find path here" }).click();
+	await expect(page.getByText(/No route connects/)).toBeVisible();
+	await page.getByText("Pathfinder", { exact: true }).click();
+	await peers.check();
+	await load.click();
+	await expect(
+		page.getByText("Direct relations (4)", { exact: true }),
+	).toBeVisible();
+	await expect(diagram.locator("svg path")).toHaveCount(0);
+	await page.getByText("Pathfinder", { exact: true }).click();
+	await page.getByLabel("To node").selectOption("5");
+	await expect(page.getByText("3 hops", { exact: true })).toBeVisible();
+});
+
 test("large object graphs exclude the root class by default and support zoom, search and paging", async ({
 	page,
 }) => {
@@ -162,13 +259,11 @@ test("large object graphs exclude the root class by default and support zoom, se
 			return route.fulfill({
 				json: {
 					objects,
-					relations: objects
-						.slice(1)
-						.map((object) => ({
-							id: object.id,
-							from_hubuum_object_id: object.id === 900 ? 1000 : 223,
-							to_hubuum_object_id: object.id,
-						})),
+					relations: objects.slice(1).map((object) => ({
+						id: object.id,
+						from_hubuum_object_id: object.id === 900 ? 1000 : 223,
+						to_hubuum_object_id: object.id,
+					})),
 					class_relations: [],
 				},
 			});

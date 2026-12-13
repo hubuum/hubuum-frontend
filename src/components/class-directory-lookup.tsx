@@ -1,10 +1,7 @@
 "use client";
 
-import { type ReactNode, useMemo } from "react";
-import {
-	DirectoryLookupPopover,
-	type DirectoryLookupOption,
-} from "@/components/directory-lookup-popover";
+import type { ReactNode } from "react";
+import { DirectoryLookupPopover } from "@/components/directory-lookup-popover";
 import type { HubuumClassExpanded } from "@/lib/api/generated/models";
 
 type ClassDirectoryLookupProps = {
@@ -28,20 +25,6 @@ export function ClassDirectoryLookup({
 	onSelect,
 	value,
 }: ClassDirectoryLookupProps) {
-	const options = useMemo<DirectoryLookupOption<HubuumClassExpanded>[]>(
-		() =>
-			classes.map((hubuumClass) => ({
-				id: String(hubuumClass.id),
-				item: hubuumClass,
-				primary: hubuumClass.name,
-				secondary: `#${hubuumClass.id} · Collection ${hubuumClass.collection.name} (#${hubuumClass.collection.id})${
-					hubuumClass.description.trim() ? ` · ${hubuumClass.description}` : ""
-				}`,
-				title: `${hubuumClass.name} (#${hubuumClass.id})`,
-			})),
-		[classes],
-	);
-
 	return (
 		<DirectoryLookupPopover
 			disabled={disabled}
@@ -52,7 +35,7 @@ export function ClassDirectoryLookup({
 			label="Find class"
 			onChange={onChange}
 			onSelect={onSelect}
-			options={options}
+			options={classes}
 			placeholder="Search class names"
 			value={value}
 		/>

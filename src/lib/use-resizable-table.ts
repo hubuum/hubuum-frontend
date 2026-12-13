@@ -41,6 +41,7 @@ export function useResizableTable({
 		const setColumnWidth = (index: number, width: number) => {
 			const target = columns[index] ?? headers[index];
 			if (target) {
+				table.toggleAttribute("data-resized", true);
 				target.style.width = `${width}px`;
 			}
 		};
@@ -221,6 +222,7 @@ export function useResizableTable({
 			document.body.classList.remove("is-resizing-table-column");
 			window.removeEventListener("resize", releaseTableWidth);
 			releaseTableWidth();
+			table.removeAttribute("data-resized");
 			delete table.dataset.resizableColumnSignature;
 			removeHandleListeners.forEach((removeListeners) => {
 				removeListeners();

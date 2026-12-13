@@ -24,7 +24,7 @@ async function mockSettings(page: Page, schemaVersion = 1) {
 		},
 		{
 			key: "future_policy",
-			title: "Future policy",
+			title: "future policy",
 			description: "A group introduced by a newer server.",
 			patch_supported: true,
 			requires_local_admin: false,
@@ -183,6 +183,9 @@ test("runtime configuration tabs preserve drafts and scope saves, discards and r
 	await policyTab.click();
 	await expect(page.getByRole("tabpanel")).toHaveCount(1);
 	const policy = page.getByRole("tabpanel", { name: /^Future policy/ });
+	await expect(
+		policy.getByRole("heading", { name: "Future policy", exact: true }),
+	).toBeVisible();
 	const limit = policy.getByRole("spinbutton", {
 		name: "Pattern limit (patterns)",
 	});

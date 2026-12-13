@@ -172,16 +172,32 @@ Valkey restart and fresh processes. Docker or Podman
 is required; no live backend credentials are used. The wrapper removes only
 its own Valkey project and disables recordings containing the test setup key.
 
-Pixel comparisons run separately in CI so an intentional or accidental visual
-change does not hide the functional results. Both CI and baseline updates use
+Public sign-in pixel comparisons run separately in CI so a visual change
+does not hide the functional results. Both CI and sign-in baseline updates use
 the same digest-pinned Playwright 1.66.0 Noble `linux/amd64` image, bundled
-Chromium, and the fixed `v0.0.0+visual` display version. Docker is required to
-refresh intentional baselines (Apple-silicon hosts run the image through Docker
-emulation):
+Chromium, and the fixed `v0.0.0+visual` display version. To refresh intentional
+baselines locally, run the container with Docker (Apple-silicon hosts use
+emulation).
 
 ```sh
 npm run test:e2e:update
 ```
+
+Without local Docker, download the **visual-regression** artifact from the
+CI run for the change. Review each intended login capture and its diff, then
+pass the selected `-actual.png` paths to the update command. Keep each
+`-expected.png` alongside the capture. The command checks that each expected
+image matches the current baseline before importing any files.
+
+```sh
+npm run test:e2e:update -- --from-ci path/to/login-desktop-light-actual.png
+```
+
+The authenticated browser smoke job compares the Classes page on its Linux
+runner. If those comparisons fail, download the **classes-visual** artifact
+from the same run. Review the desktop and mobile differences in both themes.
+Use the same import command with the reviewed `classes-*-actual.png` files
+and their adjacent `-expected.png` files.
 
 Review every changed PNG under `tests/e2e/__screenshots__/` before committing
 it. Do not update baselines with host-installed browsers because their font and
@@ -354,7 +370,7 @@ and separately scheduled checks retain their existing coverage.
 
 The **About Hubuum** page (`/about`) shows the frontend version and the connected
 server's reported version. Open it from the account menu, the navigation version,
-or **Go to…**. It is available to all signed-in users. Server discovery reads the
+or **Search anything…**. It is available to all signed-in users. Server discovery reads the
 running server's public `/api-doc/openapi.json` on the frontend server; it does
 not use admin metadata or the bundled API contract. If discovery fails, About
 still shows the frontend version and marks the server version unavailable.

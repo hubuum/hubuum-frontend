@@ -6,6 +6,19 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Preview related resources with Peek, compare objects, and filter or copy
+  values directly from inventory fields. Explore unusual properties, historical
+  snapshots, and paths through hidden graph nodes.
+
+### Changed
+
+- Compact object tables include column filters and a page size menu with a
+  server-limited maximum. Class pages link directly to field discovery,
+  computed fields, remote invocations, and audit history.
+- Improved sign-in, administrator approval dialogs, and configuration labels.
+
 ## [0.0.26] - 2026-12-12
 
 **Breaking server upgrade.** Upgrade to Hubuum Server v0.0.25 first. Stop API

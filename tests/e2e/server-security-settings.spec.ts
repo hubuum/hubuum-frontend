@@ -358,6 +358,45 @@ test("replacement values leave the form immediately and never appear in review o
 	).not.toContain("fixture-replacement-value");
 });
 
+for (const viewport of [
+	{ width: 1280, height: 600 },
+	{ width: 390, height: 360 },
+]) {
+	test(`activation approval stays in view after scrolling at ${viewport.width}×${viewport.height}`, async ({
+		page,
+	}) => {
+		await page.setViewportSize(viewport);
+		const { panel } = await mockSettings(page, { longName: true });
+		await panel.getByLabel("Enabled", { exact: true }).uncheck();
+		await panel.getByRole("button", { name: "Prepare candidate" }).click();
+		const review = panel.getByRole("button", { name: "Review activation" });
+		await review.scrollIntoViewIfNeeded();
+		const scrollY = await page.evaluate(() => window.scrollY);
+		expect(scrollY).toBeGreaterThan(0);
+		await review.click();
+
+		const dialog = page.getByRole("dialog", {
+			name: "Approve security activation",
+		});
+		const password = dialog.getByLabel("Local administrator password");
+		const approve = dialog.getByRole("button", {
+			name: "Approve and activate",
+		});
+		await expect(password).toBeFocused();
+		await expect(dialog).toBeInViewport({ ratio: 0.99 });
+		await expect(password).toBeInViewport({ ratio: 0.99 });
+		await page.keyboard.press("Tab");
+		await expect(approve).toBeFocused();
+		await expect(approve).toBeInViewport({ ratio: 0.99 });
+		await expect(
+			dialog.getByRole("button", { name: "Close dialog" }),
+		).toBeInViewport({ ratio: 0.99 });
+		expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+		await page.keyboard.press("Escape");
+		await expect(review).toBeFocused();
+	});
+}
+
 test("candidate activation asks for local approval once and never replays a failed mutation", async ({
 	page,
 }) => {
