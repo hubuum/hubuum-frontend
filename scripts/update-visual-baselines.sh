@@ -3,24 +3,32 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Import only explicitly reviewed login captures from the pinned CI job.
+# Import only explicitly reviewed captures from the matching CI job.
 if [[ "${1:-}" == "--from-ci" ]]; then
 	shift
-	BASELINES="${ROOT_DIR}/tests/e2e/__screenshots__/public-ui.spec.ts"
-	(( $# > 0 )) || { echo "Pass the reviewed login-*-actual.png paths" >&2; exit 1; }
+	BASELINES="${ROOT_DIR}/tests/e2e/__screenshots__"
+	(( $# > 0 )) || { echo "Pass the reviewed *-actual.png paths" >&2; exit 1; }
+	destinations=()
 	# Validate the whole batch before replacing any baseline.
 	for actual in "$@"; do
 		name="${actual##*/}"
-		if [[ "$name" != login-*-actual.png || ! -f "$actual" ]] ||
-			! cmp -s "$BASELINES/${name%-actual.png}.png" "${actual%-actual.png}-expected.png" ||
+		case "$name" in
+			login-*-actual.png) suite=public-ui.spec.ts ;;
+			classes-*-actual.png) suite=workspace-quality.spec.ts ;;
+			*) echo "Unsupported visual capture: $name" >&2; exit 1 ;;
+		esac
+		baseline="$BASELINES/$suite/${name%-actual.png}.png"
+		if [[ ! -f "$actual" ]] ||
+			! cmp -s "$baseline" "${actual%-actual.png}-expected.png" ||
 			! file -b -- "$actual" | grep -q '^PNG image data'; then
 			echo "Invalid capture or stale expected image for $actual" >&2
 			exit 1
 		fi
+		destinations+=("$baseline")
 	done
-	for actual in "$@"; do
-		name="${actual##*/}"
-		cp -- "$actual" "$BASELINES/${name%-actual.png}.png"
+	for baseline in "${destinations[@]}"; do
+		cp -- "$1" "$baseline"
+		shift
 	done
 	exit 0
 fi

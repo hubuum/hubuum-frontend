@@ -280,6 +280,7 @@ test.describe("server event administration", () => {
 				),
 			)
 			.toBe(true);
+		await page.getByText("Actor, time and relations", { exact: true }).click();
 		await page
 			.getByRole("checkbox", {
 				name: "Include direct relation activity",
