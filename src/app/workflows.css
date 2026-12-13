@@ -23,7 +23,7 @@ html[data-design-variant] .content .advanced-search > form.card {
 	min-width: 0;
 }
 .workflow-bar :is(h1, h2),
-.workflow-page > h2 {
+:is(.workflow-page, .export-workspace) > h2 {
 	font-size: 1.35rem;
 	margin: 0;
 	overflow-wrap: anywhere;

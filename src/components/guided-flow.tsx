@@ -10,7 +10,7 @@ import {
 export type GuidedFlowStep<StepId extends string> = {
 	disabledHint?: string;
 	enabled?: boolean;
-	hint: string;
+	hint?: string;
 	id: StepId;
 	label: string;
 };
@@ -82,6 +82,9 @@ export function GuidedFlowTabs<StepId extends string>({
 		>
 			{steps.map((step, index) => {
 				const enabled = step.enabled !== false;
+				const hint = enabled
+					? step.hint
+					: (step.disabledHint ?? "Complete the previous step");
 				const descriptionId = `${idPrefix}-tab-${step.id}-description`;
 				return (
 					<button
@@ -91,7 +94,7 @@ export function GuidedFlowTabs<StepId extends string>({
 						role="tab"
 						aria-selected={activeStep === step.id}
 						aria-controls={`${idPrefix}-panel-${step.id}`}
-						aria-describedby={descriptionId}
+						aria-describedby={hint ? descriptionId : undefined}
 						tabIndex={activeStep === step.id ? 0 : -1}
 						className={activeStep === step.id ? "is-active" : ""}
 						disabled={!ready || !enabled}
@@ -102,11 +105,7 @@ export function GuidedFlowTabs<StepId extends string>({
 							{numbered ? `${index + 1}. ` : ""}
 							{step.label}
 						</span>
-						<small id={descriptionId}>
-							{enabled
-								? step.hint
-								: (step.disabledHint ?? "Complete the previous step")}
-						</small>
+						{hint ? <small id={descriptionId}>{hint}</small> : null}
 					</button>
 				);
 			})}

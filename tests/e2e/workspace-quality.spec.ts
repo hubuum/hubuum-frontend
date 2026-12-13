@@ -410,6 +410,48 @@ test.describe("workspace quality", () => {
 		);
 	});
 
+	test("Exports keeps its view tabs below the title and supports keyboard navigation", async ({
+		page,
+	}) => {
+		await page.route(`**${prefix}/export-templates*`, (route) =>
+			route.fulfill({ json: [] }),
+		);
+		await page.route(`**${prefix}/tasks?*`, (route) =>
+			route.fulfill({ json: [] }),
+		);
+		await page.goto("/exports?view=history");
+		const title = page.getByRole("heading", { name: "Exports", exact: true });
+		const tabs = page.getByRole("tablist", { name: "Export workspace" });
+		const history = tabs.getByRole("tab", { name: /History/ });
+		await expect(history).toBeEnabled();
+		await expect(page.getByRole("tabpanel", { name: /History/ })).toBeVisible();
+		await page.evaluate(() => document.fonts.ready);
+		for (const width of [1280, 390, 320]) {
+			await page.setViewportSize({ width, height: 800 });
+			const titleBottom = await title.evaluate(
+				(el) => el.getBoundingClientRect().bottom,
+			);
+			const positions = await tabs
+				.getByRole("tab")
+				.evaluateAll((buttons) =>
+					buttons.map((button) => button.getBoundingClientRect().top),
+				);
+			expect(positions).toHaveLength(4);
+			expect(new Set(positions).size).toBe(1);
+			expect(positions[0]).toBeGreaterThanOrEqual(titleBottom);
+			expect(
+				await tabs.evaluate((el) => el.scrollWidth <= el.clientWidth),
+			).toBe(true);
+		}
+		await history.press("ArrowLeft");
+		const templates = tabs.getByRole("tab", { name: /Templates/ });
+		await expect(templates).toBeFocused();
+		await expect(page).toHaveURL(/view=templates/);
+		await templates.press("End");
+		await expect(history).toBeFocused();
+		await expect(page).toHaveURL(/view=history/);
+	});
+
 	test("relation views follow URL changes and Back instead of stale initial state", async ({
 		page,
 	}) => {

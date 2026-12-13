@@ -456,6 +456,29 @@ html[data-design-variant] .content .card.activity-card {
 	}
 }
 
+.export-workspace-tabs {
+	display: flex;
+	gap: 0.25rem;
+	padding: 0.25rem;
+}
+.export-workspace-tabs button {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	min-height: 2.35rem;
+	padding: 0.3rem 0.5rem;
+	font-size: 0.875rem;
+}
+@media (max-width: 480px) {
+	.export-workspace-tabs button {
+		flex-basis: auto;
+		padding-inline: 0.2rem;
+		font-size: 0.8rem;
+	}
+}
+
 html[data-design-variant]
 	.content
 	.export-workspace-panel

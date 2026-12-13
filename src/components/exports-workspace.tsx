@@ -8,16 +8,11 @@ import {
 } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-	type FormEvent,
-	type KeyboardEvent,
-	useEffect,
-	useMemo,
-	useState,
-} from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { EmptyState } from "@/components/empty-state";
+import { GuidedFlowPanel, GuidedFlowTabs } from "@/components/guided-flow";
 import { IncludeRows } from "@/components/include-rows";
 import {
 	ObjectServerFilterMenu,
@@ -136,12 +131,6 @@ type ReportResultView = {
 
 const PREVIEW_BYTE_LIMIT = 64 * 1024;
 const FULL_COPY_BYTE_LIMIT = 1024 * 1024;
-const EXPORT_WORKSPACE_VIEWS = [
-	"run",
-	"one-off",
-	"templates",
-	"history",
-] as const;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -768,34 +757,6 @@ export function ExportsWorkspace() {
 		}
 	}
 
-	function handleWorkspaceTabKeyDown(
-		event: KeyboardEvent<HTMLButtonElement>,
-		view: ExportWorkspaceView,
-	) {
-		const currentIndex = EXPORT_WORKSPACE_VIEWS.indexOf(view);
-		let nextIndex: number | null = null;
-		if (event.key === "ArrowRight") {
-			nextIndex = (currentIndex + 1) % EXPORT_WORKSPACE_VIEWS.length;
-		} else if (event.key === "ArrowLeft") {
-			nextIndex =
-				(currentIndex - 1 + EXPORT_WORKSPACE_VIEWS.length) %
-				EXPORT_WORKSPACE_VIEWS.length;
-		} else if (event.key === "Home") {
-			nextIndex = 0;
-		} else if (event.key === "End") {
-			nextIndex = EXPORT_WORKSPACE_VIEWS.length - 1;
-		}
-
-		if (nextIndex === null) return;
-		event.preventDefault();
-		const nextView = EXPORT_WORKSPACE_VIEWS[nextIndex];
-		setActiveView(nextView);
-		window.setTimeout(
-			() => document.getElementById(`export-tab-${nextView}`)?.focus(),
-			0,
-		);
-	}
-
 	const collectionOptions = collectionsQuery.data ?? [];
 	const collectionHierarchy = useMemo(
 		() => buildCollectionHierarchy(collectionOptions),
@@ -840,77 +801,32 @@ export function ExportsWorkspace() {
 					onClose={() => setDefaultQueryTemplate(null)}
 				/>
 			) : null}
-			<header className="export-page-header">
-				<h2>Exports</h2>
-				<div
-					className="export-workspace-tabs"
-					role="tablist"
-					aria-label="Export workspace"
-				>
-					<button
-						type="button"
-						id="export-tab-run"
-						role="tab"
-						aria-selected={activeView === "run"}
-						aria-controls="export-panel-run"
-						tabIndex={activeView === "run" ? 0 : -1}
-						className={activeView === "run" ? "is-active" : ""}
-						onClick={() => setActiveView("run")}
-						onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "run")}
-					>
-						<span>Reports</span>
-					</button>
-					<button
-						type="button"
-						id="export-tab-one-off"
-						role="tab"
-						aria-selected={activeView === "one-off"}
-						aria-controls="export-panel-one-off"
-						tabIndex={activeView === "one-off" ? 0 : -1}
-						className={activeView === "one-off" ? "is-active" : ""}
-						onClick={() => setActiveView("one-off")}
-						onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "one-off")}
-					>
-						<span>One-off</span>
-					</button>
-					<button
-						type="button"
-						id="export-tab-templates"
-						role="tab"
-						aria-selected={activeView === "templates"}
-						aria-controls="export-panel-templates"
-						tabIndex={activeView === "templates" ? 0 : -1}
-						className={activeView === "templates" ? "is-active" : ""}
-						onClick={() => setActiveView("templates")}
-						onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "templates")}
-					>
-						<span>Templates</span>
-						<small>{templates.length} saved</small>
-					</button>
-					<button
-						type="button"
-						id="export-tab-history"
-						role="tab"
-						aria-selected={activeView === "history"}
-						aria-controls="export-panel-history"
-						tabIndex={activeView === "history" ? 0 : -1}
-						className={activeView === "history" ? "is-active" : ""}
-						onClick={() => setActiveView("history")}
-						onKeyDown={(event) => handleWorkspaceTabKeyDown(event, "history")}
-					>
-						<span>History</span>
-						<small>{reportRuns.length} recent</small>
-					</button>
-				</div>
-			</header>
+			<h2>Exports</h2>
+			<GuidedFlowTabs<ExportWorkspaceView>
+				idPrefix="export"
+				ariaLabel="Export workspace"
+				className="export-workspace-tabs"
+				numbered={false}
+				activeStep={activeView}
+				onChange={setActiveView}
+				steps={[
+					{ id: "run", label: "Reports" },
+					{ id: "one-off", label: "One-off" },
+					{
+						id: "templates",
+						label: "Templates",
+						hint: `${templates.length} saved`,
+					},
+					{
+						id: "history",
+						label: "History",
+						hint: `${reportRuns.length} recent`,
+					},
+				]}
+			/>
 			<div className="export-workspace-panel">
 				{activeView === "templates" ? (
-					<section
-						id="export-panel-templates"
-						className="stack"
-						role="tabpanel"
-						aria-labelledby="export-tab-templates"
-					>
+					<GuidedFlowPanel idPrefix="export" stepId="templates">
 						<article className="card stack panel-card">
 							<div className="panel-header">
 								<div className="stack action-card-header">
@@ -1064,16 +980,11 @@ export function ExportsWorkspace() {
 								</button>
 							) : null}
 						</article>
-					</section>
+					</GuidedFlowPanel>
 				) : null}
 
 				{activeView !== "templates" ? (
-					<section
-						id={`export-panel-${activeView}`}
-						className="stack"
-						role="tabpanel"
-						aria-labelledby={`export-tab-${activeView}`}
-					>
+					<GuidedFlowPanel idPrefix="export" stepId={activeView}>
 						{activeView === "run" || activeView === "one-off" ? (
 							<article className="card stack panel-card">
 								<div className="panel-header">
@@ -2025,7 +1936,7 @@ export function ExportsWorkspace() {
 								) : null}
 							</article>
 						) : null}
-					</section>
+					</GuidedFlowPanel>
 				) : null}
 			</div>
 		</section>
