@@ -695,6 +695,61 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#explore-without-leaving-a-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Explore without leaving a table
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#investigate-values-and-compare-objects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Investigate values and compare objects
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#save-and-resume-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Save and resume work
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#find-a-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Find a path
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-workspace-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Other workspace controls
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#search-catalogs-and-streaming" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1626,6 +1681,61 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#explore-without-leaving-a-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Explore without leaving a table
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#investigate-values-and-compare-objects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Investigate values and compare objects
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#save-and-resume-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Save and resume work
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#find-a-path" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Find a path
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other-workspace-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Other workspace controls
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#search-catalogs-and-streaming" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1879,10 +1989,14 @@ trying again. Imports retain their idempotency key through both BFF paths.</p>
 filter tracked or locked entries, release one scope, or clear all tracked limits.
 Clearing all applies beyond the current filter. The effective configuration is
 read-only.</p>
-<p>The same page inspects settings for any principal and effective collection
-permissions for a selected principal or group, including the source collection,
-group, and inheritance depth. Settings support replacement, JSON Merge Patch,
-JSON Patch, and reset. Edits use the loaded revision; a conflict retains the draft
+<p>In <strong>Principal settings</strong>, search for a user or service account by name.
+Use <code>scope/name</code> to distinguish identical names, or type <code>scope/</code> to browse
+that identity scope. Select a match and choose <strong>Inspect settings</strong>.
+In <strong>Effective permissions</strong>, select a collection by name, then choose a
+principal or group the same way. You can also enter an ID directly in any
+of these fields. The results show the source collection, group and inheritance
+depth. Settings support replacement, JSON Merge Patch, JSON Patch, and reset.
+Edits use the loaded revision. A conflict retains the draft
 so the administrator can reload and reconcile it.</p>
 <p>User details also expose settings, direct permissions, <strong>Revoke all tokens</strong>, and
 <strong>Anonymize user</strong>. Anonymization permanently removes personal information and
@@ -1971,44 +2085,122 @@ fails or is denied. A connection peer may identify the frontend or another
 proxy; the view does not infer the browser's original address. Activity errors
 can be retried without closing the token's scope and lifecycle details.</p>
 <h2 id="workspace-navigation-and-resource-selection">Workspace navigation and resource selection<a class="headerlink" href="#workspace-navigation-and-resource-selection" title="Permanent link">&para;</a></h2>
-<p>Use <strong>Go to…</strong> or <strong>Ctrl/Cmd+K</strong> to find a workspace destination, an accessible
-resource, or the current page's create action. The desktop control shows its shortcut;
-the empty workspace search shows <strong>Type / to search</strong> until focused. Press <strong>/</strong>
-outside a text field to focus workspace search or open it on a smaller screen.
-Destinations and pins appear immediately. After a short typing pause, both search
-controls stream up to five matches per resource type, with IDs and class/collection
-context. Pinned resources appear only once. Typing never navigates automatically.
-Use the arrow keys to choose a result, then <strong>Enter</strong> to open it directly. Incoming
-batches preserve result order and keyboard focus. <strong>Enter</strong> in the input opens the
-first matching destination/action or the first completed resource result. If pressed
-before resources finish loading, it waits: one match with no further pages opens
-directly; otherwise it opens the full search. A visible result can be selected
-explicitly before the stream finishes.</p>
-<p><strong>Show all results</strong> opens the full search workspace. Workspace search preserves
-the current search catalogs and data/schema options. Changing the query, leaving
-the suggestions, or pressing <strong>Escape</strong> cancels pending navigation and the old
-lookup. Interrupted searches retain received results and offer an explicit retry.</p>
+<p>Open <strong>Search anything…</strong> with <strong>Ctrl/Cmd+K</strong>, or press <strong>/</strong> outside a text
+field. The palette lists destinations, saved views, investigation trails, pins
+and the current page's create action. After a short typing pause, it streams up
+to five matches per resource type with IDs and class or collection context.</p>
+<p>Choose a result with the arrow keys and press <strong>Enter</strong>. Typing alone never
+navigates. Incoming results preserve focus. Enter in the input opens a matching
+action or destination first. If the resource search is still running, Enter
+waits for completion. A single resource match opens directly. Multiple matches,
+additional pages or no matches open the full search.</p>
+<p><strong>Show all results</strong> opens Search and preserves any active search catalogs and
+data or schema options. Changing the query or pressing <strong>Escape</strong> cancels a
+pending lookup. Interrupted searches retain received results and offer a retry.</p>
 <p>Up to three pinned destinations also appear as direct links below the toolbar.
 Data-menu destination links and shortcut
 expansion buttons are separate controls. Mobile navigation traps keyboard focus
 while open and returns it to its trigger when closed.</p>
-<p>The Objects class picker searches all accessible classes, loads more options
+<p>In Classes and Collections, select <strong>+</strong> beside the count to create a new entry.
+When a total is available the count shows loaded rows over total rows. Otherwise
+it shows only the number loaded.</p>
+<p>In Objects, select the class name to switch classes. The numbers show rows
+visible on this page and the total server count. Select the count to change
+the page size. <strong>MAX</strong> uses the server's per-page limit, shown in parentheses.
+Changing the size returns to the first page and keeps your filters. Select
+<strong>+</strong> to add an object in the selected class.</p>
+<p>The class picker searches all accessible classes, loads more options
 with cursor pagination, and resolves selected IDs independently of the first
 option page. Options include IDs and collection context to distinguish duplicate
 names. Collection lookups fetch matching resources on demand and retain exact
 ID entry. Supporting class and collection lists follow every cursor instead of
 stopping at 250 entries. Lookup popovers stay within the viewport when opened or
 resized.</p>
-<p><strong>Find on this page</strong> filters only the loaded rows. Classes and Collections also
-provide <strong>Search all</strong> links to the full resource search. While a table changes
-page, the previous rows remain visible with an updating indicator and disabled
-row actions; pagination and sort changes preserve the scroll position. Arrow and
-Enter shortcuts operate only within the focused table and preserve native form,
-button, and link behavior.</p>
+<p>In a <strong>Name or ID</strong> field, type part of a name and choose a result with
+the mouse or the arrow keys and Enter. The field shows your selection and
+the form uses its numeric ID. You can also enter the ID directly. For users,
+service accounts and groups, use <code>scope/name</code> to narrow the search. Editing
+a selection clears its ID until you choose another match or enter an ID.</p>
+<p><strong>Find</strong> searches the current page and keeps your place. Use the workspace
+search for the full catalog. On Objects, <strong>Server filters</strong> queries the
+whole class. When Find has no matches and other pages are available, choose
+<strong>Clear Find and open server filters</strong>. This starts a Name filter with your
+text. Check the field and operator before choosing <strong>Add filter</strong>. Select a
+filter above the table to remove it. The toolbar
+wraps automatically on smaller screens.
+While a table changes page, the previous rows stay visible and actions on
+those rows are disabled. Pagination and sort changes preserve scroll position.
+Use <strong>Dense</strong> in Appearance to fit more inventory on screen. On phones, Classes
+and Collections open as cards. <strong>Full table</strong> restores the scrollable grid.</p>
+<h3 id="explore-without-leaving-a-table">Explore without leaving a table<a class="headerlink" href="#explore-without-leaving-a-table" title="Permanent link">&para;</a></h3>
+<p>Use the eye button or focus a row with the arrow keys and press <strong>Space</strong>.
+While the preview is open, the arrow keys step through the loaded rows.
+Select the class or collection name beside the object revision to preview it.
+Follow a connection, choose a previous step to branch, or use <strong>Back</strong>.
+<strong>Escape</strong> returns to the table. On a phone, drag the sheet up to expand it
+or down to dismiss it. <strong>Save trail</strong> and <strong>Copy link</strong> keep the last 32
+steps as resource IDs and the selected instant, if any.</p>
+<p>Choose <strong>Browse at a point in time</strong> and enter a local date and time, or use
+<strong>Browse at this time</strong> on a class or object history snapshot. The
+preview stays read-only as you follow retained relationships, class members
+and parent resources. <strong>Compare with today</strong> fetches the live resource for
+comparison. <strong>Return to live</strong> switches back. An unavailable snapshot or
+relationship can mean missing history or insufficient access. Historical
+collection membership is unavailable. Closing the preview returns to the
+live workspace.</p>
+<h3 id="investigate-values-and-compare-objects">Investigate values and compare objects<a class="headerlink" href="#investigate-values-and-compare-objects" title="Permanent link">&para;</a></h3>
+<p>Select an object property to filter or exclude a value, group by a field,
+copy the value, or add a column. <strong>Filter to value</strong> and <strong>Exclude value</strong>
+match version strings exactly, so <code>8.10</code> stays distinct from <code>8.1</code>. Both
+actions skip objects where the version is missing or null. <strong>View change
+history</strong> shows values from up to 25 visible object versions. Available
+actions depend on the field and the server's query syntax.</p>
+<p>Select the funnel beside a data column’s sort arrows to see a distribution
+of visible rows. Choose a category or numeric range to filter the whole
+class. A filled funnel indicates an active server filter on that column.
+Decimal JSON values appear as individual choices because the server accepts
+only integer bounds for numeric JSON ranges. A preview opened from that
+table uses the same visible rows for distributions. Without a source
+table, distributions sample up to 100 accessible objects from the class.</p>
+<p>In Peek, the object name and <strong>What’s unusual?</strong> switch stay visible as
+you scroll. Turn on the switch to compare properties against a sample of
+up to 100 accessible objects in the same class. The list keeps unique
+values and marks fields missing only on this object. It skips values
+that repeat the name or description, including the short hostname and
+the address in a <code>hostname (address)</code> summary. Select a value
+to use its field actions, or turn the switch off to restore all properties.</p>
+<p>Select two to twelve objects on the current page and choose <strong>Compare</strong>.
+Set a reference object, toggle <strong>Differences only</strong>, or include volatile
+fields and direct connections. The comparison distinguishes missing values
+from null. It inspects up to 200 properties and eight levels per object,
+and up to 50 neighbors. Download the comparison with its current controls.
+The selection toolbar also lets you download just the checked rows.</p>
+<h3 id="save-and-resume-work">Save and resume work<a class="headerlink" href="#save-and-resume-work" title="Permanent link">&para;</a></h3>
+<p>In Objects, choose <strong>View</strong> then <strong>Save view</strong>. A view includes the class,
+columns, filters, sorting, grouping, measures and page size. It reopens on
+the first page. Personal fields require corresponding definitions in the
+viewer's account. <strong>Copy link</strong> includes filter values and column choices.
+Review them before sharing. Each recipient loads results with their own
+permissions.</p>
+<p>On Home, use <strong>Customize home</strong> to show or hide recent work, saved views
+and trails, and activity since your previous visit on this device.
+To review failed tasks, choose <strong>Task activity</strong> and then <strong>Open tasks</strong>.
+Pin a saved item for quick access. The resume links remember
+the most recent table and preview during the current workspace session.</p>
+<h3 id="find-a-path">Find a path<a class="headerlink" href="#find-a-path" title="Permanent link">&para;</a></h3>
+<p>Open a class or object graph, expand <strong>Pathfinder</strong> and choose two nodes.
+It highlights shortest paths in the loaded neighborhood, following direct
+edges in either direction. Focus on the matches, preview a node or save a
+route as a trail. If no path appears, check the graph limits and filters.
+A path outside the loaded neighborhood may still exist.</p>
+<h3 id="other-workspace-controls">Other workspace controls<a class="headerlink" href="#other-workspace-controls" title="Permanent link">&para;</a></h3>
 <p>JSON editor code loads when needed. Validation and document summaries wait for a
 short typing pause; formatting runs only when requested. Error notifications and
 notifications containing actions persist until dismissed. Ordinary notifications
 pause while hovered or focused.</p>
+<p>On <strong>Tasks</strong>, choose the scope and sort order, then open <strong>More filters</strong> for
+criteria such as status, time range and affected resources. Activity counts
+describe the current page.</p>
 <p>View URLs also preserve applied Audit filters and its page cursor, Exports tabs
 and template-library filters, and Relations view/filter/depth controls. Browser
 Back and Forward restore these controls from the URL. Shared client-side query
@@ -2019,7 +2211,8 @@ and anchors without requesting a new server-rendered page for each control edit.
 groups, and service accounts, with the fields and sorting supported by each
 catalog. Backend permissions still determine which catalogs and records are
 visible. Audit results open the existing event inspector; principal results link
-to their administration pages.</p>
+to their administration pages. Open <strong>Result settings</strong> to change sort order,
+page size or related-resource inspection.</p>
 <p>Enable <strong>Stream results</strong> in ordinary or advanced search to display discovery
 batches or individual structured results as they arrive. The page remains marked
 incomplete until the server sends completion. <strong>Cancel search</strong> stops the request;
@@ -2033,6 +2226,8 @@ into table columns. Candidate fields are discovered from the selected class
 schema when available, then augmented from the currently loaded object rows.
 Discovery is page-local and shallowly bounded, so it does not trigger an
 expensive full-dataset scan.</p>
+<p>Columns fit their headings and values by default. Drag the right edge of a
+heading to set a width on this device.</p>
 <p>Object creation stays scoped to the selected class. The default Data editor
 combines schema fields with fields observed in sampled class objects, preloads
 required schema fields, and offers raw JSON as an alternate synchronized tab.
@@ -2121,8 +2316,10 @@ object, nested JSON data, and computed fields.</p>
 visible connections. Object graphs exclude other objects in the root's class
 by default. Enable <strong>Include objects of the same class</strong> and select <strong>Load graph</strong>
 to include them. Exclusion happens on the server before the result bound is
-applied, and the root always remains visible. Paths may still pass through
-excluded objects, whose IDs appear in the shortest path.</p>
+applied, and the root always remains visible. Solid lines show direct relations.
+When a shortest path crosses hidden nodes, a dotted line connects the last
+visible node to the next visible node. Select the destination to see the hidden
+IDs in its path. Pathfinder and the direct relation count use only solid lines.</p>
 <p>Set a maximum depth (1–10) and related-node bound, then select <strong>Load graph</strong>.
 The default is up to 250 related nodes. Available limits follow the server's
 advertised maximum, up to the browser's 2,000-node bound. The root is included separately.
@@ -2225,6 +2422,8 @@ permissions change. System notification setup is described in the
 matching. ID mode follows one entity through renames. Name mode matches the exact
 name stored on each event, across IDs, including deleted and recreated entities.
 A rename is recorded under the new name, so it will not appear under the old name.
+Open <strong>Actor, time and relations</strong> in Audit to filter by actor, initiator or
+date, or include direct relation activity for an object or class ID.
 The global audit view preserves actor, action, date, and collection filters when
 switching modes; resource name searches span all visible collections. The mode
 and name are shareable in the URL. Select a name or ID in the global audit table
@@ -2411,9 +2610,12 @@ inside object keys are escaped:</p>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>metadata\.owner    -&gt; literal key { "metadata.owner": ... }
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>path\\.segment     -&gt; literal key { "path\\segment": ... }
 </code></pre></div>
-<p>On an object detail page, editable values in this flattened grid open a focused,
-type-aware control when clicked. Enter saves that field immediately; Escape
-closes the control without changing its value. Text, numbers, booleans, nulls,
+<p>On an object page, the links at the top jump to data fields, connections,
+computed values, remote invocations, and history. Fields are grouped by parent
+path. Search matches full paths and values, including items in collapsed arrays.
+Select a value for field actions, or use its pencil to open the type-aware
+editor. Enter saves that field immediately. Escape closes the editor without
+changing its value. Text, numbers, booleans, nulls,
 empty objects, and empty arrays retain their JSON types unless the user
 explicitly changes the type. Focused and data-only saves use guarded RFC 6902
 JSON Patch operations, so unrelated concurrent data edits compose and a stale
@@ -2424,13 +2626,15 @@ object data document directly, shows a structural change review, and turns
 data-only saves into granular guarded patch operations. Read-only users get a
 plain raw JSON view. Arrays are replaced atomically at their own path, and
 unusually large edits fall back to a guarded whole-document replacement.</p>
-<p>Directly editable values on object, class, and collection detail pages use the
-same whole-field edit target instead of a separate pencil or Edit control. This
-includes names, descriptions, collection selectors, schema validation, and JSON
-schema. Opening one focuses its editor immediately, and Escape restores the
-draft. Permission-gated hierarchy moves remain a separate collection operation.</p>
+<p>Select a name, description, collection selector, schema validation setting,
+or JSON schema directly to edit it on an object, class, or collection page.
+Opening one focuses its editor immediately, and Escape restores the draft.
+Permission-gated hierarchy moves remain a separate collection operation.</p>
 <h2 id="discover-fields-and-suggest-schemas">Discover fields and suggest schemas<a class="headerlink" href="#discover-fields-and-suggest-schemas" title="Permanent link">&para;</a></h2>
-<p>Open a class and use <strong>Discover fields</strong> to search object data, shared computed
+<p>The links at the top of a class jump to <strong>Discover fields</strong>, <strong>Computed fields</strong>,
+<strong>Remote invocations</strong>, and <strong>Audit and history</strong>. The field list scrolls within
+its panel so you can reach later sections even in classes with many fields.</p>
+<p>Use <strong>Discover fields</strong> to search object data, shared computed
 values, and personal computed values. Choose a sample limit of 1–250 and a depth
 of 0–32, then refresh. Object counts and value occurrences describe the authorized
 sample; repeated array items can contribute several occurrences. Truncation and
@@ -2526,10 +2730,10 @@ collection lists, lets users create collections under a parent, and supports
 moving non-root collections to another visible parent. The root collection
 cannot be moved or deleted, and collections with direct children must have those
 children moved or deleted before the collection can be deleted.</p>
-<p>Collection permission management distinguishes direct rows from effective
-permissions. Direct rows are editable on the collection detail page. Effective
-permissions include inherited grants from ancestor collections and are shown as
-read-only context for the current principal.</p>
+<p>On the collection page, expand <strong>Move collection</strong> to choose a new parent.
+<strong>Effective permissions</strong> shows your direct and inherited grants. Under
+<strong>Direct permissions</strong>, expand <strong>Edit permissions</strong> for a group to change its
+grants if you have access. Save or cancel changes for each group separately.</p>
 <p>Collection names are unique among siblings, not globally. UI selectors prefer
 path-aware labels where the API uses collection IDs. Import overrides still use
 the backend's name-based <code>CollectionKey</code>, so the frontend blocks existing

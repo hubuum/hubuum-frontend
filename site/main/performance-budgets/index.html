@@ -979,6 +979,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#observed-objects-startup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Observed Objects startup
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1371,6 +1382,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#observed-objects-startup" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Observed Objects startup
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#configuration" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1454,6 +1476,17 @@ It enforces three complementary limits:</p>
 <p>The CI step writes the largest chunks and route bundles to the GitHub Actions
 step summary. A failure identifies every asset or route over budget rather than
 stopping at the first violation.</p>
+<h2 id="observed-objects-startup">Observed Objects startup<a class="headerlink" href="#observed-objects-startup" title="Permanent link">&para;</a></h2>
+<p>The authenticated Playwright test <strong>Objects starts with one list read</strong> in
+<code>workspace-quality.spec.ts</code> reports the number of distinct Next.js scripts
+requested through the first visible row and their combined gzip size at level
+nine. It records the result in the test log and a performance annotation.
+The test also checks for duplicate list reads on the initial visit.</p>
+<p>To compare with the manifest budget, point <code>PLAYWRIGHT_BASE_URL</code> at a local
+production build backed by the disposable authenticated test stack. Use the
+same build for both measurements. Development builds include extra tooling.
+The runtime sample includes scripts loaded during startup that can be absent
+from the route manifest. It excludes later interactions such as opening Peek.</p>
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
 <p><code>performance-budgets.json</code> is deliberately small and reviewable:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>

@@ -1765,14 +1765,26 @@ administrator target switching, session isolation, and persistence across a
 Valkey restart and fresh processes. Docker or Podman
 is required; no live backend credentials are used. The wrapper removes only
 its own Valkey project and disables recordings containing the test setup key.</p>
-<p>Pixel comparisons run separately in CI so an intentional or accidental visual
-change does not hide the functional results. Both CI and baseline updates use
+<p>Public sign-in pixel comparisons run separately in CI so a visual change
+does not hide the functional results. Both CI and sign-in baseline updates use
 the same digest-pinned Playwright 1.66.0 Noble <code>linux/amd64</code> image, bundled
-Chromium, and the fixed <code>v0.0.0+visual</code> display version. Docker is required to
-refresh intentional baselines (Apple-silicon hosts run the image through Docker
-emulation):</p>
+Chromium, and the fixed <code>v0.0.0+visual</code> display version. To refresh intentional
+baselines locally, run the container with Docker (Apple-silicon hosts use
+emulation).</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>npm<span class="w"> </span>run<span class="w"> </span>test:e2e:update
 </code></pre></div>
+<p>Without local Docker, download the <strong>visual-regression</strong> artifact from the
+CI run for the change. Review each intended login capture and its diff, then
+pass the selected <code>-actual.png</code> paths to the update command. Keep each
+<code>-expected.png</code> alongside the capture. The command checks that each expected
+image matches the current baseline before importing any files.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>npm<span class="w"> </span>run<span class="w"> </span>test:e2e:update<span class="w"> </span>--<span class="w"> </span>--from-ci<span class="w"> </span>path/to/login-desktop-light-actual.png
+</code></pre></div>
+<p>The authenticated browser smoke job compares the Classes page on its Linux
+runner. If those comparisons fail, download the <strong>classes-visual</strong> artifact
+from the same run. Review the desktop and mobile differences in both themes.
+Use the same import command with the reviewed <code>classes-*-actual.png</code> files
+and their adjacent <code>-expected.png</code> files.</p>
 <p>Review every changed PNG under <code>tests/e2e/__screenshots__/</code> before committing
 it. Do not update baselines with host-installed browsers because their font and
 graphics stacks are not the supported baseline environment. The tablet
@@ -1781,7 +1793,7 @@ antialiasing; the other viewports retain the stricter 1% tolerance.</p>
 <p>Run login, session, logout, keyboard interaction, resource-picker, accessibility,
 and authenticated screenshot checks against disposable Hubuum Server and Valkey
 containers:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>npm<span class="w"> </span>run<span class="w"> </span>test:e2e:authenticated
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>npm<span class="w"> </span>run<span class="w"> </span>test:e2e:authenticated
 </code></pre></div>
 <p>The command resets the disposable <code>admin</code> password immediately before the test,
 keeps it only in the child-process environment, and removes the containers and
@@ -1789,9 +1801,9 @@ volumes afterward. Override the pinned compatibility image with
 <code>HUBUUM_AUTH_E2E_BACKEND_IMAGE</code> when testing another server build.</p>
 <p>The default test target is released Server <code>v0.0.20</code>. To focus on schemas and
 task cancellation:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>npm<span class="w"> </span>run<span class="w"> </span>test:credential-fixtures
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>npm<span class="w"> </span>run<span class="w"> </span>test:live-backend
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>npm<span class="w"> </span>run<span class="w"> </span>test:e2e:authenticated<span class="w"> </span>--<span class="w"> </span>--grep<span class="w"> </span><span class="s1">'schema workspace|task cancellation'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>npm<span class="w"> </span>run<span class="w"> </span>test:credential-fixtures
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>npm<span class="w"> </span>run<span class="w"> </span>test:live-backend
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a>npm<span class="w"> </span>run<span class="w"> </span>test:e2e:authenticated<span class="w"> </span>--<span class="w"> </span>--grep<span class="w"> </span><span class="s1">'schema workspace|task cancellation'</span>
 </code></pre></div>
 <p>The contract run requires schema evolution, saved diagnostics and HTML reports,
 task cancellation, per-kind deadlines, and backup format 10. Browser checks cover
@@ -1820,7 +1832,7 @@ disposable backend and an already running frontend. Set <code>PLAYWRIGHT_BASE_UR
 container's <code>hubuum-admin --reset-password admin</code> immediately before each run.
 Set <code>E2E_CREDENTIAL_APPROVALS=required</code> for Server <code>v0.0.16</code> or newer, or <code>legacy</code>
 for a server without it, then run:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>npx<span class="w"> </span>playwright<span class="w"> </span><span class="nb">test</span><span class="w"> </span>tests/e2e/credential-approvals-live.spec.ts<span class="w"> </span>--workers<span class="o">=</span><span class="m">1</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>npx<span class="w"> </span>playwright<span class="w"> </span><span class="nb">test</span><span class="w"> </span>tests/e2e/credential-approvals-live.spec.ts<span class="w"> </span>--workers<span class="o">=</span><span class="m">1</span>
 </code></pre></div>
 <p>These checks create credentials and imports. On a fully disposable stack only,
 <code>E2E_CREDENTIAL_RESTORE=1</code> also verifies backup, approved restore confirmation,
@@ -1829,9 +1841,9 @@ disable traces, screenshots, and video so secrets are not recorded in artifacts.
 <h2 id="use-another-valkey-port">Use another Valkey port<a class="headerlink" href="#use-another-valkey-port" title="Permanent link">&para;</a></h2>
 <p>If port 6379 is already occupied, start the dependency on another loopback port
 and update <code>.env.local</code> to match:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nv">VALKEY_DEV_PORT</span><span class="o">=</span><span class="m">6380</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>dev:deps
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nv">VALKEY_DEV_PORT</span><span class="o">=</span><span class="m">6380</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>dev:deps
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>VALKEY_URL=redis://127.0.0.1:6380/0
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>VALKEY_URL=redis://127.0.0.1:6380/0
 </code></pre></div>
 <h3 id="forward-server-compatibility">Forward server compatibility<a class="headerlink" href="#forward-server-compatibility" title="Permanent link">&para;</a></h3>
 <p>The live contract suite defaults to the pinned Server <code>0.0.20</code> contract. Set
@@ -1843,7 +1855,7 @@ retains its exact version check. Credential fixtures obtain approval only after
 request guards. Older servers need no approval endpoint.</p>
 <h2 id="security-audit-gate">Security audit gate<a class="headerlink" href="#security-audit-gate" title="Permanent link">&para;</a></h2>
 <p>Run a production-only dependency audit:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>npm<span class="w"> </span>run<span class="w"> </span>audit:prod
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>npm<span class="w"> </span>run<span class="w"> </span>audit:prod
 </code></pre></div>
 <p>This checks runtime dependencies only (<code>npm audit --omit=dev</code>), so lint/codegen dev-tool advisories do not block deploys.
 The CI workflow runs this gate together with lint, typecheck, unit tests,
@@ -1852,7 +1864,7 @@ Compose validation, and Helm validation.</p>
 <h2 id="live-backend-contract-tests">Live backend contract tests<a class="headerlink" href="#live-backend-contract-tests" title="Permanent link">&para;</a></h2>
 <p>Run the frontend's live backend contract suite against the latest published
 server image:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a>npm<span class="w"> </span>run<span class="w"> </span>test:live-backend
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>npm<span class="w"> </span>run<span class="w"> </span>test:live-backend
 </code></pre></div>
 <p>The script defaults to <code>ghcr.io/hubuum/hubuum-server:v0.0.20</code>, starts a
 disposable Hubuum server and Postgres database through Docker Compose, waits for
@@ -1877,7 +1889,7 @@ Restore confirmation is skipped when targeting an externally supplied backend UR
 <h2 id="openapi-generation">OpenAPI generation<a class="headerlink" href="#openapi-generation" title="Permanent link">&para;</a></h2>
 <p><code>openapi.json</code> is in repo root.</p>
 <p>Generate typed clients:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a>npm<span class="w"> </span>run<span class="w"> </span>gen:api
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>npm<span class="w"> </span>run<span class="w"> </span>gen:api
 </code></pre></div>
 <p>Generated output goes to <code>src/lib/api/generated</code>.
 The generator runs via <code>npx orval@8.53.0</code>, so network access is required when generating.</p>
@@ -1898,7 +1910,7 @@ and separately scheduled checks retain their existing coverage.</p>
 <h2 id="build-identity">Build identity<a class="headerlink" href="#build-identity" title="Permanent link">&para;</a></h2>
 <p>The <strong>About Hubuum</strong> page (<code>/about</code>) shows the frontend version and the connected
 server's reported version. Open it from the account menu, the navigation version,
-or <strong>Go to…</strong>. It is available to all signed-in users. Server discovery reads the
+or <strong>Search anything…</strong>. It is available to all signed-in users. Server discovery reads the
 running server's public <code>/api-doc/openapi.json</code> on the frontend server; it does
 not use admin metadata or the bundled API contract. If discovery fails, About
 still shows the frontend version and marks the server version unavailable.
@@ -1911,7 +1923,7 @@ changes append <code>-dirty</code>. Without a reachable release tag, Git reports
 ID. Without Git metadata, builds show the package version with <code>+unknown</code>.</p>
 <p><code>NEXT_PUBLIC_APP_VERSION</code> can override the build identity. Container contexts
 exclude <code>.git</code>, so pass the identity from the host checkout:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>docker<span class="w"> </span>build<span class="w"> </span>--build-arg<span class="w"> </span><span class="nv">APP_VERSION</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>node<span class="w"> </span>scripts/print-application-version.mjs<span class="k">)</span><span class="s2">"</span><span class="w"> </span>.
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a>docker<span class="w"> </span>build<span class="w"> </span>--build-arg<span class="w"> </span><span class="nv">APP_VERSION</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>node<span class="w"> </span>scripts/print-application-version.mjs<span class="k">)</span><span class="s2">"</span><span class="w"> </span>.
 </code></pre></div>
 <p>CI fetches release tags and history before resolving this value. Release images
 continue to embed their exact release tag. The version is fixed at build time.</p>
