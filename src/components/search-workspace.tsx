@@ -781,7 +781,11 @@ export function SearchWorkspace() {
 			);
 
 		return (
-			<section key={group} className="card search-section">
+			<section
+				key={group}
+				id={`matches-${group}`}
+				className="card search-section"
+			>
 				<div className="search-section-header">
 					<div className="search-section-heading">
 						<h2>
@@ -828,6 +832,42 @@ export function SearchWorkspace() {
 	function renderControls() {
 		return (
 			<div className="card search-toolbar">
+				<div className="workflow-bar">
+					<form
+						className="workbench-search"
+						onSubmit={(event) => {
+							event.preventDefault();
+							const term = normalizeSearchTerm(
+								String(new FormData(event.currentTarget).get("q") ?? ""),
+							);
+							const params = new URLSearchParams(searchParams);
+							if (term) params.set("q", term);
+							else params.delete("q");
+							router.push(params.size ? `${pathname}?${params}` : pathname);
+						}}
+					>
+						<input
+							key={searchQuery}
+							type="search"
+							name="q"
+							aria-label="Search inventory"
+							defaultValue={searchQuery}
+							placeholder="Search collections, classes and objects"
+						/>
+						<button type="submit">Run search</button>
+					</form>
+					{searchQueryResult.data && selectedGroups.length > 1 && (
+						<nav className="action-row" aria-label="Jump to matches">
+							{SEARCH_GROUPS.filter(({ group }) =>
+								selectedGroups.includes(group),
+							).map(({ group, label }) => (
+								<a className="link-chip" key={group} href={`#matches-${group}`}>
+									{label} · {mergedResults[group].length}
+								</a>
+							))}
+						</nav>
+					)}
+				</div>
 				<div className="search-toolbar-row">
 					<span className="search-toolbar-title">Search scope</span>
 					<label className="search-toggle">
@@ -887,9 +927,6 @@ export function SearchWorkspace() {
 					<Link className="link-chip" href="/search/advanced">
 						Advanced search
 					</Link>
-					<p className="muted search-summary">
-						Use the top bar to search across collections, classes, and objects.
-					</p>
 				</header>
 
 				{renderControls()}
@@ -906,9 +943,7 @@ export function SearchWorkspace() {
 				</Link>
 				<p className="muted search-summary">
 					{totalLoadedResults} loaded across {selectedGroups.length} kind
-					{selectedGroups.length === 1 ? "" : "s"}. Up to{" "}
-					{DEFAULT_UNIFIED_SEARCH_LIMIT} results are requested per kind on each
-					fetch.
+					{selectedGroups.length === 1 ? "" : "s"}
 				</p>
 			</header>
 

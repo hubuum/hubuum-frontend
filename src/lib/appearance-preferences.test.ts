@@ -51,8 +51,16 @@ describe("appearance preferences", () => {
 		expect(getAccentContrast("#777777")).toBe("#050608");
 	});
 
-	it("maps the four complete themes to stable legacy storage accents", () => {
+	it("maps all themes to stable storage accents and defaults new accounts to Cobalt", () => {
+		expect(resolveAtmospherePreset(null, null)).toBe("cobalt");
+		for (const { value, accent } of ATMOSPHERE_OPTIONS) {
+			expect(resolveAtmospherePreset(accent)).toBe(value);
+			expect(getAtmosphereAccent(value)).toBe(accent);
+		}
 		expect(ATMOSPHERE_OPTIONS.map((option) => option.accent)).toEqual([
+			"cobalt",
+			"ember",
+			"canopy",
 			"rose",
 			"amber",
 			"blue",

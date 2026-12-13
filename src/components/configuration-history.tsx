@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { JsonViewer } from "@/components/json-viewer";
@@ -92,7 +93,7 @@ export function ConfigurationHistory({
 	});
 	const rows = history.data?.pages.flatMap((page) => page.items) ?? [];
 	return (
-		<section className="card stack" aria-label="Saved history">
+		<section className="card stack saved-history" aria-label="Saved history">
 			<header className="stack action-card-header">
 				<h3>Saved history</h3>
 				<p className="muted">
@@ -155,66 +156,83 @@ export function ConfigurationHistory({
 			{at && snapshot.isError ? (
 				<p role="alert">{snapshot.error.message}</p>
 			) : null}
-			{at && snapshot.isSuccess ? (
-				<section className="stack" aria-label="Historical snapshot">
-					<h4>State at {at}</h4>
-					{snapshot.data ? (
-						<Snapshot record={snapshot.data} />
-					) : (
-						<p>
-							No accessible snapshot existed at this time. The resource may not
-							yet have existed, may have been deleted, or may be inaccessible.
-						</p>
-					)}
-				</section>
-			) : null}
-			<div className="action-row">
-				<h4>Recorded versions</h4>
-				<button
-					type="button"
-					className="secondary"
-					disabled={history.isFetching}
-					onClick={() => void history.refetch()}
-				>
-					Reload history
-				</button>
-			</div>
-			{history.isPending ? <p role="status">Loading saved versions…</p> : null}
-			{history.isError ? <p role="alert">{history.error.message}</p> : null}
-			{history.isSuccess && !rows.length ? (
-				<p>No saved history is available.</p>
-			) : null}
-			<div className="history-entry-list">
-				{rows.map((record) => (
-					<div className="stack" key={record.history_id}>
-						<Snapshot record={record} />
-						<div>
-							<button
-								type="button"
-								className="secondary"
-								onClick={() => {
-									setDraft(record.valid_from);
-									setAt(record.valid_from);
-									setError(undefined);
-								}}
-							>
-								Inspect state at history #{record.history_id}
-							</button>
-						</div>
+			<div className="history-review">
+				{at && snapshot.isSuccess ? (
+					<section className="stack" aria-label="Historical snapshot">
+						<h4>State at {at}</h4>
+						{snapshot.data ? (
+							<Snapshot record={snapshot.data} />
+						) : (
+							<p>
+								No accessible snapshot existed at this time. The resource may
+								not yet have existed, may have been deleted, or may be
+								inaccessible.
+							</p>
+						)}
+					</section>
+				) : null}
+				<div className="stack">
+					<div className="action-row">
+						<h4>Recorded versions</h4>
+						<button
+							type="button"
+							className="secondary"
+							disabled={history.isFetching}
+							onClick={() => void history.refetch()}
+						>
+							Reload history
+						</button>
 					</div>
-				))}
+					{history.isPending ? (
+						<p role="status">Loading saved versions…</p>
+					) : null}
+					{history.isError ? <p role="alert">{history.error.message}</p> : null}
+					{history.isSuccess && !rows.length ? (
+						<p>No saved history is available.</p>
+					) : null}
+					<div className="history-entry-list">
+						{rows.map((record) => (
+							<div
+								className="stack"
+								key={record.history_id}
+								data-inspecting={at === record.valid_from || undefined}
+							>
+								<Snapshot record={record} />
+								<div>
+									<button
+										type="button"
+										className="secondary"
+										onClick={() => {
+											setDraft(record.valid_from);
+											setAt(record.valid_from);
+											setError(undefined);
+										}}
+									>
+										Inspect state at history #{record.history_id}
+									</button>
+								</div>
+							</div>
+						))}
+					</div>
+					{history.hasNextPage ? (
+						<button
+							type="button"
+							disabled={history.isFetchingNextPage}
+							onClick={() => void history.fetchNextPage()}
+						>
+							{history.isFetchingNextPage
+								? "Loading older versions…"
+								: "Load older versions"}
+						</button>
+					) : null}
+				</div>
+				{at && snapshot.isSuccess && (
+					<WorkbenchDivider
+						pane="history"
+						label="Resize snapshot and history"
+					/>
+				)}
 			</div>
-			{history.hasNextPage ? (
-				<button
-					type="button"
-					disabled={history.isFetchingNextPage}
-					onClick={() => void history.fetchNextPage()}
-				>
-					{history.isFetchingNextPage
-						? "Loading older versions…"
-						: "Load older versions"}
-				</button>
-			) : null}
 		</section>
 	);
 }

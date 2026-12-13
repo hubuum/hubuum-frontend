@@ -52,6 +52,26 @@ describe("user settings transport", () => {
 		);
 	});
 
+	it("reads confirmed layout writes and accepts responses without a snapshot", async () => {
+		const updates = {
+			[PORTABLE_USER_SETTING_KEYS.workbenchView("/tasks")]: '{"inspector":65}',
+		};
+		const snapshot = {
+			schemaVersion: USER_SETTINGS_SCHEMA_VERSION,
+			principalId: 7,
+			settings: updates,
+		};
+		vi.stubGlobal(
+			"fetch",
+			vi
+				.fn()
+				.mockResolvedValueOnce(Response.json(snapshot))
+				.mockResolvedValueOnce(new Response(null, { status: 204 })),
+		);
+		await expect(patchUserSettings(updates)).resolves.toEqual(snapshot);
+		await expect(patchUserSettings(updates)).resolves.toBeUndefined();
+	});
+
 	it("forwards lifecycle keepalive and preserves server error status", async () => {
 		const fetchMock = vi.fn().mockResolvedValue(
 			new Response(JSON.stringify({ message: "Unavailable" }), {

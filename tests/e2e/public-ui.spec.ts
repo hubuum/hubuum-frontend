@@ -460,54 +460,50 @@ test.describe("Stillwater design language", () => {
 		await expect(page).toHaveURL(/\/login$/);
 	});
 
-	test("four atmospheres produce eight complete, distinct palettes", async ({
+	test("seven atmospheres produce fourteen complete, distinct palettes", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1440, height: 1000 });
 		await prepareLogin(page, "light");
 
-		const atmosphere = await page.evaluate(() => {
-			const root = document.documentElement;
-			const specimen = document.createElement("header");
-			specimen.className = "topbar card";
-			document.body.append(specimen);
+		const palettes = await page.evaluate(
+			(presets) => {
+				const root = document.documentElement;
+				const specimen = document.createElement("header");
+				specimen.className = "topbar card";
+				document.body.append(specimen);
 
-			const read = (
-				theme: "light" | "dark",
-				preset: "sunset" | "golden-hour" | "clouds" | "forest",
-			) => {
-				root.dataset.theme = theme;
-				root.dataset.atmosphere = preset;
-				const rootStyle = getComputedStyle(root);
-				return {
-					accent: rootStyle.getPropertyValue("--accent").trim(),
-					background: rootStyle.getPropertyValue("--bg").trim(),
-					card: rootStyle.getPropertyValue("--card").trim(),
-					haze: rootStyle.getPropertyValue("--stillwater-haze").trim(),
-					ink: rootStyle.getPropertyValue("--ink").trim(),
-					surface: getComputedStyle(specimen).backgroundImage,
+				const read = (theme: "light" | "dark", preset: string) => {
+					root.dataset.theme = theme;
+					root.dataset.atmosphere = preset;
+					const rootStyle = getComputedStyle(root);
+					return {
+						accent: rootStyle.getPropertyValue("--accent").trim(),
+						background: rootStyle.getPropertyValue("--bg").trim(),
+						card: rootStyle.getPropertyValue("--card").trim(),
+						haze: rootStyle.getPropertyValue("--stillwater-haze").trim(),
+						ink: rootStyle.getPropertyValue("--ink").trim(),
+						navigation: rootStyle.getPropertyValue("--nav-bg").trim(),
+						surface: getComputedStyle(specimen).backgroundImage,
+					};
 				};
-			};
 
-			const result = {
-				darkClouds: read("dark", "clouds"),
-				darkForest: read("dark", "forest"),
-				darkGoldenHour: read("dark", "golden-hour"),
-				darkSunset: read("dark", "sunset"),
-				lightClouds: read("light", "clouds"),
-				lightForest: read("light", "forest"),
-				lightGoldenHour: read("light", "golden-hour"),
-				lightSunset: read("light", "sunset"),
-			};
-			specimen.remove();
-			return result;
-		});
+				const result = presets.flatMap((preset) => [
+					read("light", preset),
+					read("dark", preset),
+				]);
+				specimen.remove();
+				return result;
+			},
+			[...atmospheres, "cobalt", "ember", "canopy"],
+		);
 
+		for (const palette of palettes) {
+			expect(Object.values(palette)).not.toContain("");
+		}
 		expect(
-			new Set(
-				Object.values(atmosphere).map((palette) => JSON.stringify(palette)),
-			).size,
-		).toBe(8);
+			new Set(palettes.map((palette) => JSON.stringify(palette))).size,
+		).toBe(14);
 	});
 
 	test("all light-theme navigation labels keep readable contrast", async ({

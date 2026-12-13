@@ -459,7 +459,8 @@ html[data-atmosphere] {
 	--atmosphere-surface: var(--theme-atmosphere-surface);
 }
 
-html[data-atmosphere="sunset"] {
+/* The chooser scopes each palette to its own Workbench sample. */
+:is(html, svg)[data-atmosphere="sunset"] {
 	--theme-accent: #a84632;
 	--theme-accent-strong: #7e3022;
 	--theme-accent-hover: #923925;
@@ -520,7 +521,7 @@ html[data-atmosphere="sunset"] {
 	);
 }
 
-html[data-theme="dark"][data-atmosphere="sunset"] {
+:is(html, svg)[data-theme="dark"][data-atmosphere="sunset"] {
 	--theme-accent: #f0a086;
 	--theme-accent-strong: #ffc0aa;
 	--theme-accent-hover: #f8ad94;
@@ -580,7 +581,7 @@ html[data-theme="dark"][data-atmosphere="sunset"] {
 	);
 }
 
-html[data-atmosphere="golden-hour"] {
+:is(html, svg)[data-atmosphere="golden-hour"] {
 	--theme-accent: #8b5b1c;
 	--theme-accent-strong: #664010;
 	--theme-accent-hover: #774b13;
@@ -641,7 +642,7 @@ html[data-atmosphere="golden-hour"] {
 	);
 }
 
-html[data-theme="dark"][data-atmosphere="golden-hour"] {
+:is(html, svg)[data-theme="dark"][data-atmosphere="golden-hour"] {
 	--theme-accent: #e7b668;
 	--theme-accent-strong: #ffd494;
 	--theme-accent-hover: #f0c17b;
@@ -697,7 +698,7 @@ html[data-theme="dark"][data-atmosphere="golden-hour"] {
 	);
 }
 
-html[data-atmosphere="clouds"] {
+:is(html, svg)[data-atmosphere="clouds"] {
 	--theme-accent: #31599b;
 	--theme-accent-strong: #234276;
 	--theme-accent-hover: #294d87;
@@ -758,7 +759,7 @@ html[data-atmosphere="clouds"] {
 	);
 }
 
-html[data-theme="dark"][data-atmosphere="clouds"] {
+:is(html, svg)[data-theme="dark"][data-atmosphere="clouds"] {
 	--theme-accent: #8fb5ff;
 	--theme-accent-strong: #b6ceff;
 	--theme-accent-hover: #a1c1ff;
@@ -818,7 +819,7 @@ html[data-theme="dark"][data-atmosphere="clouds"] {
 	);
 }
 
-html[data-atmosphere="forest"] {
+:is(html, svg)[data-atmosphere="forest"] {
 	--theme-accent: #356a4c;
 	--theme-accent-strong: #244d38;
 	--theme-accent-hover: #2c5c43;
@@ -879,7 +880,7 @@ html[data-atmosphere="forest"] {
 	);
 }
 
-html[data-theme="dark"][data-atmosphere="forest"] {
+:is(html, svg)[data-theme="dark"][data-atmosphere="forest"] {
 	--theme-accent: #85c89f;
 	--theme-accent-strong: #a9dfbb;
 	--theme-accent-hover: #96d3ac;
@@ -10613,7 +10614,7 @@ tbody tr:hover {
 	*::before,
 	*::after {
 		scroll-behavior: auto;
-		transition-duration: 0.01ms;
+		transition-duration: 0s;
 	}
 }
 
@@ -10750,149 +10751,74 @@ fieldset.segmented-options {
 }
 
 .appearance-atmosphere-fieldset {
-	display: grid;
-	align-content: start;
-	gap: 0.7rem;
 	min-width: 0;
 	margin: 0;
-	padding: 1rem;
-	border: 1px solid var(--line);
-	border-radius: 14px;
-	background: color-mix(in oklab, var(--bg-highlight) 62%, transparent);
-}
-
-.appearance-atmosphere-fieldset legend {
-	padding-inline: 0.35rem;
-	color: var(--ink);
-	font-size: 0.82rem;
-	font-weight: 700;
-}
-
-.appearance-atmosphere-fieldset > .muted {
-	min-height: 2.5em;
-	font-size: 0.74rem;
+	padding: 0;
+	border: 0;
 }
 
 .atmosphere-options {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-	gap: 0.65rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+	gap: 0.75rem;
 }
 
 button.atmosphere-option {
 	display: grid;
-	grid-template-rows: auto 1fr;
-	align-items: stretch;
-	gap: 0.7rem;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-content: start;
+	gap: 0.55rem;
 	min-width: 0;
-	min-height: 12.5rem;
-	padding: 0.65rem;
+	padding: 0.75rem;
 	border: 1px solid var(--line);
-	border-radius: 13px;
-	background: color-mix(in oklab, var(--card) 84%, transparent);
+	background: var(--bg);
 	color: var(--ink);
 	text-align: left;
 }
 
 button.atmosphere-option:hover {
-	border-color: color-mix(in oklab, var(--secondary-accent) 42%, var(--line));
+	border-color: var(--accent);
 	background: var(--card);
 	filter: none;
 }
 
 button.atmosphere-option.is-selected {
-	border-color: var(--secondary-accent);
-	background: color-mix(
-		in oklab,
-		var(--secondary-accent-soft) 58%,
-		var(--card)
-	);
-	box-shadow: inset 0 0 0 1px
-		color-mix(in oklab, var(--secondary-accent) 14%, transparent);
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	box-shadow: inset 0 0 0 1px var(--accent);
 }
 
-.atmosphere-option-art {
-	display: block;
-	width: 100%;
-	aspect-ratio: 2.35 / 1;
-	overflow: hidden;
-	border: 1px solid color-mix(in oklab, #fff 18%, transparent);
-	border-radius: 9px;
-	box-shadow:
-		inset 0 0 0 1px color-mix(in oklab, #050608 12%, transparent),
-		0 4px 12px color-mix(in oklab, #050608 16%, transparent);
-}
-
-.atmosphere-option-art--sunset {
-	background:
-		radial-gradient(
-			circle at 74% 49%,
-			rgba(255, 198, 151, 0.9) 0 2%,
-			transparent 8%
-		),
-		linear-gradient(
-			180deg,
-			transparent 0 47%,
-			color-mix(in oklab, #d65d47 70%, #173554) 48% 58%,
-			#18324e 100%
-		),
-		linear-gradient(180deg, #35354d 0, #d95143 47%, #ed8b65 68%);
-}
-
-.atmosphere-option-art--golden-hour {
-	background:
-		linear-gradient(158deg, transparent 0 55%, #69594b 56% 67%, transparent 68%),
-		linear-gradient(166deg, transparent 0 63%, #3f4644 64% 76%, transparent 77%),
-		linear-gradient(180deg, #f7d7b5 0, #e8b575 55%, #554c43 100%);
-}
-
-.atmosphere-option-art--clouds {
-	background:
-		radial-gradient(ellipse at 18% 82%, #8eb6ff 0 14%, transparent 15%),
-		radial-gradient(ellipse at 48% 88%, #779de9 0 19%, transparent 20%),
-		radial-gradient(ellipse at 82% 78%, #a8c7ff 0 17%, transparent 18%),
-		linear-gradient(180deg, #173d91 0, #5687de 52%, #8eb3f2 100%);
-}
-
-.atmosphere-option-art--forest {
-	background:
-		linear-gradient(90deg, transparent 0 13%, #193326 14% 18%, transparent 19%),
-		linear-gradient(90deg, transparent 0 34%, #284934 35% 38%, transparent 39%),
-		linear-gradient(90deg, transparent 0 67%, #31543c 68% 71%, transparent 72%),
-		radial-gradient(ellipse at 68% 92%, #819584 0 18%, transparent 19%),
-		linear-gradient(180deg, #c2ccc3 0, #63786a 48%, #172a20 100%);
-}
-
-.atmosphere-option-copy {
-	display: grid;
-	align-content: start;
-	gap: 0.3rem;
-	min-width: 0;
-}
-
-.atmosphere-option-copy strong {
-	font-size: 0.88rem;
+.atmosphere-option-name {
+	display: flex;
+	align-items: center;
+	grid-column: 1 / -1;
+	gap: 0.5rem;
 	line-height: 1.2;
 }
 
-.atmosphere-option-copy small {
-	color: var(--muted);
-	font-size: 0.7rem;
-	font-weight: 520;
-	line-height: 1.28;
+.atmosphere-colors {
+	color: color-mix(in srgb, var(--muted) 75%, var(--ink));
+	font-size: 0.8rem;
+	font-weight: 500;
 }
 
-.atmosphere-option-meta {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
-	gap: 0.25rem 0.55rem;
-	margin-top: 0.25rem;
-	color: color-mix(in oklab, var(--muted) 82%, var(--secondary-accent));
-	font-size: 0.6rem;
-	font-weight: 650;
-	letter-spacing: 0.035em;
-	text-transform: uppercase;
+.atmosphere-check {
+	flex: none;
+	margin-inline-start: auto;
+}
+
+.atmosphere-preview {
+	display: grid;
+	gap: 0.35rem;
+	text-align: center;
+	font-size: 0.75rem;
+}
+
+.workbench-sample {
+	display: block;
+	width: 100%;
+	border-radius: 4px;
+	border: 1px solid var(--theme-line);
 }
 
 .object-column-menu-header > div:first-child {
@@ -11018,10 +10944,6 @@ button.atmosphere-option.is-selected {
 		grid-column: auto;
 	}
 
-	.atmosphere-options {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-
 	.table-scroll-hint {
 		display: block;
 	}
@@ -11050,15 +10972,6 @@ button.atmosphere-option.is-selected {
 
 	.account-section-link {
 		scroll-snap-align: start;
-	}
-
-	.atmosphere-options {
-		grid-template-columns: 1fr;
-	}
-
-	button.atmosphere-option {
-		grid-template-rows: auto;
-		min-height: 0;
 	}
 
 	.task-menu,
@@ -11735,6 +11648,7 @@ button.atmosphere-option.is-selected {
 }
 
 @media (prefers-reduced-motion: reduce) {
+	tbody tr,
 	a,
 	button,
 	input,

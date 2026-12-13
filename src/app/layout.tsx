@@ -16,6 +16,8 @@ import "./workspace-controls.css";
 import "./inventory.css";
 import "./resource-detail.css";
 import "./workflows.css";
+import "./workbench.css";
+import "./workbench-workflows.css";
 
 export const metadata: Metadata = {
 	title: {

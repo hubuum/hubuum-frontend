@@ -13,6 +13,8 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
+import { DetailSectionMode } from "@/components/workbench-sections";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { ClassSchemaStatus } from "@/components/class-schema-status";
 import { ComputedFieldsPanel } from "@/components/computed-fields-panel";
@@ -539,7 +541,7 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 	}
 
 	return (
-		<section className="stack resource-detail-page">
+		<section className="stack resource-detail-page" id="record-overview">
 			<header className="card resource-detail-header">
 				<div className="resource-detail-heading">
 					<div className="detail-title-line">
@@ -584,6 +586,7 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 				</div>
 				<nav aria-label="Class sections" className="resource-detail-nav">
 					<div>
+						<DetailSectionMode editing={hasActiveEdits} />
 						<a href="#class-field-discovery">Discover fields</a>
 						<a href="#computed-fields">Computed fields</a>
 						<a href="#remote-invocations">Remote invocations</a>
@@ -1004,6 +1007,10 @@ export function ClassDetail({ classId }: ClassDetailProps) {
 						</div>
 					) : null}
 				</section>
+				<WorkbenchDivider
+					label="Resize definition and relations"
+					rightRem={19}
+				/>
 			</div>
 
 			<FieldDiscoveryPanel classId={classId} />

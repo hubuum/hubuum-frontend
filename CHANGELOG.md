@@ -11,9 +11,18 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Preview related resources with Peek, compare objects, and filter or copy
   values directly from inventory fields. Explore unusual properties, historical
   snapshots, and paths through hidden graph nodes.
+- Resize Workbench panes by dragging a divider or using the keyboard. Each
+  view remembers your layout and pane sizes across devices.
+- Compare all seven themes in light and dark Workbench previews, including
+  the new Cobalt, Ember and Canopy palettes. Customize colors, headings,
+  corner radius and row shading in Appearance.
 
 ### Changed
 
+- Objects, Classes and Collections now open in Workbench by default. Choose
+  Ledger for inline details or Trail to follow connections between records.
+- Inspect tasks, imports, exports and audit events alongside the list.
+  On narrow screens, details open in a dialog.
 - Compact object tables include column filters and a page size menu with a
   server-limited maximum. Class pages link directly to field discovery,
   computed fields, remote invocations, and audit history.

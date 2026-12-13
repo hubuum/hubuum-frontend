@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 import { TableExportMenu } from "@/components/table-export-menu";
 import { TaskCancellation } from "@/components/task-cancellation";
 import { TaskDiscoveryDetails } from "@/components/task-discovery-details";
@@ -279,7 +280,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 	}
 
 	return (
-		<section className="stack">
+		<section className="stack task-record-page">
 			<header className="detail-identity">
 				<h2>{getTaskHeading(activeTask, taskId)}</h2>
 				<p className="muted">
@@ -499,120 +500,58 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 				) : null}
 			</article>
 
-			<TaskDiscoveryDetails task={activeTask} />
+			<div className="stack task-log">
+				<TaskDiscoveryDetails task={activeTask} />
 
-			<article className="card stack panel-card">
-				<div className="panel-header">
-					<div className="stack action-card-header">
-						<h3>Lifecycle events</h3>
-						<p className="muted">
-							Append-only task history from the generic task system.
-						</p>
-					</div>
-					<TableExportMenu
-						view={taskEventsExportView}
-						disabled={eventsQuery.isFetching}
-						compact
-					/>
-				</div>
-
-				{eventsQuery.isLoading ? (
-					<div className="muted">Loading events...</div>
-				) : null}
-				{eventsQuery.isError ? (
-					<div className="error-banner">
-						Failed to load events.{" "}
-						{eventsQuery.error instanceof Error
-							? eventsQuery.error.message
-							: "Unknown error"}
-					</div>
-				) : null}
-				{!eventsQuery.isLoading && (eventsQuery.data?.length ?? 0) === 0 ? (
-					<div className="empty-state">No task events available yet.</div>
-				) : null}
-				{eventsQuery.data?.length ? (
-					<div className="table-wrap">
-						<table>
-							<thead>
-								<tr>
-									<th>Time</th>
-									<th>Event</th>
-									<th>Message</th>
-									<th>Actor</th>
-									<th>Initiator</th>
-								</tr>
-							</thead>
-							<tbody>
-								{taskEvents.map((event) => (
-									<tr key={event.id}>
-										<td>{formatTimestamp(event.created_at)}</td>
-										<td>{event.event_type}</td>
-										<td>{event.message}</td>
-										<td>{formatEventActor(event)}</td>
-										<td>{formatEventInitiator(event)}</td>
-									</tr>
-								))}
-							</tbody>
-						</table>
-					</div>
-				) : null}
-			</article>
-
-			{isImportTask ? (
 				<article className="card stack panel-card">
 					<div className="panel-header">
 						<div className="stack action-card-header">
-							<h3>Import results</h3>
+							<h3>Lifecycle events</h3>
 							<p className="muted">
-								Per-item outcomes are available for import tasks once validation
-								or execution begins producing results.
+								Append-only task history from the generic task system.
 							</p>
 						</div>
 						<TableExportMenu
-							view={importResultsExportView}
-							disabled={resultsQuery.isFetching}
+							view={taskEventsExportView}
+							disabled={eventsQuery.isFetching}
 							compact
 						/>
 					</div>
 
-					{resultsQuery.isLoading ? (
-						<div className="muted">Loading results...</div>
+					{eventsQuery.isLoading ? (
+						<div className="muted">Loading events...</div>
 					) : null}
-					{resultsQuery.isError ? (
+					{eventsQuery.isError ? (
 						<div className="error-banner">
-							Failed to load results.{" "}
-							{resultsQuery.error instanceof Error
-								? resultsQuery.error.message
+							Failed to load events.{" "}
+							{eventsQuery.error instanceof Error
+								? eventsQuery.error.message
 								: "Unknown error"}
 						</div>
 					) : null}
-					{!resultsQuery.isLoading && (resultsQuery.data?.length ?? 0) === 0 ? (
-						<div className="empty-state">
-							No per-item results available yet.
-						</div>
+					{!eventsQuery.isLoading && (eventsQuery.data?.length ?? 0) === 0 ? (
+						<div className="empty-state">No task events available yet.</div>
 					) : null}
-					{resultsQuery.data?.length ? (
+					{eventsQuery.data?.length ? (
 						<div className="table-wrap">
 							<table>
 								<thead>
 									<tr>
-										<th>Item</th>
-										<th>Entity</th>
-										<th>Action</th>
-										<th>Outcome</th>
-										<th>Unattempted items</th>
-										<th>Error</th>
+										<th>Time</th>
+										<th>Event</th>
+										<th>Message</th>
+										<th>Actor</th>
+										<th>Initiator</th>
 									</tr>
 								</thead>
 								<tbody>
-									{importResults.map((result) => (
-										<tr key={result.id}>
-											<td>{result.item_ref ?? result.identifier ?? "n/a"}</td>
-											<td>{result.entity_kind}</td>
-											<td>{result.action}</td>
-											<td>{result.outcome}</td>
-											<td>{getImportUnattemptedCount(result) ?? "—"}</td>
-											<td>{result.error ?? "n/a"}</td>
+									{taskEvents.map((event) => (
+										<tr key={event.id}>
+											<td>{formatTimestamp(event.created_at)}</td>
+											<td>{event.event_type}</td>
+											<td>{event.message}</td>
+											<td>{formatEventActor(event)}</td>
+											<td>{formatEventInitiator(event)}</td>
 										</tr>
 									))}
 								</tbody>
@@ -620,7 +559,73 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 						</div>
 					) : null}
 				</article>
-			) : null}
+
+				{isImportTask ? (
+					<article className="card stack panel-card">
+						<div className="panel-header">
+							<div className="stack action-card-header">
+								<h3>Import results</h3>
+								<p className="muted">
+									Per-item outcomes are available for import tasks once
+									validation or execution begins producing results.
+								</p>
+							</div>
+							<TableExportMenu
+								view={importResultsExportView}
+								disabled={resultsQuery.isFetching}
+								compact
+							/>
+						</div>
+
+						{resultsQuery.isLoading ? (
+							<div className="muted">Loading results...</div>
+						) : null}
+						{resultsQuery.isError ? (
+							<div className="error-banner">
+								Failed to load results.{" "}
+								{resultsQuery.error instanceof Error
+									? resultsQuery.error.message
+									: "Unknown error"}
+							</div>
+						) : null}
+						{!resultsQuery.isLoading &&
+						(resultsQuery.data?.length ?? 0) === 0 ? (
+							<div className="empty-state">
+								No per-item results available yet.
+							</div>
+						) : null}
+						{resultsQuery.data?.length ? (
+							<div className="table-wrap">
+								<table>
+									<thead>
+										<tr>
+											<th>Item</th>
+											<th>Entity</th>
+											<th>Action</th>
+											<th>Outcome</th>
+											<th>Unattempted items</th>
+											<th>Error</th>
+										</tr>
+									</thead>
+									<tbody>
+										{importResults.map((result) => (
+											<tr key={result.id}>
+												<td>{result.item_ref ?? result.identifier ?? "n/a"}</td>
+												<td>{result.entity_kind}</td>
+												<td>{result.action}</td>
+												<td>{result.outcome}</td>
+												<td>{getImportUnattemptedCount(result) ?? "—"}</td>
+												<td>{result.error ?? "n/a"}</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						) : null}
+					</article>
+				) : null}
+			</div>
+			<WorkbenchDivider label="Resize task details and log" leftRem={22} />
 		</section>
 	);
 }

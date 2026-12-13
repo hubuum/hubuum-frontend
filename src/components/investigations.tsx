@@ -11,12 +11,16 @@ import {
 	useEffect,
 	useState,
 } from "react";
+import { useWorkbenchView } from "@/lib/use-workbench";
+import { PeekIcon } from "@/components/workbench-panel";
 import { CreateModal } from "@/components/create-modal";
 import type { ObjectTableContext } from "@/components/field-actions";
 import {
 	appendStep,
 	type Bookmark,
 	destination,
+	INVENTORY_LAYOUTS,
+	inventoryLayout,
 	parseDestination,
 	parseTrail,
 	readBookmarks,
@@ -27,6 +31,8 @@ import {
 	viewHref,
 } from "@/lib/investigation";
 import { useToast } from "@/lib/toast-context";
+import { usePortableSetting } from "@/lib/use-portable-setting";
+import { updateViewQuery } from "@/lib/view-query";
 import {
 	USER_SETTINGS_CHANGED_EVENT,
 	writeUserSetting,
@@ -47,6 +53,9 @@ export type Investigation = {
 	index: number;
 };
 const Context = createContext<{
+	active: Investigation | null;
+	update: (next: Investigation) => void;
+	close: () => void;
 	peek: (step: Step, rows?: PreviewRow[], at?: string) => void;
 	bookmarks: Bookmark[];
 	save: (items: Bookmark[]) => boolean;
@@ -70,7 +79,12 @@ export function Investigations({ children }: { children: ReactNode }) {
 	const [lastView, setLastView] = useState<string>();
 	const [last, setLast] = useState<string>();
 	const [visited, setVisited] = useState<Step[]>([]);
-	const locationKey = search.toString();
+	const inventoryPage = ["/objects", "/classes", "/collections"].includes(
+		pathname,
+	);
+	const location = new URLSearchParams(search);
+	if (inventoryPage) location.delete("layout");
+	const locationKey = location.toString();
 	const shared =
 		pathname === "/app" && search.has("step") ? search.toString() : null;
 
@@ -99,10 +113,12 @@ export function Investigations({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		const params = new URLSearchParams(locationKey);
 		const entry = pathname === "/app" ? parseTrail(params) : null;
-		if (pathname === "/objects" && params.has("classId"))
-			setLastView(viewHref(params));
 		setActive(entry ? { ...entry, rows: [], index: 0 } : null);
 	}, [pathname, locationKey]);
+	useEffect(() => {
+		if (pathname === "/objects" && search.has("classId"))
+			setLastView(viewHref(new URLSearchParams(search)));
+	}, [pathname, search]);
 
 	function save(items: Bookmark[]) {
 		if (
@@ -136,18 +152,147 @@ export function Investigations({ children }: { children: ReactNode }) {
 		if (shared) router.replace("/app", { scroll: false });
 	}
 	return (
-		<Context.Provider value={{ peek, bookmarks, save, last, lastView }}>
+		<Context.Provider
+			value={{
+				peek,
+				bookmarks,
+				save,
+				last,
+				lastView,
+				active,
+				update: setActive,
+				close,
+			}}
+		>
 			{shared && !parseTrail(new URLSearchParams(shared)) ? (
 				<p role="alert">
 					Invalid investigation link. Check the resource IDs and time.
 				</p>
 			) : null}
 			{children}
-			{active ? (
+			{active && (shared || (inventoryPage && !active.rows[active.index])) ? (
 				<Preview investigation={active} update={setActive} close={close} />
 			) : null}
 		</Context.Provider>
 	);
+}
+
+// Non-inventory pages keep their own workflow and use the same dock. A
+// shared trail link still opens above Home as a self-contained dialog.
+export function WorkspacePreview() {
+	const { active, update, close } = useInvestigation();
+	const pathname = usePathname();
+	const search = useSearchParams();
+	if (
+		!active ||
+		["/objects", "/classes", "/collections"].includes(pathname) ||
+		(pathname === "/app" && search.has("step"))
+	)
+		return null;
+	return (
+		<Preview
+			investigation={active}
+			update={update}
+			close={close}
+			presentation="workbench"
+		/>
+	);
+}
+
+// Keep a single investigation while changing presentation. Reconcile the source
+// row by identity in case a background refresh changed the order of the page.
+export function useInventoryWorkspace(rows: PreviewRow[], busy: boolean) {
+	const { active, update, close } = useInvestigation();
+	const search = useSearchParams();
+	const preferred = usePortableSetting(
+		PORTABLE_USER_SETTING_KEYS.inventoryLayout,
+	);
+	const { view, save } = useWorkbenchView();
+	const layout = inventoryLayout(
+		search.get("layout"),
+		view.layout ?? inventoryLayout(preferred),
+	);
+	const source = active?.rows[active.index];
+	const index = source
+		? rows.findIndex(
+				(row) => destination(row.resource) === destination(source.resource),
+			)
+		: -1;
+	let investigation: Investigation | null = null;
+	if (!busy && active && index >= 0) {
+		investigation = { ...active, rows, index };
+	} else if (
+		!busy &&
+		layout === "trail" &&
+		rows.length &&
+		(!active || source)
+	) {
+		investigation = { trail: [rows[0]], rows, index: 0 };
+	}
+	const preview = investigation ? (
+		<Preview
+			investigation={investigation}
+			presentation={layout}
+			update={update}
+			close={() => {
+				close();
+				if (layout === "trail")
+					updateViewQuery({ layout: "workbench" }, "push");
+			}}
+		/>
+	) : null;
+	function switchLayout(next: typeof layout) {
+		if (next === layout) return;
+		if (investigation && index < 0) update(investigation);
+		// Pin the old entry before changing what a bare URL resolves to.
+		if (search.get("layout") !== layout) updateViewQuery({ layout });
+		updateViewQuery({ layout: next }, "push");
+		save({ layout: next });
+	}
+	const switcher = (
+		<>
+			<fieldset className="inventory-modes">
+				<legend className="sr-only">Inventory layout</legend>
+				{INVENTORY_LAYOUTS.map((mode) => (
+					<button
+						key={mode}
+						type="button"
+						className="ghost"
+						aria-pressed={mode === layout}
+						onClick={() => switchLayout(mode)}
+					>
+						{mode[0].toUpperCase() + mode.slice(1)}
+					</button>
+				))}
+			</fieldset>
+			<select
+				aria-label="Inventory layout"
+				className="inventory-mode-select"
+				value={layout}
+				onChange={(event) => switchLayout(inventoryLayout(event.target.value))}
+			>
+				{INVENTORY_LAYOUTS.map((mode) => (
+					<option key={mode} value={mode}>
+						{mode[0].toUpperCase() + mode.slice(1)}
+					</option>
+				))}
+			</select>
+		</>
+	);
+	return {
+		layout,
+		switcher,
+		stacked: !view.fullTable,
+		toggleCards: () => save({ fullTable: !view.fullTable }),
+		activeIndex: investigation?.index,
+		panel: layout === "ledger" ? null : preview,
+		inline: (rowIndex: number, columns: number) =>
+			layout === "ledger" && investigation?.index === rowIndex ? (
+				<tr className="ledger-inspector">
+					<td colSpan={columns}>{preview}</td>
+				</tr>
+			) : null,
+	};
 }
 
 export function PeekButton({
@@ -168,18 +313,7 @@ export function PeekButton({
 			title="Preview (Space)"
 			onClick={() => peek({ resource, name }, rows)}
 		>
-			<svg
-				viewBox="0 0 24 24"
-				width="18"
-				height="18"
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="1.8"
-				aria-hidden="true"
-			>
-				<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-				<circle cx="12" cy="12" r="3" />
-			</svg>
+			<PeekIcon />
 		</button>
 	);
 }

@@ -17,6 +17,7 @@ import {
 import styles from "./neighborhood-graph.module.css";
 
 export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
+	const [expanded, setExpanded] = useState(false);
 	const [depth, setDepth] = useState("2");
 	const config = useQuery({
 		queryKey: ["client-config", "pagination"],
@@ -97,14 +98,29 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 		});
 	}
 	return (
-		<section className={styles.workspace} aria-label="Neighborhood graph">
+		<section
+			className={styles.workspace}
+			data-expanded={expanded}
+			aria-label="Neighborhood graph"
+		>
 			<header className={styles.heading}>
 				<h1>
 					{scope.type === "class" ? "Class" : "Object"} neighborhood graph
 				</h1>
 				<Link href={graphResourceHref(scope)}>Back to {scope.type}</Link>
+				{graph && !query.isError && (
+					<button
+						type="button"
+						className="ghost"
+						aria-pressed={expanded}
+						onClick={() => setExpanded(!expanded)}
+					>
+						{expanded ? "Show graph settings" : "Expand diagram"}
+					</button>
+				)}
 			</header>
 			<form
+				hidden={expanded && Boolean(graph) && !query.isError}
 				className={`${styles.bounds} ${styles.controls}`}
 				onSubmit={(event) => {
 					event.preventDefault();

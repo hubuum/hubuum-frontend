@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 
+import { WorkbenchSections } from "@/components/workbench-sections";
 import { AdminPrincipalSettings } from "@/components/admin-principal-settings";
 import { PrincipalPermissions } from "@/components/principal-permissions";
 import { UserAnonymization } from "@/components/user-anonymization";
@@ -227,7 +229,7 @@ export function AdminUserDetail({ userId }: AdminUserDetailProps) {
 	}
 	const providerManaged = isProviderManagedUser(user);
 	return (
-		<section className="stack">
+		<section className="stack identity-workbench">
 			<header className="detail-identity">
 				<div className="scope-heading">
 					<h2>
@@ -347,30 +349,56 @@ export function AdminUserDetail({ userId }: AdminUserDetailProps) {
 				</div>
 			</form>
 
-			<PrincipalGroupMemberships
-				emptyMessage="This user is not a member of any groups."
-				exportId={`admin.user.${user.id}.groups`}
-				fileName={`${user.name}-group-memberships-view`}
-				principalId={user.id}
+			<WorkbenchSections
+				name="Account tools"
+				sections={[
+					{
+						label: "Memberships",
+						content: (
+							<PrincipalGroupMemberships
+								emptyMessage="This user is not a member of any groups."
+								exportId={`admin.user.${user.id}.groups`}
+								fileName={`${user.name}-group-memberships-view`}
+								principalId={user.id}
+							/>
+						),
+					},
+					{
+						label: "Permissions",
+						content: <PrincipalPermissions principalId={user.id} />,
+					},
+					{
+						label: "Settings",
+						content: <AdminPrincipalSettings principalId={user.id} />,
+					},
+					{
+						label: "Anonymization",
+						content: (
+							<UserAnonymization
+								userId={user.id}
+								onAnonymized={() => {
+									setProperName("");
+									setEmail("");
+									setPassword("");
+									setPasswordConfirmation("");
+									setInitialized(false);
+								}}
+							/>
+						),
+					},
+					{
+						label: "Tokens",
+						content: (
+							<PrincipalTokenManager
+								authority="admin"
+								principalId={user.id}
+								targetKind="human"
+							/>
+						),
+					},
+				]}
 			/>
-
-			<PrincipalPermissions principalId={user.id} />
-			<AdminPrincipalSettings principalId={user.id} />
-			<UserAnonymization
-				userId={user.id}
-				onAnonymized={() => {
-					setProperName("");
-					setEmail("");
-					setPassword("");
-					setPasswordConfirmation("");
-					setInitialized(false);
-				}}
-			/>
-			<PrincipalTokenManager
-				authority="admin"
-				principalId={user.id}
-				targetKind="human"
-			/>
+			<WorkbenchDivider label="Resize profile and tools" leftRem={22} />
 		</section>
 	);
 }

@@ -9,7 +9,9 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 
+import { useTaskInspector } from "@/components/task-inspector";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { EmptyState } from "@/components/empty-state";
 import { GuidedFlowPanel, GuidedFlowTabs } from "@/components/guided-flow";
@@ -466,6 +468,7 @@ export function ExportsWorkspace() {
 		() => reportRunsQuery.data?.tasks ?? [],
 		[reportRunsQuery.data?.tasks],
 	);
+	const inspector = useTaskInspector(reportRuns);
 	const reportRunsExportView = {
 		id: "recent-export-runs",
 		fileName: "recent-export-runs",
@@ -1593,97 +1596,109 @@ export function ExportsWorkspace() {
 									</div>
 								) : null}
 								{reportRuns.length ? (
-									<div className="table-wrap">
-										<table className="export-history-table">
-											<thead>
-												<tr>
-													<th>Run</th>
-													<th>Created</th>
-													<th>Status</th>
-													<th>Type</th>
-													<th>
-														<span className="sr-only">Actions</span>
-													</th>
-												</tr>
-											</thead>
-											<tbody>
-												{reportRuns.map((task) => {
-													const taskReportDetails =
-														task.details?.export ?? null;
-													const isActionPending = reportRunActionId === task.id;
-													const hasOutput =
-														taskReportDetails?.output_available === true;
-													return (
-														<tr key={task.id}>
-															<td>
-																<div className="stack table-cell-stack">
-																	<strong>Export #{task.id}</strong>
-																	<span className="muted">
-																		{taskReportDetails?.template_name ??
-																			task.summary ??
-																			"Ad-hoc export"}
-																	</span>
-																</div>
-															</td>
-															<td>{formatTimestamp(task.created_at)}</td>
-															<td>
-																<span
-																	className={`status-pill status-pill--${getTaskStatusTone(task.status)}`}
-																>
-																	{task.status.replaceAll("_", " ")}
-																</span>
-															</td>
-															<td>
-																{taskReportDetails?.output_content_type
-																	? formatExportContentType(
-																			taskReportDetails.output_content_type,
-																		)
-																	: "—"}
-															</td>
-															<td>
-																<div className="action-row">
-																	{hasOutput ? (
-																		<>
-																			<button
-																				type="button"
-																				className="ghost"
-																				onClick={() => loadReportRun(task)}
-																				disabled={isActionPending}
-																			>
-																				Preview
-																			</button>
-																			<Link
-																				className="link-chip"
-																				href={getExportResultHref(task.id)}
-																				target="_blank"
-																				rel="noopener noreferrer"
-																				prefetch={false}
-																			>
-																				Open in new tab
-																			</Link>
-																			<button
-																				type="button"
-																				className="ghost"
-																				onClick={() => downloadReportRun(task)}
-																				disabled={isActionPending}
-																			>
-																				Download
-																			</button>
-																		</>
-																	) : null}
-																	<Link
-																		className="link-chip"
-																		href={`/tasks/${task.id}`}
+									<div className="workbench-split">
+										<div className="table-wrap">
+											<table className="export-history-table">
+												<thead>
+													<tr>
+														<th>Run</th>
+														<th>Created</th>
+														<th>Status</th>
+														<th>Type</th>
+														<th>
+															<span className="sr-only">Actions</span>
+														</th>
+													</tr>
+												</thead>
+												<tbody>
+													{reportRuns.map((task) => {
+														const taskReportDetails =
+															task.details?.export ?? null;
+														const isActionPending =
+															reportRunActionId === task.id;
+														const hasOutput =
+															taskReportDetails?.output_available === true;
+														return (
+															<tr
+																key={task.id}
+																data-inspecting={
+																	inspector.current?.id === task.id || undefined
+																}
+															>
+																<td>
+																	{inspector.trigger(task, `task #${task.id}`)}
+																	<div className="stack table-cell-stack">
+																		<strong>Export #{task.id}</strong>
+																		<span className="muted">
+																			{taskReportDetails?.template_name ??
+																				task.summary ??
+																				"Ad-hoc export"}
+																		</span>
+																	</div>
+																</td>
+																<td>{formatTimestamp(task.created_at)}</td>
+																<td>
+																	<span
+																		className={`status-pill status-pill--${getTaskStatusTone(task.status)}`}
 																	>
-																		Details
-																	</Link>
-																</div>
-															</td>
-														</tr>
-													);
-												})}
-											</tbody>
-										</table>
+																		{task.status.replaceAll("_", " ")}
+																	</span>
+																</td>
+																<td>
+																	{taskReportDetails?.output_content_type
+																		? formatExportContentType(
+																				taskReportDetails.output_content_type,
+																			)
+																		: "—"}
+																</td>
+																<td>
+																	<div className="action-row">
+																		{hasOutput ? (
+																			<>
+																				<button
+																					type="button"
+																					className="ghost"
+																					onClick={() => loadReportRun(task)}
+																					disabled={isActionPending}
+																				>
+																					Preview
+																				</button>
+																				<Link
+																					className="link-chip"
+																					href={getExportResultHref(task.id)}
+																					target="_blank"
+																					rel="noopener noreferrer"
+																					prefetch={false}
+																				>
+																					Open in new tab
+																				</Link>
+																				<button
+																					type="button"
+																					className="ghost"
+																					onClick={() =>
+																						downloadReportRun(task)
+																					}
+																					disabled={isActionPending}
+																				>
+																					Download
+																				</button>
+																			</>
+																		) : null}
+																		<Link
+																			className="link-chip"
+																			href={`/tasks/${task.id}`}
+																		>
+																			Details
+																		</Link>
+																	</div>
+																</td>
+															</tr>
+														);
+													})}
+												</tbody>
+											</table>
+										</div>
+										{inspector.panel}
 									</div>
 								) : null}
 							</article>
@@ -1936,6 +1951,9 @@ export function ExportsWorkspace() {
 								) : null}
 							</article>
 						) : null}
+						{activeView === "one-off" && (
+							<WorkbenchDivider label="Resize export and result" leftRem={26} />
+						)}
 					</GuidedFlowPanel>
 				) : null}
 			</div>

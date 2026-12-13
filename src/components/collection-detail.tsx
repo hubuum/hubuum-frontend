@@ -12,6 +12,8 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
+import { DetailSectionMode } from "@/components/workbench-sections";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { CollectionDetailTracker } from "@/components/collection-detail-tracker";
 import { CollectionEventSinksPanel } from "@/components/collection-event-sinks-panel";
@@ -1642,7 +1644,7 @@ export function CollectionDetail({
 				collectionId={collectionId}
 				collectionName={collectionData.name}
 			/>
-			<section className="stack resource-detail-page">
+			<section className="stack resource-detail-page" id="record-overview">
 				<header className="card resource-detail-header">
 					<div className="resource-detail-heading">
 						<div className="detail-title-line">
@@ -1674,6 +1676,7 @@ export function CollectionDetail({
 					</div>
 					<nav aria-label="Collection sections" className="resource-detail-nav">
 						<div>
+							<DetailSectionMode editing={hasActiveEdits} />
 							<a href="#collection-hierarchy">
 								Hierarchy{" "}
 								{childrenQuery.isSuccess ? (
@@ -1964,6 +1967,7 @@ export function CollectionDetail({
 						) : null}
 						{moveSuccess ? <div className="muted">{moveSuccess}</div> : null}
 					</section>
+					<WorkbenchDivider label="Resize collection and hierarchy" />
 				</div>
 				<section className="card stack collection-permissions">
 					<h2>Collection permissions</h2>

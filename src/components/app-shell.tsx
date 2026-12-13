@@ -7,6 +7,7 @@ import {
 	ReactNode,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -14,6 +15,7 @@ import {
 import { BrandMark } from "@/components/brand-mark";
 import { IconEdit } from "@/components/icon-edit";
 import { IconSearch } from "@/components/icon-search";
+import { WorkspacePreview } from "@/components/investigations";
 import { KeyboardHelp } from "@/components/keyboard-help";
 import { LogoutButton } from "@/components/logout-button";
 import { ToastContainer } from "@/components/toast-container";
@@ -81,6 +83,7 @@ import {
 	hasActiveEscapeCancel,
 	useEscapeToCancel,
 } from "@/lib/use-escape-to-cancel";
+import { usePortableSetting } from "@/lib/use-portable-setting";
 import {
 	USER_SETTINGS_CHANGED_EVENT,
 	writeDeviceSetting,
@@ -90,6 +93,10 @@ import {
 	DEVICE_SETTING_KEYS,
 	PORTABLE_USER_SETTING_KEYS,
 } from "@/lib/user-settings-types";
+import {
+	applyWorkspaceStyle,
+	parseWorkspaceStyle,
+} from "@/lib/workspace-style";
 
 type AppShellProps = {
 	canViewAdmin: boolean;
@@ -704,7 +711,17 @@ export function AppShell({
 	const [themePreference, setThemePreference] =
 		useState<ThemePreference>("system");
 	const [densityPreference, setDensityPreference] =
-		useState<DensityPreference>("comfortable");
+		useState<DensityPreference>("compact");
+	const workspaceStyle = usePortableSetting(
+		PORTABLE_USER_SETTING_KEYS.workspaceStyle,
+	);
+	useLayoutEffect(() => {
+		applyWorkspaceStyle(
+			document.documentElement,
+			parseWorkspaceStyle(workspaceStyle),
+		);
+		return () => applyWorkspaceStyle(document.documentElement, {});
+	}, [workspaceStyle]);
 	const [fontSizePreference, setFontSizePreference] =
 		useState<FontSizePreference>("100");
 	const [atmospherePreference, setAtmospherePreference] =
@@ -1774,7 +1791,7 @@ export function AppShell({
 				<div className="app-main">
 					<header className="topbar card">
 						<div className="topology-topbar-identity">
-							<BrandMark compact href="/app" />
+							<BrandMark href="/app" />
 						</div>
 
 						<button
@@ -1800,7 +1817,7 @@ export function AppShell({
 								title="Search, navigate or create (Ctrl/Cmd+K)"
 							>
 								<IconSearch />
-								Search anything…
+								<span className="command-trigger-label">Search anything…</span>
 								<kbd className="keyboard-key shortcut-hint-key">Ctrl/⌘ K</kbd>
 							</button>
 							<div className="task-menu-wrapper" ref={taskMenuRef}>
@@ -1810,7 +1827,11 @@ export function AppShell({
 									onClick={() => setTaskMenuOpen((current) => !current)}
 									aria-controls="task-activity-popover"
 									aria-expanded={isTaskMenuOpen}
-									aria-label="Task activity"
+									aria-label={
+										taskBadgeLabel
+											? `Task activity, ${taskBadgeLabel} ${unread.unreadCount > 0 ? "unread" : "active"}`
+											: "Task activity"
+									}
 									title="Task activity"
 								>
 									<IconTasks />
@@ -2010,6 +2031,7 @@ export function AppShell({
 					<PinnedNavigation />
 					<main className="content" id="main-content">
 						{children}
+						<WorkspacePreview />
 					</main>
 				</div>
 			</div>

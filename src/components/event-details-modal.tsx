@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { WorkbenchPanel } from "@/components/workbench-panel";
 import {
 	CreateModal,
 	type ModalRecordNavigation,
@@ -18,6 +19,7 @@ import { buildJsonDifference, formatJsonDifference } from "@/lib/json-diff";
 import { eventHistoryHref, type HistoryScope } from "@/lib/resource-history";
 
 type EventDetailsModalProps = {
+	dock?: boolean;
 	event: EventRecord | null;
 	onClose: () => void;
 	navigation?: ModalRecordNavigation;
@@ -98,132 +100,130 @@ function EventChangeComparison({
 }
 
 export function EventDetailsModal({
+	dock = false,
 	event,
 	onClose,
 	navigation,
 	historyScope,
 }: EventDetailsModalProps) {
-	const subject = event ? eventSubject(event.metadata) : null;
-	const taskId = event ? getProvenanceTaskId(event) : null;
-	const historyHref = event ? eventHistoryHref(event, historyScope) : null;
-
+	if (!event) return null;
+	const subject = eventSubject(event.metadata);
+	const taskId = getProvenanceTaskId(event);
+	const historyHref = eventHistoryHref(event, historyScope);
+	const Container = dock ? WorkbenchPanel : CreateModal;
 	return (
-		<CreateModal
-			open={event !== null}
-			title={event ? `Audit event #${event.id}` : "Audit event"}
+		<Container
+			open
+			title={`Audit event #${event.id}`}
 			onClose={onClose}
 			navigation={navigation}
 		>
-			{event ? (
-				<div className="stack">
-					<p>{event.summary}</p>
-					{subject ? (
-						<section className="card stack" aria-label="Event-time subject">
-							<h4>Identity at event time</h4>
-							<p>
-								{subject.name} (#{subject.principal_id}) · {subject.kind}
-							</p>
-							<dl className="event-detail-grid">
-								<div>
-									<dt>Identity scope</dt>
-									<dd>{subject.identity_scope}</dd>
-								</div>
-								<div>
-									<dt>Authentication provider</dt>
-									<dd>{subject.authentication_provider_kind}</dd>
-								</div>
-								<div>
-									<dt>Administrator at event time</dt>
-									<dd>{subject.is_admin ? "Yes" : "No"}</dd>
-								</div>
-							</dl>
-							<p className="muted">
-								This recorded identity does not change when the account or its
-								permissions change.
-							</p>
-						</section>
-					) : null}
-					{historyHref ? (
-						<Link className="link-chip" href={historyHref} onClick={onClose}>
-							Browse history at this event
-						</Link>
-					) : null}
+			<div className="stack">
+				<p>{event.summary}</p>
+				{subject ? (
+					<section className="card stack" aria-label="Event-time subject">
+						<h4>Identity at event time</h4>
+						<p>
+							{subject.name} (#{subject.principal_id}) · {subject.kind}
+						</p>
+						<dl className="event-detail-grid">
+							<div>
+								<dt>Identity scope</dt>
+								<dd>{subject.identity_scope}</dd>
+							</div>
+							<div>
+								<dt>Authentication provider</dt>
+								<dd>{subject.authentication_provider_kind}</dd>
+							</div>
+							<div>
+								<dt>Administrator at event time</dt>
+								<dd>{subject.is_admin ? "Yes" : "No"}</dd>
+							</div>
+						</dl>
+						<p className="muted">
+							This recorded identity does not change when the account or its
+							permissions change.
+						</p>
+					</section>
+				) : null}
+				{historyHref ? (
+					<Link className="link-chip" href={historyHref} onClick={onClose}>
+						Browse history at this event
+					</Link>
+				) : null}
 
-					<dl className="event-detail-grid">
-						<div>
-							<dt>Occurred</dt>
-							<dd>{formatTimestamp(event.occurred_at)}</dd>
-						</div>
-						<div>
-							<dt>Action</dt>
-							<dd>{event.action}</dd>
-						</div>
-						<div>
-							<dt>Entity</dt>
-							<dd>{formatEntity(event)}</dd>
-						</div>
-						<div>
-							<dt>Actor</dt>
-							<dd>{formatEventActor(event)}</dd>
-						</div>
-						<div>
-							<dt>Initiator</dt>
-							<dd>{formatEventInitiator(event)}</dd>
-						</div>
-						<div>
-							<dt>Root task</dt>
-							<dd>
-								{taskId == null ? (
-									"n/a"
-								) : (
-									<Link href={`/tasks/${taskId}`}>#{taskId}</Link>
-								)}
-							</dd>
-						</div>
-						<div>
-							<dt>Collection</dt>
-							<dd>
-								{event.collection_id == null
-									? "n/a"
-									: `#${event.collection_id}`}
-							</dd>
-						</div>
-						<div>
-							<dt>Schema version</dt>
-							<dd>{event.schema_version}</dd>
-						</div>
-						<div>
-							<dt>Event ID</dt>
-							<dd>
-								<code>{event.event_id}</code>
-							</dd>
-						</div>
-						<div>
-							<dt>Request ID</dt>
-							<dd>
-								<code>{event.request_id ?? "n/a"}</code>
-							</dd>
-						</div>
-						<div>
-							<dt>Correlation ID</dt>
-							<dd>
-								<code>{event.correlation_id ?? "n/a"}</code>
-							</dd>
-						</div>
-					</dl>
+				<dl className="event-detail-grid">
+					<div>
+						<dt>Occurred</dt>
+						<dd>{formatTimestamp(event.occurred_at)}</dd>
+					</div>
+					<div>
+						<dt>Action</dt>
+						<dd>{event.action}</dd>
+					</div>
+					<div>
+						<dt>Entity</dt>
+						<dd>{formatEntity(event)}</dd>
+					</div>
+					<div>
+						<dt>Actor</dt>
+						<dd>{formatEventActor(event)}</dd>
+					</div>
+					<div>
+						<dt>Initiator</dt>
+						<dd>{formatEventInitiator(event)}</dd>
+					</div>
+					<div>
+						<dt>Root task</dt>
+						<dd>
+							{taskId == null ? (
+								"n/a"
+							) : (
+								<Link href={`/tasks/${taskId}`}>#{taskId}</Link>
+							)}
+						</dd>
+					</div>
+					<div>
+						<dt>Collection</dt>
+						<dd>
+							{event.collection_id == null ? "n/a" : `#${event.collection_id}`}
+						</dd>
+					</div>
+					<div>
+						<dt>Schema version</dt>
+						<dd>{event.schema_version}</dd>
+					</div>
+					<div>
+						<dt>Event ID</dt>
+						<dd>
+							<code>{event.event_id}</code>
+						</dd>
+					</div>
+					<div>
+						<dt>Request ID</dt>
+						<dd>
+							<code>{event.request_id ?? "n/a"}</code>
+						</dd>
+					</div>
+					<div>
+						<dt>Correlation ID</dt>
+						<dd>
+							<code>{event.correlation_id ?? "n/a"}</code>
+						</dd>
+					</div>
+				</dl>
 
-					<EventChangeComparison before={event.before} after={event.after} />
+				<EventChangeComparison before={event.before} after={event.after} />
 
-					<details className="event-detail-raw">
-						<summary>View complete before and after payloads</summary>
-						<div className="event-detail-payloads">
-							<EventJsonSection label="Before" value={event.before} />
-							<EventJsonSection label="After" value={event.after} />
-						</div>
-					</details>
-					<EventJsonSection label="Metadata" value={event.metadata} />
-				</div>
-			) : null}
-		</CreateModal>
+				<details className="event-detail-raw">
+					<summary>View complete before and after payloads</summary>
+					<div className="event-detail-payloads">
+						<EventJsonSection label="Before" value={event.before} />
+						<EventJsonSection label="After" value={event.after} />
+					</div>
+				</details>
+				<EventJsonSection label="Metadata" value={event.metadata} />
+			</div>
+		</Container>
 	);
 }

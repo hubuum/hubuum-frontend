@@ -20,12 +20,18 @@
 
 	try {
 		const atmosphereByAccent = {
+			cobalt: "cobalt",
+			ember: "ember",
+			canopy: "canopy",
 			rose: "sunset",
 			amber: "golden-hour",
 			blue: "clouds",
 			pine: "forest",
 		};
 		const accentByAtmosphere = {
+			cobalt: "cobalt",
+			ember: "ember",
+			canopy: "canopy",
 			sunset: "rose",
 			"golden-hour": "amber",
 			clouds: "blue",

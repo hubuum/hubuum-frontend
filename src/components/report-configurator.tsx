@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useMemo, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { ReportQueryBuilder } from "@/components/report-query-builder";
@@ -610,6 +611,11 @@ export function ReportConfigurator({
 						"Permanent target, hydration, layout, and default changes belong in Edit template."}
 				</p>
 			</form>
+			<WorkbenchDivider
+				label="Resize report defaults and configuration"
+				leftRem={18}
+				rightRem={30}
+			/>
 		</section>
 	);
 }

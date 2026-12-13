@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
 	FormEvent,
+	Fragment,
 	type KeyboardEvent as ReactKeyboardEvent,
 	type ReactNode,
 	useCallback,
@@ -25,6 +26,7 @@ import {
 	PeekButton,
 	SaveInvestigation,
 	useInvestigation,
+	useInventoryWorkspace,
 } from "@/components/investigations";
 import {
 	MAX_SELECTED_DATA_COLUMNS,
@@ -2291,10 +2293,15 @@ export function ObjectsExplorer() {
 		resource: objectResource(item),
 		name: item.name,
 	}));
+	const workspace = useInventoryWorkspace(
+		previewRows,
+		objectsQuery.isPlaceholderData,
+	);
 	const selected = displayedObjects.filter((item) =>
 		selectedObjectIds.includes(item.id),
 	);
 	const viewParams = new URLSearchParams(searchParams);
+	viewParams.set("layout", workspace.layout);
 	viewParams.set("columns", JSON.stringify(selectedDataColumns));
 	viewParams.set("hidden", JSON.stringify(hiddenComputedColumnIds));
 	viewParams.set("raw", showRawDataColumn ? "1" : "0");
@@ -2868,7 +2875,10 @@ export function ObjectsExplorer() {
 				</div>
 			) : null}
 
-			<div className="card table-wrap resource-index objects-resource-index">
+			<div
+				className="card table-wrap resource-index objects-resource-index"
+				data-layout={workspace.layout}
+			>
 				{!treeAggregationActive ? (
 					<TableQueryStatus
 						query={
@@ -2922,6 +2932,7 @@ export function ObjectsExplorer() {
 							/>
 						}
 					/>
+					{!hasAggregateView && workspace.switcher}
 					<div className="table-tools">
 						<ViewMenu>
 							{parsedClassId &&
@@ -3583,382 +3594,406 @@ export function ObjectsExplorer() {
 					</section>
 				) : (
 					<LoadedObjects.Provider value={tableContext}>
-						<p className="table-scroll-hint">
-							Swipe for more columns. Names stay pinned.
-						</p>
-						<section className="object-table-scroll" aria-label="Objects table">
-							<table
-								id="objects-table"
-								ref={keyboardNav.tableRef}
-								aria-busy={objectsQuery.isFetching}
-								inert={objectsQuery.isPlaceholderData}
+						<div className="inventory-canvas">
+							<p className="table-scroll-hint">
+								Swipe for more columns. Names stay pinned.
+							</p>
+							<section
+								className="object-table-scroll"
+								aria-label="Objects table"
 							>
-								<caption className="sr-only">Objects</caption>
-								<colgroup>
-									<col
-										className="object-select-column"
-										data-column-key="select"
-									/>
-									<col className="object-id-column" data-column-key="id" />
-									<col className="object-name-column" data-column-key="name" />
-									<col
-										className="object-collection-column"
-										data-column-key="collection"
-									/>
-									<col
-										className="object-description-column"
-										data-column-key="description"
-									/>
-									{activeDataColumns.map((column) => (
+								<table
+									id="objects-table"
+									ref={keyboardNav.tableRef}
+									aria-busy={objectsQuery.isFetching}
+									inert={objectsQuery.isPlaceholderData}
+								>
+									<caption className="sr-only">Objects</caption>
+									<colgroup>
 										<col
-											key={column.id}
-											className="object-promoted-data-column"
-											data-column-key={`data:${column.id}`}
+											className="object-select-column"
+											data-column-key="select"
 										/>
-									))}
-									{activeComputedColumns.map((column) => (
+										<col className="object-id-column" data-column-key="id" />
 										<col
-											key={column.id}
-											className="object-promoted-data-column"
-											data-column-key={`computed:${column.id}`}
-										/>
-									))}
-									{showRawDataColumn ? (
-										<col
-											className="object-data-column"
-											data-column-key="raw-data"
-										/>
-									) : null}
-								</colgroup>
-								<thead>
-									<tr>
-										<th className="check-col" data-column-key="select">
-											<input
-												type="checkbox"
-												aria-label="Select all objects"
-												checked={allSelected}
-												onChange={(event) =>
-													shiftSelect.handleSelectAll(event.target.checked)
-												}
-											/>
-										</th>
-										<th
-											className="sortable"
-											data-column-key="id"
-											title="Sort all matching objects by ID"
-											aria-sort={getServerSortAria("id")}
-											tabIndex={0}
-											onClick={() => setServerSort("id")}
-											onKeyDown={(event) => onServerSortKeyDown(event, "id")}
-										>
-											ID{renderSortIndicator("id")}
-										</th>
-										<th
-											className="sortable"
+											className="object-name-column"
 											data-column-key="name"
-											title="Sort all matching objects by name"
-											aria-sort={getServerSortAria("name")}
-											tabIndex={0}
-											onClick={() => setServerSort("name")}
-											onKeyDown={(event) => onServerSortKeyDown(event, "name")}
-										>
-											Name{renderSortIndicator("name")}
-										</th>
-										<th
-											className="sortable"
+										/>
+										<col
+											className="object-collection-column"
 											data-column-key="collection"
-											title="Sort all matching objects by collection"
-											aria-sort={getServerSortAria("collection_id")}
-											tabIndex={0}
-											onClick={() => setServerSort("collection_id")}
-											onKeyDown={(event) =>
-												onServerSortKeyDown(event, "collection_id")
-											}
-										>
-											Collection{renderSortIndicator("collection_id")}
-										</th>
-										<th
-											className="sortable"
+										/>
+										<col
+											className="object-description-column"
 											data-column-key="description"
-											title="Sort all matching objects by description"
-											aria-sort={getServerSortAria("description")}
-											tabIndex={0}
-											onClick={() => setServerSort("description")}
-											onKeyDown={(event) =>
-												onServerSortKeyDown(event, "description")
-											}
-										>
-											Description{renderSortIndicator("description")}
-										</th>
-										{activeDataColumns.map((column) => {
-											const path = toServerFilterDataPath(
-												column.paths[0],
-											)?.join(",");
-											const heading = dataColumnHeadings.get(column.id) ?? {
-												context: "",
-												label: column.label,
-											};
-											return (
-												<th
-													key={column.id}
-													className="object-data-field-heading"
-													data-column-key={`data:${column.id}`}
-													title={`${column.label} — sorts loaded rows`}
-													aria-sort={
-														dataColumnSort.columnId === column.id
-															? dataColumnSort.direction === "asc"
-																? "ascending"
-																: "descending"
-															: "none"
+										/>
+										{activeDataColumns.map((column) => (
+											<col
+												key={column.id}
+												className="object-promoted-data-column"
+												data-column-key={`data:${column.id}`}
+											/>
+										))}
+										{activeComputedColumns.map((column) => (
+											<col
+												key={column.id}
+												className="object-promoted-data-column"
+												data-column-key={`computed:${column.id}`}
+											/>
+										))}
+										{showRawDataColumn ? (
+											<col
+												className="object-data-column"
+												data-column-key="raw-data"
+											/>
+										) : null}
+									</colgroup>
+									<thead>
+										<tr>
+											<th className="check-col" data-column-key="select">
+												<input
+													type="checkbox"
+													aria-label="Select all objects"
+													checked={allSelected}
+													onChange={(event) =>
+														shiftSelect.handleSelectAll(event.target.checked)
 													}
-												>
-													<div className="object-column-controls">
-														<button
-															type="button"
-															className="object-column-sort"
-															onClick={() => setDataSort(column.id)}
-															aria-label={`Sort loaded rows by ${column.label}`}
-														>
-															{column.source === "custom" ? (
-																<span
-																	className="object-data-field-icon"
-																	aria-hidden="true"
-																>
-																	<IconDataField />
-																</span>
-															) : null}
-															{heading.context ? (
-																<>
-																	<span className="object-column-heading-context">
-																		{heading.context}
-																	</span>
+												/>
+											</th>
+											<th
+												className="sortable"
+												data-column-key="id"
+												title="Sort all matching objects by ID"
+												aria-sort={getServerSortAria("id")}
+												tabIndex={0}
+												onClick={() => setServerSort("id")}
+												onKeyDown={(event) => onServerSortKeyDown(event, "id")}
+											>
+												ID{renderSortIndicator("id")}
+											</th>
+											<th
+												className="sortable"
+												data-column-key="name"
+												title="Sort all matching objects by name"
+												aria-sort={getServerSortAria("name")}
+												tabIndex={0}
+												onClick={() => setServerSort("name")}
+												onKeyDown={(event) =>
+													onServerSortKeyDown(event, "name")
+												}
+											>
+												Name{renderSortIndicator("name")}
+											</th>
+											<th
+												className="sortable"
+												data-column-key="collection"
+												title="Sort all matching objects by collection"
+												aria-sort={getServerSortAria("collection_id")}
+												tabIndex={0}
+												onClick={() => setServerSort("collection_id")}
+												onKeyDown={(event) =>
+													onServerSortKeyDown(event, "collection_id")
+												}
+											>
+												Collection{renderSortIndicator("collection_id")}
+											</th>
+											<th
+												className="sortable"
+												data-column-key="description"
+												title="Sort all matching objects by description"
+												aria-sort={getServerSortAria("description")}
+												tabIndex={0}
+												onClick={() => setServerSort("description")}
+												onKeyDown={(event) =>
+													onServerSortKeyDown(event, "description")
+												}
+											>
+												Description{renderSortIndicator("description")}
+											</th>
+											{activeDataColumns.map((column) => {
+												const path = toServerFilterDataPath(
+													column.paths[0],
+												)?.join(",");
+												const heading = dataColumnHeadings.get(column.id) ?? {
+													context: "",
+													label: column.label,
+												};
+												return (
+													<th
+														key={column.id}
+														className="object-data-field-heading"
+														data-column-key={`data:${column.id}`}
+														title={`${column.label} — sorts loaded rows`}
+														aria-sort={
+															dataColumnSort.columnId === column.id
+																? dataColumnSort.direction === "asc"
+																	? "ascending"
+																	: "descending"
+																: "none"
+														}
+													>
+														<div className="object-column-controls">
+															<button
+																type="button"
+																className="object-column-sort"
+																onClick={() => setDataSort(column.id)}
+																aria-label={`Sort loaded rows by ${column.label}`}
+															>
+																{column.source === "custom" ? (
 																	<span
-																		className="object-column-heading-separator"
+																		className="object-data-field-icon"
 																		aria-hidden="true"
 																	>
-																		·
+																		<IconDataField />
 																	</span>
-																</>
-															) : null}
-															<span className="object-column-heading-label">
-																<span className="object-column-heading-name">
-																	{heading.label}
+																) : null}
+																{heading.context ? (
+																	<>
+																		<span className="object-column-heading-context">
+																			{heading.context}
+																		</span>
+																		<span
+																			className="object-column-heading-separator"
+																			aria-hidden="true"
+																		>
+																			·
+																		</span>
+																	</>
+																) : null}
+																<span className="object-column-heading-label">
+																	<span className="object-column-heading-name">
+																		{heading.label}
+																	</span>
+																	{renderDataSortIndicator(column.id)}
 																</span>
-																{renderDataSortIndicator(column.id)}
-															</span>
-														</button>
-														{column.source === "data" ? (
-															<ColumnFilter
-																active={serverFilters.some(
-																	(filter) =>
-																		filter.field === "json_data" &&
-																		filter.path?.join(",") === path,
-																)}
-																field={{
-																	label: column.label,
-																	path: column.paths[0],
-																	value: undefined,
-																}}
-															/>
-														) : null}
-													</div>
-												</th>
-											);
-										})}
-										{activeComputedColumns.map((column) => {
-											const sortColumn = `computed.${column.scope}.${column.key}`;
-											return (
-												<th
-													key={column.id}
-													className="sortable object-data-field-heading object-computed-field-heading"
-													data-column-key={`computed:${column.id}`}
-													title={`Sort all matching objects by ${column.scope === "shared" ? "shared" : "personal"} computed field ${column.label}`}
-													aria-sort={getServerSortAria(sortColumn)}
-													tabIndex={0}
-													onClick={() => setServerSort(sortColumn)}
-													onKeyDown={(event) =>
-														onServerSortKeyDown(event, sortColumn)
-													}
-												>
-													<span
-														className="object-data-field-icon"
-														aria-hidden="true"
-													>
-														{column.scope === "shared" ? (
-															<IconSharedComputedField />
-														) : (
-															<IconPersonalComputedField />
-														)}
-													</span>
-													<span className="sr-only">
-														{column.scope === "shared" ? "Shared" : "Personal"}{" "}
-														computed field:{" "}
-													</span>
-													<span className="object-column-heading-name">
-														{column.label}
-														{renderSortIndicator(sortColumn)}
-													</span>
-												</th>
-											);
-										})}
-										{showRawDataColumn ? (
-											<th
-												className="object-raw-data-heading"
-												data-column-key="raw-data"
-											>
-												Data
-											</th>
-										) : null}
-									</tr>
-								</thead>
-								<tbody>
-									{displayedObjects.map((objectItem, index) => {
-										const isSelected = selectedObjectIds.includes(
-											objectItem.id,
-										);
-										const isFocused = keyboardNav.focusedId === objectItem.id;
-										const rowClassName = [
-											isSelected ? "table-row-selected" : "",
-											isFocused ? "table-row-focused" : "",
-										]
-											.filter(Boolean)
-											.join(" ");
-
-										return (
-											<tr
-												key={objectItem.id}
-												className={rowClassName}
-												data-table-row-index={index}
-											>
-												<td className="check-col" data-column-key="select">
-													<input
-														type="checkbox"
-														aria-label={`Select object ${objectItem.name}`}
-														checked={isSelected}
-														onChange={(event) =>
-															shiftSelect.handleClick(
-																objectItem.id,
-																event.target.checked,
-																(event.nativeEvent as MouseEvent).shiftKey,
-															)
-														}
-													/>
-												</td>
-												<td data-column-key="id">{objectItem.id}</td>
-												<td data-column-key="name">
-													<div className="object-name-cell">
-														<PeekButton
-															resource={objectResource(objectItem)}
-															name={objectItem.name}
-															rows={previewRows}
-														/>
-														<Link
-															href={`/objects/${objectItem.hubuum_class_id}/${objectItem.id}`}
-															className="row-link"
-															title={objectItem.name}
-														>
-															{objectItem.name}
-														</Link>
-														<Link
-															href={`/relations/objects?classId=${objectItem.hubuum_class_id}&objectId=${objectItem.id}&objectView=reachable`}
-															className="object-row-connections-link"
-															aria-label={`Open connections for ${objectItem.name}`}
-															title="Open connections"
-														>
-															<IconConnections />
-														</Link>
-													</div>
-												</td>
-												<td data-column-key="collection">
-													{renderCollection(objectItem.collection_id)}
-												</td>
-												<td
-													className="object-description-cell"
-													data-column-key="description"
-													title={objectItem.description || undefined}
-												>
-													{objectItem.description || "-"}
-												</td>
-												{activeDataColumns.map((column) => {
-													const path =
-														column.paths.find(
-															(path) =>
-																!isEmptyDataValue(
-																	getValueAtDataPath(objectItem.data, path),
-																),
-														) ?? column.paths[0];
-													const value = getValueAtDataPath(
-														objectItem.data,
-														path,
-													);
-													return (
-														<td
-															key={column.id}
-															className="object-data-field-cell"
-														>
-															<FieldValue
-																item={objectItem}
-																field={{ path, label: column.label, value }}
-															>
-																{value === null
-																	? "null"
-																	: value === ""
-																		? '""'
-																		: renderPromotedDataValue(value)}
-															</FieldValue>
-														</td>
-													);
-												})}
-												{activeComputedColumns.map((column) => {
-													const result = getComputedColumnResult(
-														objectItem,
-														column,
-													);
-													return (
-														<td
-															key={column.id}
-															className="object-data-field-cell"
-															data-column-key={`computed:${column.id}`}
-															title={
-																result.error
-																	? `${result.error.code}: ${result.error.message}`
-																	: undefined
-															}
-														>
-															{result.error ? (
-																<span className="error-banner">Error</span>
-															) : (
-																<FieldValue
-																	item={objectItem}
+															</button>
+															{column.source === "data" ? (
+																<ColumnFilter
+																	active={serverFilters.some(
+																		(filter) =>
+																			filter.field === "json_data" &&
+																			filter.path?.join(",") === path,
+																	)}
 																	field={{
-																		path: [],
-																		computed: column,
 																		label: column.label,
-																		value: result.value,
+																		path: column.paths[0],
+																		value: undefined,
 																	}}
-																>
-																	{renderPromotedDataValue(result.value)}
-																</FieldValue>
+																/>
+															) : null}
+														</div>
+													</th>
+												);
+											})}
+											{activeComputedColumns.map((column) => {
+												const sortColumn = `computed.${column.scope}.${column.key}`;
+												return (
+													<th
+														key={column.id}
+														className="sortable object-data-field-heading object-computed-field-heading"
+														data-column-key={`computed:${column.id}`}
+														title={`Sort all matching objects by ${column.scope === "shared" ? "shared" : "personal"} computed field ${column.label}`}
+														aria-sort={getServerSortAria(sortColumn)}
+														tabIndex={0}
+														onClick={() => setServerSort(sortColumn)}
+														onKeyDown={(event) =>
+															onServerSortKeyDown(event, sortColumn)
+														}
+													>
+														<span
+															className="object-data-field-icon"
+															aria-hidden="true"
+														>
+															{column.scope === "shared" ? (
+																<IconSharedComputedField />
+															) : (
+																<IconPersonalComputedField />
 															)}
+														</span>
+														<span className="sr-only">
+															{column.scope === "shared"
+																? "Shared"
+																: "Personal"}{" "}
+															computed field:{" "}
+														</span>
+														<span className="object-column-heading-name">
+															{column.label}
+															{renderSortIndicator(sortColumn)}
+														</span>
+													</th>
+												);
+											})}
+											{showRawDataColumn ? (
+												<th
+													className="object-raw-data-heading"
+													data-column-key="raw-data"
+												>
+													Data
+												</th>
+											) : null}
+										</tr>
+									</thead>
+									<tbody>
+										{displayedObjects.map((objectItem, index) => {
+											const isSelected = selectedObjectIds.includes(
+												objectItem.id,
+											);
+											const isFocused = keyboardNav.focusedId === objectItem.id;
+											const rowClassName = [
+												isSelected ? "table-row-selected" : "",
+												isFocused ? "table-row-focused" : "",
+											]
+												.filter(Boolean)
+												.join(" ");
+
+											return (
+												<Fragment key={objectItem.id}>
+													<tr
+														data-inspecting={
+															workspace.activeIndex === index || undefined
+														}
+														className={rowClassName}
+														data-table-row-index={index}
+													>
+														<td className="check-col" data-column-key="select">
+															<input
+																type="checkbox"
+																aria-label={`Select object ${objectItem.name}`}
+																checked={isSelected}
+																onChange={(event) =>
+																	shiftSelect.handleClick(
+																		objectItem.id,
+																		event.target.checked,
+																		(event.nativeEvent as MouseEvent).shiftKey,
+																	)
+																}
+															/>
 														</td>
-													);
-												})}
-												{showRawDataColumn ? (
-													<td className="data-cell">
-														{renderObjectDataPreview(
-															objectItem,
-															activeDataColumns.flatMap(
-																(column) => column.paths,
-															),
-														)}
-													</td>
-												) : null}
-											</tr>
-										);
-									})}
-								</tbody>
-							</table>
-						</section>
+														<td data-column-key="id">{objectItem.id}</td>
+														<td data-column-key="name">
+															<div className="object-name-cell">
+																<PeekButton
+																	resource={objectResource(objectItem)}
+																	name={objectItem.name}
+																	rows={previewRows}
+																/>
+																<Link
+																	href={`/objects/${objectItem.hubuum_class_id}/${objectItem.id}`}
+																	className="row-link"
+																	title={objectItem.name}
+																>
+																	{objectItem.name}
+																</Link>
+																<Link
+																	href={`/relations/objects?classId=${objectItem.hubuum_class_id}&objectId=${objectItem.id}&objectView=reachable`}
+																	className="object-row-connections-link"
+																	aria-label={`Open connections for ${objectItem.name}`}
+																	title="Open connections"
+																>
+																	<IconConnections />
+																</Link>
+															</div>
+														</td>
+														<td data-column-key="collection">
+															{renderCollection(objectItem.collection_id)}
+														</td>
+														<td
+															className="object-description-cell"
+															data-column-key="description"
+															title={objectItem.description || undefined}
+														>
+															{objectItem.description || "-"}
+														</td>
+														{activeDataColumns.map((column) => {
+															const path =
+																column.paths.find(
+																	(path) =>
+																		!isEmptyDataValue(
+																			getValueAtDataPath(objectItem.data, path),
+																		),
+																) ?? column.paths[0];
+															const value = getValueAtDataPath(
+																objectItem.data,
+																path,
+															);
+															return (
+																<td
+																	key={column.id}
+																	className="object-data-field-cell"
+																>
+																	<FieldValue
+																		item={objectItem}
+																		field={{ path, label: column.label, value }}
+																	>
+																		{value === null
+																			? "null"
+																			: value === ""
+																				? '""'
+																				: renderPromotedDataValue(value)}
+																	</FieldValue>
+																</td>
+															);
+														})}
+														{activeComputedColumns.map((column) => {
+															const result = getComputedColumnResult(
+																objectItem,
+																column,
+															);
+															return (
+																<td
+																	key={column.id}
+																	className="object-data-field-cell"
+																	data-column-key={`computed:${column.id}`}
+																	title={
+																		result.error
+																			? `${result.error.code}: ${result.error.message}`
+																			: undefined
+																	}
+																>
+																	{result.error ? (
+																		<span className="error-banner">Error</span>
+																	) : (
+																		<FieldValue
+																			item={objectItem}
+																			field={{
+																				path: [],
+																				computed: column,
+																				label: column.label,
+																				value: result.value,
+																			}}
+																		>
+																			{renderPromotedDataValue(result.value)}
+																		</FieldValue>
+																	)}
+																</td>
+															);
+														})}
+														{showRawDataColumn ? (
+															<td className="data-cell">
+																{renderObjectDataPreview(
+																	objectItem,
+																	activeDataColumns.flatMap(
+																		(column) => column.paths,
+																	),
+																)}
+															</td>
+														) : null}
+													</tr>
+													{workspace.inline(
+														index,
+														5 +
+															activeDataColumns.length +
+															activeComputedColumns.length +
+															Number(showRawDataColumn),
+													)}
+												</Fragment>
+											);
+										})}
+									</tbody>
+								</table>
+							</section>
+							{workspace.panel}
+						</div>
 					</LoadedObjects.Provider>
 				)}
 				{treeAggregationActive ? null : serverAggregationActive &&

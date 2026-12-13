@@ -1,6 +1,7 @@
 import { gzipSync } from "node:zlib";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Response, test } from "@playwright/test";
+import { isolatePreferences } from "./isolated-preferences";
 
 const timestamp = "2026-01-01T12:00:00Z";
 const root = {
@@ -85,6 +86,7 @@ test.describe("workspace quality", () => {
 		"Requires the disposable authenticated test stack.",
 	);
 	test.beforeEach(async ({ page }) => {
+		await isolatePreferences(page);
 		await page.goto("/login");
 		await expect(
 			page.getByRole("form", { name: "Login form" }),
@@ -258,6 +260,259 @@ test.describe("workspace quality", () => {
 			}
 		});
 	}
+
+	test("keeps the query and scope available while inspecting search results", async ({
+		page,
+	}) => {
+		await page.goto("/search?q=Devices&search_object_data=true");
+		const field = page.getByRole("searchbox", { name: "Search inventory" });
+		await field.fill("Remote");
+		await field.press("Enter");
+		await expect(page).toHaveURL(/q=Remote/);
+		await expect(page.getByLabel("Object JSON")).toBeChecked();
+		await page.getByRole("button", { name: "Preview Remote devices" }).click();
+		const dock = page.getByRole("dialog", { name: "Resource preview" });
+		await expect(dock).toHaveAttribute("aria-modal", "false");
+		await expect(field).toBeVisible();
+		await dock.getByRole("button", { name: "Expand", exact: true }).click();
+		await expect(field).toBeHidden();
+		await page.keyboard.press("Escape");
+		await expect(field).toBeVisible();
+	});
+
+	test("uses one live task dock and keeps list filters when navigating records", async ({
+		page,
+	}) => {
+		await page.route(`**${prefix}/tasks?*`, (route) =>
+			route.fulfill({
+				json: [700, 699].map((id) => ({
+					id,
+					kind: "import",
+					status: "succeeded",
+					submitted_by: 1,
+					created_at: timestamp,
+					summary: `Import ${id}`,
+					progress: {
+						total_items: 10,
+						processed_items: 10,
+						success_items: 10,
+						failed_items: 0,
+					},
+					links: {
+						task: `/api/v1/tasks/${id}`,
+						events: `/api/v1/tasks/${id}/events`,
+					},
+					unattempted_items: 0,
+				})),
+			}),
+		);
+		await page.route(`**${prefix}/tasks/*/events?*`, (route) =>
+			route.fulfill({ json: [] }),
+		);
+		await page.goto("/tasks?scope=all");
+		const main = page.getByRole("main");
+		await main.getByRole("button", { name: "Hide filters" }).click();
+		await expect(main.getByRole("form", { name: "Task search" })).toBeHidden();
+		const trigger = main.getByRole("button", { name: "Preview task #700" });
+		await trigger.click();
+		const panel = page.getByRole("dialog", { name: /Task #/ });
+		await expect(panel).toHaveAccessibleName("Task #700");
+		await expect(panel.getByRole("progressbar")).toHaveAttribute(
+			"value",
+			"100",
+		);
+		const divider = page.getByRole("separator", { name: "Resize inspector" });
+		await expect(divider).toBeVisible();
+		const size = async () =>
+			Number(await divider.getAttribute("aria-valuenow"));
+		const initial = await size();
+		await divider.press("Shift+ArrowLeft");
+		await expect.poll(size).toBeCloseTo(initial - 10, 1);
+		await expect(panel).toHaveAccessibleName("Task #700");
+		await panel.getByRole("button", { name: "Close dialog" }).focus();
+		await page.keyboard.press("ArrowDown");
+		await expect(panel).toHaveAccessibleName("Task #699");
+		await expect(
+			panel.getByRole("link", { name: "Open full record" }),
+		).toHaveAttribute("href", "/tasks/699");
+		await page.keyboard.press("Escape");
+		await expect(trigger).toBeFocused();
+		await main.getByRole("button", { name: /^Failed 0/ }).click();
+		await expect(page).toHaveURL(/status=failed/);
+		expect(new URL(page.url()).searchParams.get("scope")).toBe("all");
+		await page.setViewportSize({ width: 390, height: 844 });
+		await trigger.click();
+		await expect(panel).toHaveAttribute("aria-modal", "true");
+		await page.keyboard.press("Escape");
+		await expect(trigger).toBeFocused();
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.reload();
+		await expect(
+			main.getByRole("button", { name: "Show filters" }),
+		).toBeVisible();
+		await trigger.click();
+		await expect.poll(size).toBeCloseTo(initial - 10, 1);
+	});
+
+	test("imports remembers form width without replacing the desktop split on narrow screens", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.goto("/imports");
+		const divider = page.getByRole("separator", {
+			name: "Resize import form and queues",
+		});
+		const size = async () =>
+			Number(await divider.getAttribute("aria-valuenow"));
+		await expect(divider).toBeVisible();
+		const before = await size();
+		await divider.press("ArrowRight");
+		await expect.poll(size).toBeCloseTo(before + 2, 1);
+		await page.getByRole("button", { name: "Full width form" }).click();
+		await expect(divider).toBeHidden();
+		await page.reload();
+		await page.getByRole("button", { name: "Split workspace" }).click();
+		await expect.poll(size).toBeCloseTo(before + 2, 1);
+		await page.setViewportSize({ width: 900, height: 720 });
+		await expect(divider).toBeHidden();
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await expect.poll(size).toBeCloseTo(before + 2, 1);
+	});
+
+	test("retains audit filter edits while stepping through the event dock", async ({
+		page,
+	}) => {
+		await page.route(`**${prefix}/events?*`, (route) =>
+			route.fulfill({
+				json: [2, 1].map((id) => ({
+					id,
+					event_id: `event-${id}`,
+					occurred_at: timestamp,
+					entity_id: 10,
+					entity_type: "class",
+					entity_name: "Devices",
+					action: "update",
+					summary: `Change ${id}`,
+					actor_kind: "user",
+					provenance: { actor: { kind: "user", id: 1, name: "admin" } },
+					metadata: {},
+					schema_version: 1,
+				})),
+			}),
+		);
+		await page.goto("/audit");
+		const action = page.getByRole("combobox", { name: "Action", exact: true });
+		await action.selectOption("update");
+		await page.getByRole("button", { name: "Hide filters" }).click();
+		await expect(action).toBeHidden();
+		const row = page
+			.getByRole("row", { name: /^View details for event / })
+			.first();
+		await row.press("Enter");
+		await page.getByRole("button", { name: "Next audit event" }).click();
+		await expect(
+			page.getByRole("dialog", { name: "Audit event #1" }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(row).toBeFocused();
+		await page.getByRole("button", { name: "Show filters" }).click();
+		await expect(action).toHaveValue("update");
+	});
+
+	test("focusing an administration tool preserves other drafts", async ({
+		page,
+	}) => {
+		await page.goto("/admin/security");
+		const field = page.getByLabel("Identifier contains");
+		await field.fill("demo");
+		const controls = page.getByRole("group", { name: "Security tools" });
+		await controls.getByRole("button", { name: "Access" }).click();
+		await expect(field).toBeHidden();
+		await controls.getByRole("button", { name: "Login protection" }).click();
+		await expect(field).toHaveValue("demo");
+		await page.reload();
+		await expect(
+			controls.getByRole("button", { name: "Login protection" }),
+		).toHaveAttribute("aria-pressed", "true");
+		await expect(field).toHaveValue("");
+		await controls.getByRole("button", { name: "All sections" }).click();
+		await expect(
+			page.getByRole("region", { name: "Principal settings" }),
+		).toBeVisible();
+	});
+
+	test("finding users excludes hidden rows from inspection and bulk selection", async ({
+		page,
+	}) => {
+		await page.route(`**${prefix}/iam/users?*`, (route) =>
+			route.fulfill({
+				json: ["leslie", "sam"].map((name, index) => ({
+					id: index + 3,
+					name,
+					identity_scope: "local",
+					created_at: timestamp,
+					updated_at: timestamp,
+					email: `${name}@example.com`,
+				})),
+			}),
+		);
+		await page.goto("/admin/users");
+		await page.getByRole("checkbox", { name: "Select user leslie" }).check();
+		await page.getByRole("button", { name: "Preview leslie" }).click();
+		const panel = page.getByRole("dialog", { name: "User #3" });
+		await expect(panel).toContainText("leslie@example.com");
+		const find = page.getByRole("searchbox", {
+			name: "Find users on this page",
+		});
+		await find.fill("sam");
+		await expect(panel).toBeHidden();
+		await expect(
+			page.getByRole("button", { name: "Delete selected" }),
+		).toBeDisabled();
+		await find.clear();
+		await expect(
+			page.getByRole("checkbox", { name: "Select user leslie" }),
+		).not.toBeChecked();
+	});
+
+	test("dropping an import validates one local file and keeps it when widening the form", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1360, height: 800 });
+		await page.route(`**${prefix}/tasks?*`, (route) =>
+			route.fulfill({ json: [] }),
+		);
+		await page.goto("/imports");
+		await expect(page.getByText("No previous imports.")).toBeVisible();
+		const source = page.getByRole("group", { name: "Import source" });
+		const transfer = await page.evaluateHandle(() => {
+			const files = new DataTransfer();
+			const payload = {
+				version: 1,
+				graph: { collections: [{ name: "Servers", description: "Lab" }] },
+			};
+			files.items.add(
+				new File([JSON.stringify(payload)], "servers.json", {
+					type: "application/json",
+				}),
+			);
+			return files;
+		});
+		await source.dispatchEvent("drop", { dataTransfer: transfer });
+		const next = page.getByRole("button", { name: "Continue to destination" });
+		await expect(next).toBeEnabled();
+		await page.getByRole("button", { name: "Full width form" }).click();
+		await expect(page.getByText("servers.json")).toBeVisible();
+		await transfer.evaluate((files) => {
+			files.items.add(new File(["{}"], "extra.json"));
+		});
+		await source.dispatchEvent("drop", { dataTransfer: transfer });
+		await expect(
+			page.getByText("Choose one JSON file at a time."),
+		).toBeVisible();
+		await expect(next).toBeDisabled();
+		await transfer.dispose();
+	});
 
 	test("audit filters wait for hydration before accepting changes", async ({
 		page,

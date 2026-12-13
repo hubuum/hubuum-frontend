@@ -1274,7 +1274,7 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 					<span
 						key={`${targetId ?? "path"}-${displayPath.slice(0, index + 1).join("-")}`}
 					>
-						{index > 0 ? " / " : null}
+						{index > 0 ? " → " : null}
 						{renderObjectLink(pathObjectId)}
 					</span>
 				))}
@@ -1321,7 +1321,7 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 					<span
 						key={`${targetId}-${displayPath.slice(0, index + 1).join("-")}`}
 					>
-						{index > 0 ? " / " : null}
+						{index > 0 ? " → " : null}
 						{renderClassLink(pathClassId)}
 					</span>
 				))}
@@ -1881,6 +1881,23 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 										))}
 									</select>
 								</label>
+								{hasClassRelationFilters && (
+									<button
+										type="button"
+										className="ghost"
+										onClick={() =>
+											updateViewQuery(
+												{
+													fromClassId: toClassFilterId || null,
+													toClassId: fromClassFilterId || null,
+												},
+												"push",
+											)
+										}
+									>
+										Swap ends
+									</button>
+								)}
 								{hasClassRelationFilters ? (
 									<button
 										type="button"
@@ -1993,22 +2010,8 @@ export function RelationsExplorer({ mode }: RelationsExplorerProps) {
 												/>
 											</td>
 											<td>{relation.id}</td>
-											<td>
-												<Link
-													href={`/classes/${relation.from_hubuum_class_id}`}
-													className="row-link"
-												>
-													{renderClassById(relation.from_hubuum_class_id)}
-												</Link>
-											</td>
-											<td>
-												<Link
-													href={`/classes/${relation.to_hubuum_class_id}`}
-													className="row-link"
-												>
-													{renderClassById(relation.to_hubuum_class_id)}
-												</Link>
-											</td>
+											<td>{renderClassLink(relation.from_hubuum_class_id)}</td>
+											<td>{renderClassLink(relation.to_hubuum_class_id)}</td>
 										</tr>
 									))}
 								</tbody>

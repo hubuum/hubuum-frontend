@@ -10,6 +10,12 @@ export const PORTABLE_USER_SETTING_KEYS = {
 	theme: "hubuum.theme",
 	density: "hubuum.density",
 	fontSize: "hubuum.font-size",
+	workspaceStyle: "hubuum.workspace-style",
+	inventoryLayout: "hubuum.inventory-layout",
+	// Page and filter changes share the same preference. Group detail pages
+	// by their route, without storing individual record IDs.
+	workbenchView: (pathname: string) =>
+		`hubuum.workbench:${pathname.replace(/\/\d+(?=\/|$)/g, "/:id").replace(/\/$/, "")}`,
 	accent: "hubuum.accent",
 	secondaryAccent: "hubuum.secondary-accent",
 	pinnedItems: "hubuum.pinned-items",
@@ -40,6 +46,8 @@ const EXACT_PORTABLE_KEYS = new Set<string>([
 	PORTABLE_USER_SETTING_KEYS.theme,
 	PORTABLE_USER_SETTING_KEYS.density,
 	PORTABLE_USER_SETTING_KEYS.fontSize,
+	PORTABLE_USER_SETTING_KEYS.workspaceStyle,
+	PORTABLE_USER_SETTING_KEYS.inventoryLayout,
 	PORTABLE_USER_SETTING_KEYS.accent,
 	PORTABLE_USER_SETTING_KEYS.secondaryAccent,
 	PORTABLE_USER_SETTING_KEYS.pinnedItems,
@@ -47,7 +55,14 @@ const EXACT_PORTABLE_KEYS = new Set<string>([
 	PORTABLE_USER_SETTING_KEYS.dashboard,
 ]);
 
+const workbenchPattern = /^hubuum\.workbench:(?:\/(?:[a-z-]+|:id))+$/;
+
+export function isWorkbenchViewSetting(key: string) {
+	return workbenchPattern.test(key);
+}
+
 const PORTABLE_KEY_PATTERNS = [
+	workbenchPattern,
 	/^hubuum\.object-data-columns:[1-9]\d*$/,
 	/^hubuum\.object-hidden-computed-columns:[1-9]\d*$/,
 	/^hubuum\.object-raw-data-column:[1-9]\d*$/,

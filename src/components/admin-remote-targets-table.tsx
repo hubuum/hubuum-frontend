@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { RecordFacts, useWorkbenchRows } from "@/components/workbench-panel";
 import { DirectoryIdField } from "@/components/directory-id-field";
 import { CreateModal } from "@/components/create-modal";
 import {
@@ -311,6 +312,7 @@ export function AdminRemoteTargetsTable() {
 			return haystack.includes(needle);
 		});
 	}, [classesById, collectionsById, search, targets]);
+	const inspector = useWorkbenchRows(visibleTargets, "Remote target");
 	const targetExportView = useMemo<TableExportView<RemoteTarget>>(
 		() => ({
 			id: "admin.remote-targets",
@@ -977,70 +979,107 @@ export function AdminRemoteTargetsTable() {
 				) : null}
 
 				{visibleTargets.length > 0 ? (
-					<div className="table-wrap">
-						<table>
-							<thead>
-								<tr>
-									<th>Name</th>
-									<th>Collection</th>
-									<th>Method</th>
-									<th>Subject</th>
-									<th>Class scope</th>
-									<th>Enabled</th>
-									<th>Updated</th>
-									<th>Actions</th>
-								</tr>
-							</thead>
-							<tbody>
-								{visibleTargets.map((target) => (
-									<tr key={target.id}>
-										<td>
-											<strong>{target.name}</strong>
-											<div className="muted">{target.description}</div>
-										</td>
-										<td>
-											{collectionsById.get(target.collection_id)?.name ??
-												`#${target.collection_id}`}
-										</td>
-										<td>{target.method.toUpperCase()}</td>
-										<td>{target.allowed_subject_types.join(", ")}</td>
-										<td>
-											{target.class_id == null
-												? "n/a"
-												: (classesById.get(target.class_id)?.name ??
-													`#${target.class_id}`)}
-										</td>
-										<td>{target.enabled ? "yes" : "no"}</td>
-										<td>{formatTimestamp(target.updated_at)}</td>
-										<td>
-											<div className="action-row">
-												<Link
-													className="link-chip"
-													href={`/admin/remote-targets/${target.id}/history`}
-												>
-													History
-												</Link>
-												<button
-													type="button"
-													className="ghost"
-													onClick={() => openEditModal(target)}
-												>
-													Edit
-												</button>
-												<button
-													type="button"
-													className="danger"
-													onClick={() => onDelete(target)}
-													disabled={deleteMutation.isPending}
-												>
-													Delete
-												</button>
-											</div>
-										</td>
+					<div className="workbench-split">
+						<div className="table-wrap">
+							<table>
+								<thead>
+									<tr>
+										<th>Name</th>
+										<th>Collection</th>
+										<th>Method</th>
+										<th>Subject</th>
+										<th>Class scope</th>
+										<th>Enabled</th>
+										<th>Updated</th>
+										<th>Actions</th>
 									</tr>
-								))}
-							</tbody>
-						</table>
+								</thead>
+								<tbody>
+									{visibleTargets.map((target) => (
+										<tr
+											key={target.id}
+											data-inspecting={
+												inspector.current?.id === target.id || undefined
+											}
+										>
+											<td>
+												{inspector.trigger(target, target.name)}
+												<strong>{target.name}</strong>
+												<div className="muted">{target.description}</div>
+											</td>
+											<td>
+												{collectionsById.get(target.collection_id)?.name ??
+													`#${target.collection_id}`}
+											</td>
+											<td>{target.method.toUpperCase()}</td>
+											<td>{target.allowed_subject_types.join(", ")}</td>
+											<td>
+												{target.class_id == null
+													? "n/a"
+													: (classesById.get(target.class_id)?.name ??
+														`#${target.class_id}`)}
+											</td>
+											<td>{target.enabled ? "yes" : "no"}</td>
+											<td>{formatTimestamp(target.updated_at)}</td>
+											<td>
+												<div className="action-row">
+													<Link
+														className="link-chip"
+														href={`/admin/remote-targets/${target.id}/history`}
+													>
+														History
+													</Link>
+													<button
+														type="button"
+														className="ghost"
+														onClick={() => openEditModal(target)}
+													>
+														Edit
+													</button>
+													<button
+														type="button"
+														className="danger"
+														onClick={() => onDelete(target)}
+														disabled={deleteMutation.isPending}
+													>
+														Delete
+													</button>
+												</div>
+											</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</div>
+						{inspector.panel((target) => (
+							<RecordFacts
+								name={target.name}
+								href={`/admin/remote-targets/${target.id}/history`}
+								facts={{
+									Collection:
+										collectionsById.get(target.collection_id)?.name ??
+										`#${target.collection_id}`,
+									Class:
+										target.class_id == null
+											? "Any"
+											: (classesById.get(target.class_id)?.name ??
+												`#${target.class_id}`),
+									Method: target.method.toUpperCase(),
+									Subjects: target.allowed_subject_types.join(", "),
+									Status: target.enabled ? "Enabled" : "Disabled",
+									Description: target.description,
+									Created: new Date(target.created_at).toLocaleString(),
+								}}
+							>
+								<button
+									type="button"
+									className="ghost"
+									onClick={() => openEditModal(target)}
+								>
+									Edit target
+								</button>
+							</RecordFacts>
+						))}
 					</div>
 				) : null}
 

@@ -1,0 +1,1052 @@
+.admin-directory {
+	display: grid;
+	gap: 1rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+}
+.admin-directory section {
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-top: 4px solid var(--accent);
+	border-radius: var(--radius);
+}
+.admin-directory h2 {
+	margin: 0;
+	padding: 0.9rem 1rem;
+	font-size: 1.15rem;
+}
+.admin-directory a {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 0.25rem 0.45rem;
+	padding: 0.85rem 1rem;
+	border-top: 1px solid var(--line);
+	text-decoration: none;
+}
+.admin-directory a::after {
+	content: "→";
+	grid-column: 2;
+	grid-row: 1;
+}
+.admin-directory a span {
+	font-size: 0.86rem;
+	color: var(--muted);
+}
+.admin-directory a:is(:hover, :focus-visible) {
+	background: var(--accent-soft);
+}
+/* Home and administration */
+.workspace-dashboard .home-actions,
+.section-switch {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem;
+	min-width: 0;
+}
+.workspace-dashboard .home-actions details[open] {
+	flex-basis: 100%;
+}
+.workspace-dashboard .home-actions summary {
+	cursor: pointer;
+	font-size: 0.85rem;
+}
+.workspace-dashboard .workspace-metrics a {
+	color: var(--accent-strong);
+}
+.workspace-dashboard {
+	container-type: inline-size;
+}
+.workspace-dashboard .dashboard-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: 0.75rem;
+}
+@container (min-width: 56.75rem) {
+	.workspace-dashboard .dashboard-grid:not(:has(> .stack:empty)) {
+		grid-template-columns: var(--workbench-columns, repeat(2, minmax(0, 1fr)));
+	}
+}
+.workspace-dashboard .dashboard-grid > .stack {
+	gap: 0.7rem;
+	min-width: 0;
+}
+.workspace-dashboard .dashboard-grid > .stack:empty {
+	display: none;
+}
+.workspace-dashboard .dashboard-grid .card h2 {
+	font-size: 1.1rem;
+}
+.workspace-dashboard .quick-access-panel {
+	grid-template-columns: minmax(0, 1fr);
+}
+.workspace-dashboard
+	.quick-access-panel
+	:is(.recent-items-list, .pinned-shortcuts-list)
+	> li {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	min-width: 0;
+}
+.workspace-dashboard
+	.quick-access-panel
+	:is(.recent-item-link, .pinned-item-link) {
+	min-width: 0;
+	flex: 1;
+}
+.workspace-dashboard .quick-access-panel h2.eyebrow {
+	font-size: 0.8rem;
+}
+.workspace-dashboard .dashboard-grid .investigation-list li:has(time) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem 0.75rem;
+	align-items: baseline;
+	padding-block: 0.5rem;
+	font-size: 0.92rem;
+}
+.workspace-dashboard .dashboard-grid .investigation-list br {
+	display: none;
+}
+.workbench-sections.stack {
+	gap: 0.6rem;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
+}
+.workbench-sections > .section-body {
+	min-width: 0;
+}
+.workbench-sections > .section-body:empty {
+	display: none;
+}
+.section-switch {
+	margin: 0;
+	min-inline-size: 0;
+	gap: 0.25rem;
+	background: var(--card);
+	padding: 0.3rem;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+.app-shell .content .section-switch button.ghost {
+	background: transparent;
+	border: 0;
+	padding: 0.45rem 0.7rem;
+	font-size: 0.85rem;
+}
+
+/* A list and its inspector share the available canvas. On narrow screens
+   the existing modal takes over, including focus trapping and dismissal. */
+.workbench-split,
+.import-desk {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	min-width: 0;
+}
+.workbench-split > *,
+.import-desk > *,
+.app-shell .content > * {
+	min-width: 0;
+}
+@media (min-width: 821px) {
+	.workbench-split:has(> .workbench-panel),
+	html[data-design-variant] .app-shell .content:has(> .inventory-inspector) {
+		display: grid;
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(0, 1fr) clamp(21rem, var(--personal-peek, 32vw), 42rem)
+			);
+		align-items: start;
+		gap: 0;
+	}
+	.app-shell
+		.content:has(> .inventory-inspector)
+		> :not(.inventory-inspector, .workbench-divider) {
+		padding-right: 0.75rem;
+	}
+	.workbench-split:has(> .workbench-panel[data-expanded="true"])
+		> :not(.workbench-panel),
+	.app-shell
+		.content:has(> .inventory-inspector .preview-panel[data-expanded="true"])
+		> :not(.inventory-inspector) {
+		display: none;
+	}
+	.workbench-panel[data-expanded="true"],
+	.content > .inventory-inspector:has(.preview-panel[data-expanded="true"]) {
+		grid-column: 1 / -1;
+	}
+}
+.workbench-panel {
+	position: sticky;
+	top: 4rem;
+	max-height: calc(100dvh - 4rem);
+	overflow: auto;
+	overscroll-behavior: contain;
+	overflow-wrap: anywhere;
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-top: 3px solid var(--accent);
+	scroll-padding-top: 4rem;
+}
+.workbench-panel-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	padding: 0.45rem 0.6rem;
+	gap: 0.2rem;
+	background: var(--card);
+	border-bottom: 1px solid var(--line);
+}
+.workbench-panel-bar h3 {
+	margin: 0 auto 0 0;
+	font-size: 0.95rem;
+}
+.workbench-panel-bar small {
+	white-space: nowrap;
+}
+.app-shell .content .workbench-panel-bar button.ghost {
+	font-size: 0.85rem;
+	padding: 0.2rem 0.4rem;
+	min-width: 2rem;
+	min-height: 2rem;
+}
+.workbench-body {
+	padding: 0.85rem;
+	font-size: 0.9rem;
+}
+.workbench-body :is(.stack, .event-detail-grid) {
+	min-width: 0;
+	gap: 0.65rem;
+}
+.workbench-body .event-detail-grid {
+	grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+}
+.workbench-body progress,
+.modal-panel .record-facts + progress {
+	accent-color: var(--accent);
+	width: 100%;
+	height: 0.7rem;
+}
+.workbench-body pre {
+	max-width: 100%;
+	overflow: auto;
+}
+.workbench-timeline {
+	list-style: none;
+	margin: 0 0 0 0.4rem;
+	padding: 0;
+	border-left: 1px solid var(--line);
+}
+.workbench-timeline > :where(li) {
+	position: relative;
+	padding: 0 0 1rem 1rem;
+}
+.workbench-timeline li::before {
+	content: "";
+	position: absolute;
+	left: -5px;
+	top: 0.35rem;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--accent);
+}
+.workbench-timeline time {
+	display: block;
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+.record-facts dl {
+	margin: 0;
+}
+.record-facts dl > div {
+	display: grid;
+	grid-template-columns: minmax(6rem, 1fr) minmax(0, 2fr);
+	gap: 0.5rem;
+	padding-block: 0.4rem;
+	border-bottom: 1px solid var(--line);
+}
+.record-facts dt {
+	color: var(--muted);
+}
+.record-facts dd {
+	margin: 0;
+	font-weight: 550;
+}
+.workbench-split td:has(> .peek-trigger) {
+	white-space: nowrap;
+}
+.app-shell .workbench-split tr[data-inspecting] > td {
+	background: var(--accent-soft);
+}
+.app-shell .workbench-split tr[data-inspecting] > td:first-child {
+	box-shadow: inset 3px 0 var(--accent);
+}
+.workbench-split td > .peek-trigger + :is(.table-cell-stack, .muted) {
+	white-space: normal;
+}
+.export-history-table td > .peek-trigger {
+	float: left;
+}
+@media (min-width: 821px) and (pointer: fine) {
+	html[data-density]
+		.app-shell
+		.content
+		.workbench-split
+		td
+		button.peek-trigger {
+		min-height: 1.75rem;
+		min-width: 1.75rem;
+		padding: 0.2rem;
+	}
+}
+
+/* Keep the controls for common operations on the same line. */
+html[data-design-variant]
+	.app-shell
+	.content:has(
+		> :is(
+				.workflow-page,
+				.search-page,
+				.export-workspace,
+				.resource-detail-page,
+				.workspace-dashboard
+			)
+	) {
+	padding: 0.65rem 0.75rem 2rem;
+}
+html[data-design-variant]
+	.app-shell
+	.content
+	:is(.workflow-page, .search-page, .export-workspace, .resource-detail-page)
+	.card:not(.modal-panel, .preview-panel, .activity-card) {
+	padding: 0.65rem 0.8rem;
+}
+html[data-design-variant]
+	.app-shell
+	.content
+	> :is(
+		.workflow-page,
+		.search-page,
+		.export-workspace,
+		.resource-detail-page
+	).stack {
+	gap: 0.55rem;
+	grid-template-columns: minmax(0, 1fr);
+}
+.app-shell .audit-workspace .workflow-bar h2,
+.app-shell .tasks-workspace .workflow-bar h2 {
+	margin-right: auto;
+}
+.app-shell .content .tasks-workspace[data-collapsed="true"] > form,
+.app-shell
+	.content
+	.audit-filter-form[data-collapsed="true"]
+	:is(.audit-filter-fields, .workflow-more, .audit-filter-actions) {
+	display: none;
+}
+.tasks-workspace .task-activity > span {
+	margin-left: auto;
+}
+.app-shell .content .task-activity {
+	gap: 0.35rem;
+}
+.app-shell .content .task-activity .ghost {
+	display: inline-flex;
+	gap: 0.35rem;
+	align-items: center;
+	padding: 0.25rem 0.55rem;
+	font-size: inherit;
+	min-height: 2.1rem;
+}
+.app-shell
+	.content
+	:is(.task-activity, .section-switch)
+	button[aria-pressed="true"] {
+	background: var(--accent-soft);
+	box-shadow: inset 0 -3px var(--accent);
+	color: var(--ink);
+}
+@media (min-width: 1050px) {
+	.tasks-workspace > form:not(:has(.workflow-more[open])) {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: end;
+	}
+	.tasks-workspace > form > .workflow-more:not([open]) {
+		align-self: end;
+	}
+	.tasks-workspace > form > :not(.task-primary, .workflow-more) {
+		grid-column: 1 / -1;
+	}
+}
+.import-desk {
+	gap: 0.85rem;
+}
+.import-queues.stack {
+	gap: 0.7rem;
+}
+.imports-workspace .import-queues table {
+	min-width: 35rem;
+}
+@media (min-width: 1150px) {
+	.import-desk[data-wide="false"] {
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(0, 1.1fr) minmax(0, 1fr)
+			);
+	}
+	.import-desk[data-wide="false"] > .import-queues {
+		position: sticky;
+		top: 4rem;
+	}
+}
+@media (max-width: 1149px) {
+	.imports-workspace .import-width {
+		display: none;
+	}
+}
+.workbench-search {
+	display: flex;
+	gap: 0.45rem;
+	flex: 1 1 22rem;
+	min-width: 0;
+}
+.workbench-search input {
+	flex: 1;
+	min-width: 0;
+	width: 100%;
+}
+.search-page .search-toolbar {
+	display: grid;
+	gap: 0.6rem;
+}
+.search-page .search-section {
+	scroll-margin-top: 4.5rem;
+}
+.app-shell .search-page .search-section-heading h2 {
+	font-size: 1.05rem;
+}
+.search-page .search-section-header {
+	margin: 0 0 0.45rem;
+}
+.search-page .search-page-header {
+	justify-content: flex-start;
+}
+.search-page .search-page-header .search-summary {
+	margin-left: auto;
+	flex: initial;
+}
+.advanced-search > .workflow-bar h1 {
+	margin-right: auto;
+}
+.app-shell .content #query-builder[hidden] {
+	display: none;
+}
+@media (min-width: 1240px) {
+	html[data-design-variant]
+		.app-shell
+		.content:not(:has(> .inventory-inspector))
+		> .advanced-search.stack:has(> #query-builder:not([hidden]) + section) {
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(34rem, 0.85fr) minmax(0, 1fr)
+			);
+		align-items: start;
+	}
+	.advanced-search > header {
+		grid-column: 1 / -1;
+	}
+	.advanced-search > :is(form, section) {
+		min-width: 0;
+	}
+	.advanced-search > form:has(+ section) {
+		position: sticky;
+		top: 4rem;
+	}
+}
+
+/* Audit and task monitors use the full height for inspection. */
+html[data-design-variant] .app-shell .content:has(> .workflow-desk) {
+	padding: 0.6rem 0.7rem 2rem;
+}
+.workflow-desk > .workbench-panel {
+	margin-left: 0.5rem;
+}
+.workflow-desk .workbench-body dl.event-detail-grid {
+	display: block;
+}
+.workflow-desk .workbench-body dl.event-detail-grid > div {
+	display: grid;
+	grid-template-columns: 6.75rem minmax(0, 1fr);
+	align-items: baseline;
+	gap: 0.45rem;
+	padding: 0.45rem 0;
+	background: transparent;
+	border: none;
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+}
+.workflow-desk .workbench-body dl.event-detail-grid dd {
+	margin: 0;
+	font-size: 0.875rem;
+}
+.app-shell .audit-workspace .audit-table-wrap table {
+	min-width: 64rem;
+}
+.app-shell .audit-table-wrap table th:nth-child(2) {
+	width: 12rem;
+}
+.app-shell .audit-table-wrap table th:nth-child(3) {
+	width: 7rem;
+}
+.app-shell .audit-table-wrap table th:nth-child(4),
+.app-shell .audit-table-wrap table th:nth-child(5) {
+	width: 7rem;
+}
+.app-shell .audit-table-wrap table th:nth-child(6) {
+	width: 9rem;
+}
+@media (min-width: 821px) {
+	.workflow-desk:has(.workbench-panel) .audit-table-wrap table {
+		min-width: 40rem;
+	}
+	.workflow-desk:has(.workbench-panel)
+		.audit-table-wrap
+		:is(td, th):is(:nth-child(5), :nth-child(6), :nth-child(7)) {
+		display: none;
+	}
+	.workflow-desk:has(.workbench-panel)
+		.audit-table-wrap
+		table
+		:is(td, th):nth-child(2) {
+		width: auto;
+	}
+	.workflow-desk:has(.workbench-panel) > .workflow-page {
+		container: workflow / inline-size;
+	}
+	.workflow-desk:has(.workbench-panel) .audit-filter-fields {
+		grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+	}
+	.workflow-desk:has(.workbench-panel)
+		.tasks-workspace
+		> form:not(:has(.workflow-more[open])) {
+		grid-template-columns: 1fr;
+	}
+	.workflow-desk:has(.workbench-panel) .tasks-workspace .task-primary {
+		grid-template-columns: 1fr 1fr;
+	}
+	.workflow-desk:has(.workbench-panel) .task-primary .action-row {
+		grid-column: 1 / -1;
+	}
+	.workflow-desk:has(.workbench-panel) .tasks-workspace .table-wrap table {
+		min-width: 36rem;
+	}
+}
+@container workflow (max-width: 42rem) {
+	.audit-workspace .audit-filter-form {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.tasks-workspace .workflow-more .form-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@container workflow (min-width: 50rem) {
+	.workflow-desk:has(.workbench-panel)
+		.tasks-workspace
+		> form:not(:has(.workflow-more[open])) {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+	.workflow-desk:has(.workbench-panel) .tasks-workspace .task-primary {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+	}
+	.workflow-desk:has(.workbench-panel) .task-primary .action-row {
+		grid-column: auto;
+	}
+}
+@media (min-width: 821px) and (pointer: fine) {
+	html[data-design-variant]
+		.app-shell
+		.content
+		.audit-table-wrap
+		td
+		.audit-drilldown-button {
+		line-height: 1.3;
+		min-height: 1.9rem;
+		padding: 0.15rem 0;
+		margin: 0;
+		gap: 0;
+		justify-items: start;
+	}
+	.app-shell .audit-table-wrap .audit-time-cell {
+		vertical-align: middle;
+	}
+	.app-shell .workbench-split .status-pill {
+		min-height: auto;
+		line-height: 1.4;
+		padding: 0.16rem 0.5rem;
+	}
+}
+
+html[data-design-variant]
+	.app-shell
+	.content
+	.resource-index:has(> .workbench-split) {
+	padding: 0.65rem;
+	min-width: 0;
+}
+.app-shell .content .resource-index:has(> .workbench-split) .table-header {
+	margin-bottom: 0.4rem;
+}
+.app-shell .content .resource-index .table-tools input[type="search"] {
+	min-width: 0;
+	max-width: 100%;
+}
+.app-shell
+	.content
+	:is(.task-record-page, .identity-workbench, .backup-workbench, .task-log)
+	> * {
+	min-width: 0;
+}
+@media (min-width: 1120px) {
+	.app-shell
+		.content:not(:has(> .inventory-inspector))
+		:is(.identity-workbench, .task-record-page, .backup-workbench) {
+		display: grid;
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(22rem, 0.7fr) minmax(0, 1.3fr)
+			);
+		align-items: start;
+	}
+	.identity-workbench > :is(.info-banner, .warning-banner),
+	:is(.identity-workbench, .task-record-page, .backup-workbench) > header {
+		grid-column: 1 / -1;
+	}
+	.identity-workbench > form,
+	.task-record-page > article {
+		position: sticky;
+		top: 4rem;
+	}
+	.identity-workbench > form .form-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.task-record-page > article :is(.summary-grid, .task-details-grid) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.app-shell .content:not(:has(> .inventory-inspector)) > .backup-workbench {
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(0, 1.3fr) minmax(22rem, 0.7fr)
+			);
+	}
+	.backup-controls .cols-2 {
+		grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+	}
+}
+@media (min-width: 901px) {
+	.section-switch,
+	.runtime-settings-editor .runtime-settings-tabs,
+	.schema-workspace > .guided-flow-tabs,
+	.export-workspace > .guided-flow-tabs {
+		position: sticky;
+		top: 3.45rem;
+		z-index: 3;
+		background: var(--card);
+	}
+	.workbench-sections :is(input, button, textarea, select),
+	.guided-flow-panel :is(input, textarea, select, button) {
+		scroll-margin-top: 8rem;
+	}
+}
+.app-shell
+	.content
+	:is(
+		.runtime-settings-editor,
+		.schema-workspace,
+		.export-workspace,
+		.imports-workspace
+	)
+	.guided-flow-tabs {
+	border-radius: var(--radius);
+	padding: 0.2rem;
+	gap: 0.2rem;
+}
+html[data-design-variant]
+	.app-shell
+	.content
+	.guided-flow-tabs
+	button[aria-selected="true"] {
+	background: var(--accent-soft);
+	border-color: transparent;
+	box-shadow: inset 0 -3px var(--accent);
+	color: var(--ink);
+}
+.app-shell
+	.content
+	:is(
+		.query-usage-workspace,
+		.schema-workspace,
+		.about-workbench,
+		.task-record-page,
+		.identity-workbench
+	)
+	:is(h1, h2) {
+	font-size: 1.35rem;
+}
+.app-shell .content :is(.schema-workspace, .query-usage-workspace) > header p {
+	font-size: 0.9rem;
+}
+.app-shell .content .stats-grid {
+	gap: 0.7rem;
+	align-items: start;
+}
+.app-shell .content .stats-grid .stat-list li {
+	padding-block: 0.35rem;
+	font-variant-numeric: tabular-nums;
+}
+.app-shell .content .stats-grid .stat-list a {
+	font-weight: 600;
+}
+@media (min-width: 1050px) {
+	.app-shell .content > .stack:has(> .account-section-nav) {
+		display: grid;
+		grid-template-columns: 14rem minmax(0, 1fr);
+		align-items: start;
+	}
+	.stack:has(> .account-section-nav) > * {
+		grid-column: 2;
+		min-width: 0;
+	}
+	.stack:has(> .account-section-nav) > header {
+		grid-column: 1 / -1;
+	}
+	.app-shell .stack > .account-section-nav {
+		grid-row: 2 / span 2;
+		grid-column: 1;
+		position: sticky;
+		top: 4rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.2rem;
+	}
+	.app-shell .account-section-nav .account-section-link {
+		min-height: 0;
+		padding: 0.6rem;
+	}
+	.app-shell .account-section-nav .account-section-link.is-active {
+		box-shadow: inset 3px 0 var(--accent);
+	}
+}
+@media (pointer: coarse) {
+	.app-shell .content .workbench-panel .workbench-panel-bar button.ghost,
+	.app-shell .content .resource-detail-nav .detail-focus {
+		min-width: 44px;
+		min-height: 44px;
+	}
+}
+@media (max-width: 640px), (pointer: coarse) {
+	.app-shell
+		.content
+		:is(.section-switch, .task-activity, .workbench-search)
+		button,
+	.app-shell .content .workbench-search input,
+	.home-actions > .link-chip {
+		min-height: 44px;
+	}
+	.workflow-desk .task-activity {
+		gap: 0.25rem;
+	}
+	.workflow-desk .task-activity > span {
+		margin: 0;
+	}
+}
+
+/* A record's existing URL fragment selects the focused section. Keep the
+   header and action area mounted, including the object form's header. */
+.resource-detail-page .resource-detail-header {
+	background: var(--card);
+	border-bottom: 1px solid var(--line);
+}
+.app-shell .resource-detail-nav .detail-focus {
+	min-height: 2rem;
+	padding: 0.3rem 0.55rem;
+	font-size: 0.8rem;
+}
+.app-shell .resource-detail-nav .detail-focus[aria-pressed="true"] {
+	background: var(--accent-soft);
+	color: var(--accent-strong);
+}
+.resource-detail-page:has(.detail-focus[aria-pressed="true"]) {
+	& > :is(.collection-permissions, [id]):not(:target, :has(:target)),
+	&:has(:target)
+		> :is(.class-detail-primary-grid, .collection-overview):not(:has(:target)),
+	&:has(:target) .object-properties-card > .object-detail-footer,
+	&:has(> :target)
+		.object-properties-card
+		> :is(.object-property-surface, .object-edit-access-note),
+	& .object-property-surface:has(> :target) > :not(:target),
+	&
+		.object-property-surface:not(:has(> :target))
+		> :is(#object-data, #object-connections) {
+		display: none;
+	}
+	& .object-property-surface {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	& .object-property-surface > :target {
+		grid-column: 1 / -1;
+	}
+	& .collection-overview:has(> :target) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	& .collection-overview:has(> :target) > form {
+		display: none;
+	}
+}
+@media (min-width: 1080px) and (min-height: 660px) {
+	.resource-detail-page > .resource-detail-header,
+	.resource-detail-page > .object-properties-card > .resource-detail-header {
+		position: sticky;
+		top: 3.35rem;
+		z-index: 3;
+	}
+	.resource-detail-page :is([id], input, select, textarea, button, a) {
+		scroll-margin-top: 13rem;
+	}
+	.resource-detail-page:has(.detail-focus[aria-pressed="true"]) > [id] {
+		scroll-margin-top: 15rem;
+	}
+}
+.resource-detail-page
+	:is(.object-detail-row, .object-property-section, .object-detail-list) {
+	border-radius: var(--radius);
+}
+@media (min-width: 821px) and (pointer: fine) {
+	.app-shell
+		.workflow-desk:has(> .workbench-panel)
+		.audit-entity-cell
+		.audit-drilldown-button {
+		display: inline-grid;
+		max-width: 58%;
+		width: auto;
+		vertical-align: middle;
+	}
+	.app-shell
+		.workflow-desk:has(> .workbench-panel)
+		.audit-entity-cell
+		.audit-drilldown-button
+		+ .audit-drilldown-button {
+		max-width: 41%;
+		padding-inline-start: 0.4rem;
+	}
+}
+.import-drop {
+	margin: 0;
+	min-inline-size: 0;
+	padding: 0.85rem;
+	border: 1px dashed var(--accent);
+	border-radius: var(--radius);
+	background: color-mix(in srgb, var(--accent-soft) 44%, var(--card));
+}
+.import-drop:focus-within {
+	background: var(--accent-soft);
+}
+.import-drop .file-picker {
+	flex: 1 1 17rem;
+}
+@media (min-width: 1200px) {
+	.export-workspace .guided-flow-panel:has(> #export-latest) {
+		display: grid;
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(0, 1.1fr) minmax(0, 0.9fr)
+			);
+		align-items: start;
+		gap: 0.75rem;
+	}
+	.export-workspace .guided-flow-panel > #export-latest {
+		min-width: 0;
+		position: sticky;
+		top: 7.5rem;
+	}
+	.export-workspace .guided-flow-panel:has(> #export-latest) > article {
+		min-width: 0;
+	}
+}
+
+/* Keep inputs, saved defaults and recorded versions available together. */
+.saved-history .history-review {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: start;
+	min-width: 0;
+}
+.app-shell .content .history-review > *,
+.history-review .history-entry-card {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.history-review [data-inspecting] .history-entry-card {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+.app-shell
+	.content
+	:is(
+		.report-configurator-page,
+		.export-template-page,
+		.query-usage-workspace
+	) {
+	gap: 0.7rem;
+}
+.app-shell .content .report-configurator-controls {
+	width: 100%;
+	gap: 0.8rem;
+}
+.app-shell .content .export-template-page .guided-flow-tabs {
+	border-radius: var(--radius);
+}
+@media (min-width: 1160px) {
+	.saved-history .history-review:has(> section) {
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(0, 1fr) minmax(0, 1fr)
+			);
+	}
+	.saved-history .history-review > section {
+		position: sticky;
+		top: 4rem;
+	}
+	.saved-history > form.stack {
+		grid-template-columns: minmax(14rem, 24rem) auto;
+		align-items: end;
+	}
+	.app-shell .content .report-configurator-page {
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(18rem, 0.48fr) minmax(0, 1.52fr)
+			);
+		align-items: start;
+	}
+	.report-configurator-command {
+		grid-column: 1 / -1;
+	}
+	.report-configurator-page .report-default-run-card {
+		position: sticky;
+		top: 4rem;
+		flex-direction: column;
+		align-items: start;
+	}
+	.app-shell .content .report-configurator-page > *,
+	.app-shell .content .query-usage-workspace > section {
+		min-width: 0;
+	}
+	.app-shell .content .query-usage-workspace:has(> section + section) {
+		display: grid;
+		grid-template-columns: var(
+				--workbench-columns,
+				minmax(0, 0.8fr) minmax(0, 1.2fr)
+			);
+		align-items: start;
+	}
+	.query-usage-workspace > :is(header, p) {
+		grid-column: 1 / -1;
+	}
+}
+
+.backup-controls :is(.card, .control-field, input[type="file"]) {
+	min-width: 0;
+	max-width: 100%;
+}
+.backup-controls input[type="file"] {
+	width: 100%;
+}
+
+/* Foreground and surface must change together when switching palettes. */
+.workspace-dashboard :is(a, button, input, select) {
+	transition-property: box-shadow, transform;
+}
+
+/* Use the existing grid gap, including on pages with a sticky inspector.
+   A nested split owns its own pair of tracks. */
+:has(> .workbench-divider) {
+	position: relative;
+	--workbench-columns: initial;
+}
+.workbench-divider {
+	position: absolute;
+	grid-column: 2 / 3;
+	inset-block: 0;
+	margin: 0;
+	border: 0;
+	overflow: visible;
+	align-self: stretch;
+	width: 14px;
+	transform: translateX(-50%);
+	z-index: 4;
+	cursor: col-resize;
+	touch-action: none;
+	user-select: none;
+	background:
+		linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+}
+.workbench-divider::after {
+	content: "";
+	position: sticky;
+	display: block;
+	top: min(42vh, 20rem);
+	margin: min(9vh, 4rem) auto 0;
+	width: 6px;
+	height: 2.6rem;
+	background:
+		repeating-linear-gradient(
+			to bottom,
+			currentColor 0 2px,
+			transparent 2px 5px
+		)
+		center / 100% 1.1rem no-repeat var(--card);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	color: var(--muted);
+	box-shadow: 0 1px 3px #0002;
+}
+.workbench-divider:is(:hover, :focus-visible, [data-dragging]) {
+	background-image: linear-gradient(var(--accent), var(--accent));
+	background-size: 3px 100%;
+}
+.workbench-divider:is(:hover, :focus-visible, [data-dragging])::after {
+	color: var(--card);
+	background-color: var(--accent);
+	border-color: var(--accent);
+}
+.workbench-divider:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+@media (pointer: coarse) {
+	.workbench-divider {
+		width: 28px;
+	}
+}
+@media (forced-colors: active) {
+	.workbench-divider::after {
+		border-color: ButtonText;
+	}
+}
+:is(
+		.identity-workbench,
+		.task-record-page,
+		.backup-workbench,
+		.report-configurator-page,
+		.query-usage-workspace,
+		.advanced-search
+	)
+	> .workbench-divider {
+	grid-row-start: 2;
+}

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 
 import { useConfirm } from "@/lib/confirm-context";
 import {
@@ -258,7 +259,7 @@ export function AdminBackupRestoreWorkspace() {
 	}
 
 	return (
-		<section className="stack">
+		<section className="stack backup-workbench">
 			<header className="stack action-card-header">
 				<div className="stack action-card-header">
 					<h2>Backup &amp; restore</h2>
@@ -269,190 +270,193 @@ export function AdminBackupRestoreWorkspace() {
 				</p>
 			</header>
 
-			<div className="grid cols-2">
-				<article className="card stack panel-card">
-					<h3>Create backup</h3>
-					<p className="muted">
-						Backup generation runs as a background task. Download the output
-						before its configured retention period expires.
-					</p>
-					<label className="checkbox-row">
-						<input
-							type="checkbox"
-							checked={includeHistory}
-							onChange={(event) => setIncludeHistory(event.target.checked)}
-						/>
-						Include audit and resource history
-					</label>
-					{createMutation.isError ? (
-						<div className="error-banner" role="alert">
-							{createMutation.error.message}
-						</div>
-					) : null}
-					<button
-						type="button"
-						onClick={() => createMutation.mutate()}
-						disabled={createMutation.isPending}
-					>
-						{createMutation.isPending ? "Starting…" : "Create backup"}
-					</button>
-				</article>
+			<div className="stack backup-controls">
+				<div className="grid cols-2">
+					<article className="card stack panel-card">
+						<h3>Create backup</h3>
+						<p className="muted">
+							Backup generation runs as a background task. Download the output
+							before its configured retention period expires.
+						</p>
+						<label className="checkbox-row">
+							<input
+								type="checkbox"
+								checked={includeHistory}
+								onChange={(event) => setIncludeHistory(event.target.checked)}
+							/>
+							Include audit and resource history
+						</label>
+						{createMutation.isError ? (
+							<div className="error-banner" role="alert">
+								{createMutation.error.message}
+							</div>
+						) : null}
+						<button
+							type="button"
+							onClick={() => createMutation.mutate()}
+							disabled={createMutation.isPending}
+						>
+							{createMutation.isPending ? "Starting…" : "Create backup"}
+						</button>
+					</article>
 
-				<article className="card stack panel-card">
-					<h3>Stage restore</h3>
-					<div className="error-banner">
-						A confirmed restore replaces every Hubuum record. Staging only
-						validates the document and does not alter live data.
-					</div>
-					<label className="control-field">
-						<span>Hubuum backup document</span>
-						<input
-							ref={fileInputRef}
-							type="file"
-							accept="application/json,.json"
+					<article className="card stack panel-card">
+						<h3>Stage restore</h3>
+						<div className="error-banner">
+							A confirmed restore replaces every Hubuum record. Staging only
+							validates the document and does not alter live data.
+						</div>
+						<label className="control-field">
+							<span>Hubuum backup document</span>
+							<input
+								ref={fileInputRef}
+								type="file"
+								accept="application/json,.json"
+								disabled={
+									restoreInProgress ||
+									restoreComplete ||
+									confirmMutation.isPending
+								}
+								onChange={onFileChange}
+							/>
+						</label>
+						{selectedFile ? (
+							<p className="muted">
+								{selectedFile.name} · {formatBytes(selectedFile.size)}
+							</p>
+						) : null}
+						{stageMutation.isError ? (
+							<div className="error-banner" role="alert">
+								{stageMutation.error.message}
+							</div>
+						) : null}
+						<button
+							type="button"
+							onClick={() => selectedFile && stageMutation.mutate(selectedFile)}
 							disabled={
+								!selectedFile ||
+								stageMutation.isPending ||
 								restoreInProgress ||
 								restoreComplete ||
 								confirmMutation.isPending
 							}
-							onChange={onFileChange}
-						/>
-					</label>
-					{selectedFile ? (
-						<p className="muted">
-							{selectedFile.name} · {formatBytes(selectedFile.size)}
-						</p>
-					) : null}
-					{stageMutation.isError ? (
-						<div className="error-banner" role="alert">
-							{stageMutation.error.message}
-						</div>
-					) : null}
-					<button
-						type="button"
-						onClick={() => selectedFile && stageMutation.mutate(selectedFile)}
-						disabled={
-							!selectedFile ||
-							stageMutation.isPending ||
-							restoreInProgress ||
-							restoreComplete ||
-							confirmMutation.isPending
-						}
-					>
-						{stageMutation.isPending ? "Validating…" : "Validate and stage"}
-					</button>
-				</article>
-			</div>
-
-			{currentStage && !restoreComplete ? (
-				<article className="card stack panel-card">
-					<div className="relations-toolbar">
-						<div>
-							<p className="eyebrow">Restore #{currentStage.id}</p>
-							<h3>Validated backup</h3>
-						</div>
-						<span className="status-pill status-pill--accent">
-							{currentStage.status}
-						</span>
-					</div>
-					<div className="summary-grid">
-						<div className="summary-pill">
-							<span>Backup version</span>
-							<strong>{currentStage.validation.backup_version}</strong>
-						</div>
-						<div className="summary-pill">
-							<span>Source server</span>
-							<strong>{currentStage.validation.source_version}</strong>
-						</div>
-						<div className="summary-pill">
-							<span>Items</span>
-							<strong>{currentStage.validation.total_items}</strong>
-						</div>
-						<div className="summary-pill">
-							<span>History</span>
-							<strong>
-								{currentStage.validation.includes_history
-									? "Included"
-									: "Excluded"}
-							</strong>
-						</div>
-						<div className="summary-pill">
-							<span>Expires</span>
-							<strong>{formatDate(currentStage.expires_at)}</strong>
-						</div>
-						<div className="summary-pill">
-							<span>SHA-256</span>
-							<strong title={currentStage.sha256}>
-								{currentStage.sha256.slice(0, 12)}…
-							</strong>
-						</div>
-					</div>
-					<label className="control-field control-field--wide">
-						<span>
-							Type <code>{RESTORE_CONFIRMATION_PHRASE}</code> to enable restore
-						</span>
-						<input
-							value={confirmation}
-							disabled={
-								currentStage.status !== "validated" || confirmMutation.isPending
-							}
-							onChange={(event) => setConfirmation(event.target.value)}
-							autoComplete="off"
-						/>
-					</label>
-					{restoreInProgress ? (
-						<p role="status">
-							Restore queued or running. Keep this page open while Hubuum
-							replaces the data.
-						</p>
-					) : null}
-					{currentStage.status === "failed" ||
-					currentStage.status === "expired" ? (
-						<div className="error-banner" role="alert">
-							{currentStage.error ||
-								`Restore ${currentStage.status}. Stage the backup again to retry.`}
-						</div>
-					) : null}
-					{statusQuery.isError ? (
-						<div className="error-banner" role="alert">
-							{statusQuery.error.message}
-						</div>
-					) : null}
-					{confirmMutation.isError ? (
-						<div className="error-banner" role="alert">
-							{confirmMutation.error.message}
-						</div>
-					) : null}
-					<button
-						className="danger"
-						type="button"
-						onClick={onConfirmRestore}
-						disabled={
-							currentStage.status !== "validated" ||
-							confirmation !== RESTORE_CONFIRMATION_PHRASE ||
-							confirmMutation.isPending
-						}
-					>
-						{confirmMutation.isPending
-							? "Queuing restore…"
-							: "Replace all Hubuum data"}
-					</button>
-				</article>
-			) : null}
-
-			{restoreComplete ? (
-				<div className="card stack panel-card" role="status">
-					<h3>Restore completed</h3>
-					<p>
-						All previous sessions and tokens are invalid. Sign in with
-						credentials from the restored backup.
-					</p>
-					<Link className="link-chip" href="/login">
-						Sign in again
-					</Link>
+						>
+							{stageMutation.isPending ? "Validating…" : "Validate and stage"}
+						</button>
+					</article>
 				</div>
-			) : null}
 
+				{currentStage && !restoreComplete ? (
+					<article className="card stack panel-card">
+						<div className="relations-toolbar">
+							<div>
+								<p className="eyebrow">Restore #{currentStage.id}</p>
+								<h3>Validated backup</h3>
+							</div>
+							<span className="status-pill status-pill--accent">
+								{currentStage.status}
+							</span>
+						</div>
+						<div className="summary-grid">
+							<div className="summary-pill">
+								<span>Backup version</span>
+								<strong>{currentStage.validation.backup_version}</strong>
+							</div>
+							<div className="summary-pill">
+								<span>Source server</span>
+								<strong>{currentStage.validation.source_version}</strong>
+							</div>
+							<div className="summary-pill">
+								<span>Items</span>
+								<strong>{currentStage.validation.total_items}</strong>
+							</div>
+							<div className="summary-pill">
+								<span>History</span>
+								<strong>
+									{currentStage.validation.includes_history
+										? "Included"
+										: "Excluded"}
+								</strong>
+							</div>
+							<div className="summary-pill">
+								<span>Expires</span>
+								<strong>{formatDate(currentStage.expires_at)}</strong>
+							</div>
+							<div className="summary-pill">
+								<span>SHA-256</span>
+								<strong title={currentStage.sha256}>
+									{currentStage.sha256.slice(0, 12)}…
+								</strong>
+							</div>
+						</div>
+						<label className="control-field control-field--wide">
+							<span>
+								Type <code>{RESTORE_CONFIRMATION_PHRASE}</code> to enable
+								restore
+							</span>
+							<input
+								value={confirmation}
+								disabled={
+									currentStage.status !== "validated" ||
+									confirmMutation.isPending
+								}
+								onChange={(event) => setConfirmation(event.target.value)}
+								autoComplete="off"
+							/>
+						</label>
+						{restoreInProgress ? (
+							<p role="status">
+								Restore queued or running. Keep this page open while Hubuum
+								replaces the data.
+							</p>
+						) : null}
+						{currentStage.status === "failed" ||
+						currentStage.status === "expired" ? (
+							<div className="error-banner" role="alert">
+								{currentStage.error ||
+									`Restore ${currentStage.status}. Stage the backup again to retry.`}
+							</div>
+						) : null}
+						{statusQuery.isError ? (
+							<div className="error-banner" role="alert">
+								{statusQuery.error.message}
+							</div>
+						) : null}
+						{confirmMutation.isError ? (
+							<div className="error-banner" role="alert">
+								{confirmMutation.error.message}
+							</div>
+						) : null}
+						<button
+							className="danger"
+							type="button"
+							onClick={onConfirmRestore}
+							disabled={
+								currentStage.status !== "validated" ||
+								confirmation !== RESTORE_CONFIRMATION_PHRASE ||
+								confirmMutation.isPending
+							}
+						>
+							{confirmMutation.isPending
+								? "Queuing restore…"
+								: "Replace all Hubuum data"}
+						</button>
+					</article>
+				) : null}
+
+				{restoreComplete ? (
+					<div className="card stack panel-card" role="status">
+						<h3>Restore completed</h3>
+						<p>
+							All previous sessions and tokens are invalid. Sign in with
+							credentials from the restored backup.
+						</p>
+						<Link className="link-chip" href="/login">
+							Sign in again
+						</Link>
+					</div>
+				) : null}
+			</div>
 			<div className="stack">
 				<div className="relations-toolbar">
 					<h3>Recent backup tasks</h3>
@@ -478,6 +482,10 @@ export function AdminBackupRestoreWorkspace() {
 					<BackupTaskRow key={task.id} task={task} />
 				))}
 			</div>
+			<WorkbenchDivider
+				label="Resize backup controls and history"
+				rightRem={22}
+			/>
 		</section>
 	);
 }

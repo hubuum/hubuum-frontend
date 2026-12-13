@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
 import { FieldValue, LoadedObjects } from "@/components/field-actions";
 import { HistoricalResourceContext } from "@/components/historical-resource-context";
 import { HistoryComparison } from "@/components/history-comparison";
@@ -25,6 +26,7 @@ import { unusualFields } from "@/lib/inventory-fields";
 import {
 	appendStep,
 	destination,
+	type InventoryLayout,
 	type Resource,
 	resourceId,
 	type Step,
@@ -38,6 +40,11 @@ import {
 } from "@/lib/object-property-entries";
 import { resourceHistoryHref } from "@/lib/resource-history";
 import { useDialogAccessibility } from "@/lib/use-dialog-accessibility";
+import {
+	useSheetViewport,
+	useWorkbenchFocus,
+	useWorkbenchView,
+} from "@/lib/use-workbench";
 
 function useResource(resource: Resource, at?: string, enabled = true) {
 	return useQuery({
@@ -100,11 +107,14 @@ function Connections({
 	scope,
 	follow,
 	members = false,
+	center,
 }: {
 	scope: Resource;
 	follow: (step: Step) => void;
 	members?: boolean;
+	center?: string;
 }) {
+	const [page, setPage] = useState(0);
 	const query = useQuery({
 		queryKey: ["connections", scope, members],
 		queryFn: ({ signal }) =>
@@ -114,6 +124,70 @@ function Connections({
 		retry: false,
 		gcTime: 0,
 	});
+	if (center !== undefined && query.isSuccess) {
+		const { items, partial } = query.data;
+		const start = Math.min(
+			page * 4,
+			Math.max(0, Math.ceil(items.length / 4) - 1) * 4,
+		);
+		const visible = items.slice(start, start + 4);
+		const split = Math.ceil(visible.length / 2);
+		const branch = (steps: Step[]) => (
+			<div className="trail-branch">
+				{steps.map((step) => (
+					<Connection
+						key={destination(step.resource)}
+						step={step}
+						follow={follow}
+					/>
+				))}
+			</div>
+		);
+		return (
+			<section className="trail-map" aria-label="Direct connections">
+				<div className="trail-nodes">
+					{branch(visible.slice(0, split))}
+					<div className="trail-root">
+						<ResourceMark type={scope.type} />
+						<strong>{center}</strong>
+						<small>
+							{scope.type} #{resourceId(scope)}
+						</small>
+					</div>
+					{branch(visible.slice(split))}
+				</div>
+				<div className="trail-range">
+					{items.length > 4 ? (
+						<button
+							type="button"
+							className="ghost"
+							disabled={!start}
+							onClick={() => setPage(start / 4 - 1)}
+						>
+							Previous connections
+						</button>
+					) : null}
+					<span role="status">
+						{items.length > 4 && `${start + 1}–${start + visible.length} of `}
+						{!items.length
+							? "No visible connections"
+							: `${items.length} ${items.length === 1 ? "direct connection" : "direct connections"}`}
+						{partial ? " · Open this resource for more" : ""}
+					</span>
+					{items.length > 4 ? (
+						<button
+							type="button"
+							className="ghost"
+							disabled={start + 4 >= items.length}
+							onClick={() => setPage(start / 4 + 1)}
+						>
+							Next connections
+						</button>
+					) : null}
+				</div>
+			</section>
+		);
+	}
 	return (
 		<section className="preview-section">
 			<h4>
@@ -154,6 +228,16 @@ function Connections({
 				</>
 			)}
 		</section>
+	);
+}
+
+function ResourceMark({ type }: { type: Resource["type"] }) {
+	return (
+		<span className="resource-mark" data-kind={type} aria-hidden="true">
+			<span />
+			<span />
+			<span />
+		</span>
 	);
 }
 
@@ -293,14 +377,18 @@ function ResourceBody({
 	scope,
 	at,
 	follow,
+	presentation,
 }: {
 	scope: Resource;
 	at?: string;
 	follow: (step: Step) => void;
+	presentation: InventoryLayout | "modal";
 }) {
 	const query = useResource(scope, at);
 	const [compare, setCompare] = useState(false);
 	const [onlyUnusual, setOnlyUnusual] = useState(false);
+	const [raw, setRaw] = useState(false);
+	const map = presentation === "trail" && !at;
 	const propertiesId = useId();
 	const live = useResource(scope, undefined, !!at && compare);
 	if (query.isError)
@@ -319,6 +407,7 @@ function ResourceBody({
 	if (!item) return <p role="status">Loading {scope.type}…</p>;
 	return (
 		<>
+			{map && <Connections scope={scope} follow={follow} center={item.name} />}
 			<header className="preview-metadata">
 				<span>
 					{scope.type} #{item.id} · Revision {item.revision}
@@ -360,10 +449,11 @@ function ResourceBody({
 				) : null}
 			</header>
 			<div className="preview-name">
+				{presentation === "workbench" && <ResourceMark type={scope.type} />}
 				<h2 aria-live="polite" title={item.name}>
 					{item.name}
 				</h2>
-				{"data" in item && !at ? (
+				{"data" in item && !at && !raw ? (
 					<button
 						type="button"
 						role="switch"
@@ -409,6 +499,14 @@ function ResourceBody({
 				</>
 			) : (
 				<div className="investigation-actions">
+					<button
+						type="button"
+						className="ghost"
+						aria-pressed={raw}
+						onClick={() => setRaw(!raw)}
+					>
+						{raw ? "Details" : "JSON"}
+					</button>
 					<Link className="link-chip" href={destination(scope)}>
 						Open
 					</Link>
@@ -434,10 +532,15 @@ function ResourceBody({
 					/>
 				</div>
 			)}
-			{"validate_schema" in item ? (
+			{raw && !at ? (
+				<pre className="inventory-json">
+					{JSON.stringify(comparableFields(item), null, 2)}
+				</pre>
+			) : null}
+			{!raw && "validate_schema" in item ? (
 				<p>Schema validation {item.validate_schema ? "enabled" : "disabled"}</p>
 			) : null}
-			{"data" in item ? (
+			{!raw && "data" in item ? (
 				<PreviewProperties
 					id={propertiesId}
 					item={item}
@@ -460,7 +563,7 @@ function ResourceBody({
 				)
 			) : (
 				<>
-					<Connections scope={scope} follow={follow} />
+					{!map && <Connections scope={scope} follow={follow} />}
 					{scope.type === "class" ? (
 						<Connections scope={scope} follow={follow} members />
 					) : null}
@@ -481,11 +584,16 @@ export function ResourcePreview({
 	investigation,
 	update,
 	close,
+	presentation = "modal",
 }: {
 	investigation: Investigation;
 	update: (next: Investigation) => void;
 	close: () => void;
+	presentation?: InventoryLayout | "modal";
 }) {
+	const narrow = useSheetViewport();
+	const modal =
+		presentation === "modal" || (narrow && presentation === "workbench");
 	const { trail, at, rows, index } = investigation;
 	const current = trail[trail.length - 1];
 	const scope = current.resource;
@@ -503,15 +611,19 @@ export function ResourcePreview({
 	const [time, setTime] = useState(() =>
 		localDate(at ?? new Date().toISOString()),
 	);
-	const [expanded, setExpanded] = useState(false);
+	const { view, save } = useWorkbenchView();
+	const [sheetExpanded, setSheetExpanded] = useState(false);
+	const dockable = presentation === "workbench" && !modal;
+	const expanded = modal ? sheetExpanded : dockable && Boolean(view.expanded);
 	const href = trailHref(trail, at);
 	useDialogAccessibility({
-		open: true,
+		open: modal,
 		dialogRef: panel,
 		overlayRef: overlay,
 		onClose: close,
 		initialFocusSelector: ".preview-close",
 	});
+	useWorkbenchFocus(panel, close, modal ? "modal" : presentation);
 	useEffect(() => {
 		const dialog = panel.current;
 		if (!dialog || !nav.current) return;
@@ -534,7 +646,7 @@ export function ResourcePreview({
 				event.shiftKey ||
 				event.defaultPrevented ||
 				!(event.target instanceof HTMLElement) ||
-				event.target.closest("[role=dialog]") !== panel.current ||
+				!panel.current?.contains(event.target) ||
 				event.target.closest("input, select, textarea")
 			)
 				return;
@@ -575,56 +687,70 @@ export function ResourcePreview({
 			trail: trail.map(({ resource }) => ({ resource })),
 		});
 	}
-	return (
-		<div className="modal-overlay preview-overlay" ref={overlay}>
-			<button
-				type="button"
-				className="modal-backdrop"
-				aria-label="Dismiss preview"
-				tabIndex={-1}
-				onClick={close}
-			/>
+	const inspector = (
+		<div
+			className={
+				modal ? "modal-overlay preview-overlay" : "inventory-inspector"
+			}
+			data-presentation={presentation}
+			ref={overlay}
+		>
+			{modal ? (
+				<button
+					type="button"
+					className="modal-backdrop"
+					aria-label="Dismiss preview"
+					tabIndex={-1}
+					onClick={close}
+				/>
+			) : null}
 			<section
 				className="card preview-panel"
 				data-historical={!!at}
 				data-expanded={expanded}
 				ref={panel}
-				role="dialog"
-				aria-modal="true"
+				{...(presentation === "trail"
+					? { role: "region" }
+					: { role: "dialog", "aria-modal": modal })}
 				aria-label="Resource preview"
 				tabIndex={-1}
 			>
-				<button
-					className="preview-grip ghost"
-					type="button"
-					aria-label="Resize preview"
-					aria-pressed={expanded}
-					onClick={(event) => {
-						if (event.detail === 0) setExpanded(!expanded);
-					}}
-					onPointerDown={(event) => {
-						drag.current = event.clientY;
-						event.currentTarget.setPointerCapture(event.pointerId);
-					}}
-					onPointerMove={(event) => {
-						if (drag.current !== null && panel.current)
-							panel.current.style.transform = `translateY(${Math.max(0, event.clientY - drag.current)}px)`;
-					}}
-					onPointerCancel={() => {
-						drag.current = null;
-						panel.current?.style.removeProperty("transform");
-					}}
-					onPointerUp={(event) => {
-						const dy = event.clientY - (drag.current ?? event.clientY);
-						drag.current = null;
-						panel.current?.style.removeProperty("transform");
-						if (dy > 110) close();
-						else setExpanded(Math.abs(dy) < 10 ? !expanded : dy < 0);
-					}}
-				>
-					<span />
-				</button>
+				{modal ? (
+					<button
+						className="preview-grip ghost"
+						type="button"
+						aria-label="Resize preview"
+						aria-pressed={expanded}
+						onClick={(event) => {
+							if (event.detail === 0) setSheetExpanded(!expanded);
+						}}
+						onPointerDown={(event) => {
+							drag.current = event.clientY;
+							event.currentTarget.setPointerCapture(event.pointerId);
+						}}
+						onPointerMove={(event) => {
+							if (drag.current !== null && panel.current)
+								panel.current.style.transform = `translateY(${Math.max(0, event.clientY - drag.current)}px)`;
+						}}
+						onPointerCancel={() => {
+							drag.current = null;
+							panel.current?.style.removeProperty("transform");
+						}}
+						onPointerUp={(event) => {
+							const dy = event.clientY - (drag.current ?? event.clientY);
+							drag.current = null;
+							panel.current?.style.removeProperty("transform");
+							if (dy > 110) close();
+							else setSheetExpanded(Math.abs(dy) < 10 ? !expanded : dy < 0);
+						}}
+					>
+						<span />
+					</button>
+				) : null}
 				<div className="investigation-actions preview-nav" ref={nav}>
+					{!modal && (
+						<strong>{presentation === "trail" ? "Trail" : "Peek"}</strong>
+					)}
 					{trail.length > 1 ? (
 						<button
 							type="button"
@@ -665,6 +791,16 @@ export function ResourcePreview({
 							<time dateTime={at}>{new Date(at).toLocaleString()}</time>
 						</small>
 					) : null}
+					{dockable && (
+						<button
+							type="button"
+							className="ghost"
+							aria-pressed={expanded}
+							onClick={() => save({ expanded: !expanded })}
+						>
+							{expanded ? "Dock" : "Expand"}
+						</button>
+					)}
 					<button
 						className="ghost preview-close"
 						type="button"
@@ -726,6 +862,7 @@ export function ResourcePreview({
 					<ResourceBody
 						key={destination(scope) + at}
 						scope={scope}
+						presentation={presentation}
 						at={at}
 						follow={follow}
 					/>
@@ -736,5 +873,17 @@ export function ResourcePreview({
 				</div>
 			</section>
 		</div>
+	);
+	return (
+		<>
+			{inspector}
+			{dockable && !expanded && (
+				<WorkbenchDivider
+					pane="inspector"
+					label="Resize preview"
+					rightRem={21}
+				/>
+			)}
+		</>
 	);
 }

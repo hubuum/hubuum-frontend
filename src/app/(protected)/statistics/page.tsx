@@ -153,15 +153,15 @@ export default async function StatisticsPage() {
 					<h3 className="stat-card-title">Counts</h3>
 					<ul className="stat-list">
 						<li>
-							<span>Total classes</span>
+							<Link href="/classes">Total classes</Link>
 							<strong>{counts.total_classes}</strong>
 						</li>
 						<li>
-							<span>Total objects</span>
+							<Link href="/objects">Total objects</Link>
 							<strong>{counts.total_objects}</strong>
 						</li>
 						<li>
-							<span>Total collections</span>
+							<Link href="/collections">Total collections</Link>
 							<strong>{totalCollections}</strong>
 						</li>
 					</ul>
@@ -257,7 +257,7 @@ export default async function StatisticsPage() {
 							<strong>{tasks.task_poll_interval_ms} ms</strong>
 						</li>
 						<li>
-							<span>Total tasks</span>
+							<Link href="/tasks?scope=all">Total tasks</Link>
 							<strong>{tasks.total_tasks}</strong>
 						</li>
 						<li>

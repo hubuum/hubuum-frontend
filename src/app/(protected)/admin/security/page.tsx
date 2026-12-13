@@ -1,5 +1,7 @@
+import { WorkbenchSections } from "@/components/workbench-sections";
+import { EffectiveAccessInspector } from "@/components/effective-access-inspector";
 import { LoginRateLimits } from "@/components/login-rate-limits";
-import { SecurityInspectors } from "@/components/security-inspectors";
+import { PrincipalSettingsInspector } from "@/components/security-inspectors";
 import { requireServerSession } from "@/lib/auth/guards";
 export default async function AdminSecurityPage() {
 	await requireServerSession();
@@ -11,8 +13,14 @@ export default async function AdminSecurityPage() {
 					Inspect login protection, principal preferences, and inherited access.
 				</p>
 			</header>
-			<LoginRateLimits />
-			<SecurityInspectors />
+			<WorkbenchSections
+				name="Security tools"
+				sections={[
+					{ label: "Login protection", content: <LoginRateLimits /> },
+					{ label: "Settings", content: <PrincipalSettingsInspector /> },
+					{ label: "Access", content: <EffectiveAccessInspector /> },
+				]}
+			/>
 		</section>
 	);
 }

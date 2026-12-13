@@ -1291,14 +1291,10 @@ test.describe("authenticated workspace", () => {
 			selectedLabel === "Forest"
 				? { accent: "amber", label: "Golden Hour", value: "golden-hour" }
 				: { accent: "pine", label: "Forest", value: "forest" };
-		const original =
-			selectedLabel === "Golden Hour"
-				? { accent: "amber", label: "Golden Hour", value: "golden-hour" }
-				: selectedLabel === "Clouds"
-					? { accent: "blue", label: "Clouds", value: "clouds" }
-					: selectedLabel === "Forest"
-						? { accent: "pine", label: "Forest", value: "forest" }
-						: { accent: "rose", label: "Sunset", value: "sunset" };
+		const original = {
+			label: selectedLabel,
+			value: selectedLabel.toLowerCase().replace(" ", "-"),
+		};
 
 		try {
 			await atmosphere.getByRole("button", { name: target.label }).click();

@@ -4,6 +4,10 @@ import { useProgressiveSearch } from "@/lib/use-progressive-search";
 import { streamAdvancedSearch } from "@/lib/api/search-stream";
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
+import { WorkbenchDivider } from "@/components/workbench-divider";
+import { useWorkbenchView } from "@/lib/use-workbench";
+import { PeekButton } from "@/components/investigations";
+import { parseDestination } from "@/lib/investigation";
 import { EventDetailsModal } from "@/components/event-details-modal";
 import { SearchNodeEditor } from "@/components/advanced-search-builder";
 import { ResourcePicker } from "@/components/resource-picker";
@@ -103,10 +107,12 @@ function SearchResultRow({
 		result.kind === "object"
 			? `/objects/${result.resource.hubuum_class_id}/${resource.id}`
 			: `/${result.kind === "class" ? "classes" : "collections"}/${resource.id}`;
+	const preview = parseDestination(href);
 	return (
 		<>
 			<tr>
 				<td>
+					{preview && <PeekButton resource={preview} name={resource.name} />}
 					<Link href={href}>
 						{resource.name} (#{resource.id})
 					</Link>
@@ -193,12 +199,14 @@ export function AdvancedSearchWorkspace({
 	const [initial] = useState(() => initialState(savedQuery));
 	const [draft, setDraft] = useState(initial.draft);
 	const [streaming, setStreaming] = useState(false);
+	const { view, save } = useWorkbenchView();
 	const [executed, setExecuted] = useState<{
 		draft: SearchDraft;
 		request: StructuredSearchRequest;
 		sequence: number;
 		streaming: boolean;
 	} | null>(null);
+	const builderOpen = !executed || !view.builderHidden;
 	const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
 	const cursor = cursors[cursors.length - 1];
 	let request: StructuredSearchRequest | undefined;
@@ -241,6 +249,17 @@ export function AdvancedSearchWorkspace({
 		<section className="stack workflow-page advanced-search">
 			<header className="workflow-bar">
 				<h1>Advanced search</h1>
+				{executed && (
+					<button
+						type="button"
+						className="ghost"
+						aria-expanded={builderOpen}
+						aria-controls="query-builder"
+						onClick={() => save({ builderHidden: builderOpen })}
+					>
+						{builderOpen ? "Hide builder" : "Edit query"}
+					</button>
+				)}
 				<Link className="link-chip" href="/search">
 					Ordinary search
 				</Link>
@@ -260,6 +279,8 @@ export function AdvancedSearchWorkspace({
 				</div>
 			) : (
 				<form
+					id="query-builder"
+					hidden={!builderOpen}
 					className="stack card"
 					onSubmit={(event) => {
 						event.preventDefault();
@@ -686,6 +707,9 @@ export function AdvancedSearchWorkspace({
 						busy={search.isFetching}
 					/>
 				</section>
+			)}
+			{executed && builderOpen && (
+				<WorkbenchDivider label="Resize builder and results" leftRem={32} />
 			)}
 		</section>
 	);

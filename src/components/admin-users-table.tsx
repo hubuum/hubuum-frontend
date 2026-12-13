@@ -3,10 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { RecordFacts, useWorkbenchRows } from "@/components/workbench-panel";
 import { CreateModal } from "@/components/create-modal";
 import { ResourceIndexHeading } from "@/components/resource-index-heading";
 import { TableExportMenu } from "@/components/table-export-menu";
 import { TablePagination } from "@/components/table-pagination";
+import { matchesFreeTextSearch } from "@/lib/resource-search";
 import { useConfirm } from "@/lib/confirm-context";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import {
@@ -162,7 +164,22 @@ export function AdminUsersTable() {
 		return () => window.removeEventListener(OPEN_CREATE_EVENT, onOpenCreate);
 	}, []);
 
-	const users = query.data?.users ?? [];
+	const [needle, setNeedle] = useState("");
+	const users = useMemo(
+		() =>
+			(query.data?.users ?? []).filter((user) =>
+				matchesFreeTextSearch(
+					needle,
+					String(user.id),
+					user.name,
+					normalizeIdentityScope(user.identity_scope),
+					user.email,
+					user.provider_kind ?? "local",
+				),
+			),
+		[query.data?.users, needle],
+	);
+	const inspector = useWorkbenchRows(users, "User");
 	const selectableUsers = useMemo(
 		() => users.filter((user) => !isProviderManagedUser(user)),
 		[users],
@@ -217,27 +234,15 @@ export function AdminUsersTable() {
 		[users],
 	);
 
-	useEffect(() => {
-		if (!selectedUserIds.length) {
-			return;
-		}
-
-		const existingIds = new Set(selectableUsers.map((user) => user.id));
-		setSelectedUserIds((current) =>
-			current.filter((userId) => existingIds.has(userId)),
-		);
-	}, [selectableUsers, selectedUserIds.length]);
-
-	const resourceSummary =
-		query.data
-			? buildResourceSummary({
-					loaded: users.length,
-					selected: selectedUserIds.length,
-					total: query.data.totalCount,
-				})
-			: query.isLoading
-				? buildResourceSummary({ status: "Loading…" })
-				: [];
+	const resourceSummary = query.data
+		? buildResourceSummary({
+				loaded: users.length,
+				selected: selectedUserIds.length,
+				total: query.data.totalCount,
+			})
+		: query.isLoading
+			? buildResourceSummary({ status: "Loading…" })
+			: [];
 
 	function onSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -414,6 +419,13 @@ export function AdminUsersTable() {
 						createLabel="New user"
 					/>
 					<div className="table-tools">
+						<input
+							type="search"
+							aria-label="Find users on this page"
+							placeholder="Find on this page"
+							value={needle}
+							onChange={(event) => setNeedle(event.target.value)}
+						/>
 						<TableExportMenu view={exportView} compact />
 						<button
 							type="button"
@@ -430,59 +442,88 @@ export function AdminUsersTable() {
 				{tableError ? <div className="error-banner">{tableError}</div> : null}
 				{tableSuccess ? <div className="muted">{tableSuccess}</div> : null}
 
-				<div className="table-wrap">
-					<table>
-						<thead>
-							<tr>
-								<th className="check-col">
-									<input
-										type="checkbox"
-										aria-label="Select all users"
-										checked={allSelected}
-										onChange={(event) => toggleAllUsers(event.target.checked)}
-									/>
-								</th>
-								<th>ID</th>
-								<th>Scope</th>
-								<th>Username</th>
-								<th>Provider</th>
-								<th>Email</th>
-								<th>Created</th>
-								<th>Updated</th>
-							</tr>
-						</thead>
-						<tbody>
-							{users.map((user) => (
-								<tr key={user.id}>
-									<td className="check-col">
+				{needle && users.length === 0 && (
+					<p className="muted" role="status">
+						No matches on this page.
+					</p>
+				)}
+				<div className="workbench-split">
+					<div className="table-wrap">
+						<table>
+							<thead>
+								<tr>
+									<th className="check-col">
 										<input
 											type="checkbox"
-											aria-label={`Select user ${user.name}`}
-											checked={selectedUserIds.includes(user.id)}
-											disabled={isProviderManagedUser(user)}
-											onChange={(event) =>
-												toggleUser(user.id, event.target.checked)
-											}
+											aria-label="Select all users"
+											checked={allSelected}
+											onChange={(event) => toggleAllUsers(event.target.checked)}
 										/>
-									</td>
-									<td>{user.id}</td>
-									<td>{normalizeIdentityScope(user.identity_scope)}</td>
-									<td>
-										<Link className="row-link" href={`/admin/users/${user.id}`}>
-											{user.name}
-										</Link>
-									</td>
-									<td>
-										{user.provider_kind ?? "local"}
-										{isProviderManagedUser(user) ? " · managed" : ""}
-									</td>
-									<td>{user.email ?? "-"}</td>
-									<td>{new Date(user.created_at).toLocaleString()}</td>
-									<td>{new Date(user.updated_at).toLocaleString()}</td>
+									</th>
+									<th>ID</th>
+									<th>Scope</th>
+									<th>Username</th>
+									<th>Provider</th>
+									<th>Email</th>
+									<th>Created</th>
+									<th>Updated</th>
 								</tr>
-							))}
-						</tbody>
-					</table>
+							</thead>
+							<tbody>
+								{users.map((user) => (
+									<tr
+										key={user.id}
+										data-inspecting={
+											inspector.current?.id === user.id || undefined
+										}
+									>
+										<td className="check-col">
+											<input
+												type="checkbox"
+												aria-label={`Select user ${user.name}`}
+												checked={selectedUserIds.includes(user.id)}
+												disabled={isProviderManagedUser(user)}
+												onChange={(event) =>
+													toggleUser(user.id, event.target.checked)
+												}
+											/>
+										</td>
+										<td>{user.id}</td>
+										<td>{normalizeIdentityScope(user.identity_scope)}</td>
+										<td>
+											{inspector.trigger(user, user.name)}
+											<Link
+												className="row-link"
+												href={`/admin/users/${user.id}`}
+											>
+												{user.name}
+											</Link>
+										</td>
+										<td>
+											{user.provider_kind ?? "local"}
+											{isProviderManagedUser(user) ? " · managed" : ""}
+										</td>
+										<td>{user.email ?? "-"}</td>
+										<td>{new Date(user.created_at).toLocaleString()}</td>
+										<td>{new Date(user.updated_at).toLocaleString()}</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+					{inspector.panel((user) => (
+						<RecordFacts
+							name={user.name}
+							href={`/admin/users/${user.id}`}
+							facts={{
+								Scope: normalizeIdentityScope(user.identity_scope),
+								Provider: user.provider_kind ?? "local",
+								Management: isProviderManagedUser(user) ? "Provider" : "Local",
+								Email: user.email,
+								Created: new Date(user.created_at).toLocaleString(),
+							}}
+						></RecordFacts>
+					))}
 				</div>
 				{query.data &&
 				(query.data.nextCursor ||
@@ -499,7 +540,7 @@ export function AdminUsersTable() {
 							pagination.goToPrevPage(query.data?.prevCursor ?? undefined)
 						}
 						onFirstPage={pagination.goToFirstPage}
-						currentCount={users.length}
+						currentCount={query.data.users.length}
 						totalCount={query.data.totalCount}
 					/>
 				) : null}
