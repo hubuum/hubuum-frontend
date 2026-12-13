@@ -608,7 +608,12 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 					<details className="card stack">
 						<summary>Direct relations ({graph.edges.length})</summary>
 						<p>From and To show the stored relation direction.</p>
-						<div className="table-wrap">
+						<section
+							className="table-wrap"
+							aria-label="Direct neighborhood relations"
+							// biome-ignore lint/a11y/noNoninteractiveTabindex: The scrollable table has no interactive cells.
+							tabIndex={0}
+						>
 							<table>
 								<caption>Direct neighborhood relations</caption>
 								<thead>
@@ -634,7 +639,7 @@ export function NeighborhoodGraph({ scope }: { scope: GraphScope }) {
 										))}
 								</tbody>
 							</table>
-						</div>
+						</section>
 						<TablePagination
 							hasNextPage={(edgePage + 1) * 50 < graph.edges.length}
 							hasPrevPage={edgePage > 0}
