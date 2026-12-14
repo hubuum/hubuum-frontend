@@ -1573,12 +1573,13 @@ characters, non-finite numbers become <code>null</code>, and nested values are i
 <h2 id="privacy-and-credential-safety">Privacy and credential safety<a class="headerlink" href="#privacy-and-credential-safety" title="Permanent link">&para;</a></h2>
 <p>The formatter rejects fields whose names identify credentials or request
 content, including authorization headers, cookies, passwords, tokens, session
-IDs, restore capabilities, request bodies, and payloads. Credential-looking
-values embedded in error messages are redacted, and error stacks are not
-emitted.</p>
+IDs, restore capabilities, request bodies, and payloads. Connection and request
+failures record the error type and, when available, a diagnostic code. Raw
+exception messages and stacks can contain private data and are omitted.</p>
 <p>Backend paths keep their route and query-parameter names for aggregation, but
 all query values are replaced with <code>[redacted]</code>. Credential-bearing path
-segments are also removed. Callers should still pass only the safe path returned
+segments and resource names following <code>by-name</code> are also removed.
+Callers should still pass only the safe path returned
 by <code>getSafeBackendPathForLogs</code> or <code>sanitizeOperationalPath</code>.</p>
 <p>These controls are a final boundary, not permission to pass arbitrary request
 objects to the logger.</p>
