@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
 	getCurrentPrincipalId: vi.fn(),
 	getSessionFromRequest: vi.fn(),
 	loadUserSettingsSnapshotForPrincipal: vi.fn(),
+	patchUserSettingsForPrincipal: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/current-principal", () => ({
@@ -21,12 +22,26 @@ vi.mock("@/lib/user-settings-server", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/user-settings-server")>()),
 	loadUserSettingsSnapshotForPrincipal:
 		mocks.loadUserSettingsSnapshotForPrincipal,
+	patchUserSettingsForPrincipal: mocks.patchUserSettingsForPrincipal,
 }));
 
-import { GET } from "@/app/%5Fhubuum-bff/settings/route";
+import { GET, PATCH } from "@/app/%5Fhubuum-bff/settings/route";
 import { UserSettingsServerError } from "@/lib/user-settings-server";
 
 const request = new NextRequest("http://localhost/_hubuum-bff/settings");
+function settingsRequest(method: "GET" | "PATCH", owner = "17") {
+	return new NextRequest(request.url, {
+		method,
+		headers: {
+			Origin: "http://localhost",
+			"x-hubuum-settings-principal": owner,
+		},
+		body:
+			method === "PATCH"
+				? JSON.stringify({ updates: { "hubuum.theme": "dark" } })
+				: undefined,
+	});
+}
 const session = {
 	createdAt: Date.now(),
 	lastSeen: Date.now(),
@@ -65,6 +80,38 @@ describe("settings route authentication", () => {
 		expect(mocks.invalidateRejectedSession).not.toHaveBeenCalled();
 		expect(mocks.clearSessionCookie).toHaveBeenCalledWith(response, request);
 	});
+
+	it("does not clear a newer cookie from a tab using an old backend revision", async () => {
+		mocks.getSessionFromRequest.mockResolvedValue(null);
+		const stale = settingsRequest("GET");
+		stale.headers.set("x-hubuum-backend-revision", "old");
+		expect((await GET(stale)).status).toBe(401);
+		expect(mocks.clearSessionCookie).not.toHaveBeenCalled();
+	});
+
+	it.each(["GET", "PATCH"] as const)(
+		"rejects a stale tab's %s after an account switch",
+		async (method) => {
+			const handle = method === "GET" ? GET : PATCH;
+			const response = await handle(settingsRequest(method, "42"));
+			expect(response.status).toBe(409);
+			expect(mocks.loadUserSettingsSnapshotForPrincipal).not.toHaveBeenCalled();
+			expect(mocks.patchUserSettingsForPrincipal).not.toHaveBeenCalled();
+			expect(mocks.invalidateRejectedSession).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(["GET", "PATCH"] as const)(
+		"keeps the session during a %s principal lookup outage",
+		async (method) => {
+			mocks.getCurrentPrincipalId.mockRejectedValueOnce(new Error("offline"));
+			const handle = method === "GET" ? GET : PATCH;
+			const response = await handle(settingsRequest(method));
+			expect(response.status).toBe(503);
+			expect(mocks.invalidateRejectedSession).not.toHaveBeenCalled();
+			expect(mocks.clearSessionCookie).not.toHaveBeenCalled();
+		},
+	);
 
 	it("invalidates the frontend session when the principal is rejected", async () => {
 		mocks.getCurrentPrincipalId.mockResolvedValue(null);

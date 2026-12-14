@@ -13,6 +13,7 @@ import { fetchEventsPage } from "@/lib/api/events";
 import { readStringList } from "@/lib/investigation";
 import { eventHistoryHref } from "@/lib/resource-history";
 import {
+	readCachedSetting,
 	writeDeviceSetting,
 	writeUserSetting,
 } from "@/lib/user-settings-client";
@@ -32,7 +33,7 @@ function Activity({ principalId }: { principalId: number }) {
 	const visited = useRef(false);
 	const key = DEVICE_SETTING_KEYS.homeVisit(principalId);
 	useEffect(() => {
-		const previous = localStorage.getItem(key);
+		const previous = readCachedSetting(key);
 		setSince(
 			previous && Number.isFinite(Date.parse(previous)) ? previous : null,
 		);
@@ -97,7 +98,7 @@ export function InventoryDashboard({
 	const [hidden, setHidden] = useState<string[]>([]);
 	const key = PORTABLE_USER_SETTING_KEYS.dashboard;
 	useEffect(() => {
-		setHidden(readStringList(localStorage.getItem(key)) ?? []);
+		setHidden(readStringList(readCachedSetting(key)) ?? []);
 	}, []);
 	return (
 		<>

@@ -1,9 +1,12 @@
 export function parsePositiveInteger(value: string): number | null {
-	const normalized = value.trim();
-	if (!/^[1-9]\d*$/.test(normalized)) {
+	return parseRouteId(value.trim());
+}
+
+export function parseRouteId(value: string): number | null {
+	if (!/^[1-9]\d*$/.test(value)) {
 		return null;
 	}
 
-	const parsed = Number.parseInt(normalized, 10);
+	const parsed = Number(value);
 	return Number.isSafeInteger(parsed) ? parsed : null;
 }

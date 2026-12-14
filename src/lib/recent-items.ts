@@ -1,5 +1,6 @@
 import type { RecentItem } from "@/types/quick-access";
 import {
+	readCachedSetting,
 	removeDeviceSetting,
 	writeDeviceSetting,
 } from "@/lib/user-settings-client";
@@ -65,7 +66,7 @@ export function getRecentItems(): RecentItem[] {
 	}
 
 	try {
-		const stored = window.localStorage.getItem(RECENT_ITEMS_KEY);
+		const stored = readCachedSetting(RECENT_ITEMS_KEY);
 		if (!stored) {
 			return [];
 		}

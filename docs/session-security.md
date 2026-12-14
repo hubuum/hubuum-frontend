@@ -11,6 +11,14 @@ cannot supply this proof.
 Approvals are bound to the access credential that requested them; if rotation
 occurs before the approved write, obtain a new approval with the current session.
 
+For installations configured through setup, the sign-in page and credential
+approval requests carry the original server connection revision. If an
+administrator switches servers, reload the page before signing in again.
+Settings reads and writes also send the expected principal ID when known.
+The BFF resolves the current account from the session and returns HTTP 409
+on a mismatch. A temporary identity lookup failure returns HTTP 503 and
+leaves the session intact.
+
 Before an access token expires, the BFF atomically claims its credential generation
 in Valkey. Other instances wait for the complete replacement pair. A claim never
 expires back into a reusable refresh token: after a crash, timeout, rejected

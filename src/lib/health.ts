@@ -26,9 +26,13 @@ export async function checkReadiness({
 				cache: "no-store",
 				headers: { Accept: "application/json" },
 				method: "GET",
+				redirect: "error",
 				signal: AbortSignal.timeout(timeoutMs),
 			})
-				.then((response) => (response.ok ? "ok" : "error") as DependencyStatus)
+				.then((response): DependencyStatus => {
+					void response.body?.cancel().catch(() => {});
+					return response.ok ? "ok" : "error";
+				})
 				.catch(() => "error" as const)
 		: Promise.resolve("not_configured" as const);
 

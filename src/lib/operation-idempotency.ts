@@ -77,7 +77,7 @@ function canonicalizeJsonValue(
 		}
 
 		const record = value as Record<string, unknown>;
-		const normalized: Record<string, unknown> = {};
+		const normalized: Record<string, unknown> = Object.create(null);
 		for (const key of Object.keys(record).sort()) {
 			const item = canonicalizeJsonValue(record[key], seen);
 			if (item !== undefined) {
@@ -147,7 +147,7 @@ function parseState(raw: string | null): StoredState {
 			return {};
 		}
 
-		const state: StoredState = {};
+		const state: StoredState = Object.create(null);
 		for (const [fingerprint, candidate] of Object.entries(parsed)) {
 			if (
 				candidate &&

@@ -15,4 +15,19 @@ describe("normalizeReturnPath", () => {
 		expect(normalizeReturnPath("reports/7")).toBe("/app");
 		expect(normalizeReturnPath("http://[")).toBe("/app");
 	});
+
+	it.each([
+		"/reports/..//example.test",
+		"/%2e//example.test/path?tab=1",
+		"/reports/../\\example.test",
+		"//hubuum.invalid/path",
+	])("rejects ambiguous redirects after URL normalization (%s)", (path) => {
+		expect(normalizeReturnPath(path)).toBe("/app");
+	});
+
+	it("preserves local navigation with an embedded URL in a query", () => {
+		expect(
+			normalizeReturnPath("/a/../search?q=https://example.test/#hit"),
+		).toBe("/search?q=https://example.test/#hit");
+	});
 });

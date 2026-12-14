@@ -31,6 +31,7 @@ export default async function ProtectedLayout({
 
 	return (
 		<UserSettingsSync
+			key={`${session.backendRevision}:${principalId}`}
 			backendRevision={session.backendRevision}
 			principalId={principalId}
 			initialSnapshot={initialSettings}

@@ -9,6 +9,7 @@ import {
 	type ActiveSession,
 } from "@/lib/auth/session";
 import { handleUnauthorizedResponse } from "@/lib/auth/unauthorized-response";
+import { BACKEND_REVISION_HEADER } from "@/lib/backend-connection";
 import { rejectCrossOriginBffMutation } from "@/lib/bff-request-origin";
 import {
 	CORRELATION_ID_HEADER,
@@ -20,7 +21,10 @@ import {
 	UserSettingsServerError,
 } from "@/lib/user-settings-server";
 import { UserSettingsLimitError } from "@/lib/user-settings-store";
-import { normalizeUserSettingUpdates } from "@/lib/user-settings-types";
+import {
+	normalizeUserSettingUpdates,
+	SETTINGS_PRINCIPAL_HEADER,
+} from "@/lib/user-settings-types";
 
 async function getRequestIdentity(
 	request: NextRequest,
@@ -30,18 +34,19 @@ async function getRequestIdentity(
 		normalizeCorrelationId(request.headers.get(CORRELATION_ID_HEADER)) ??
 		undefined;
 
-	const principalId = await getCurrentPrincipalId(
-		sessionCredential(session),
-		correlationId,
-	);
-	return principalId
-		? {
-				principalId,
-				sid: session.sid,
-				token: sessionCredential(session),
-				correlationId,
-			}
-		: null;
+	const token = sessionCredential(session);
+	const principalId = await getCurrentPrincipalId(token, correlationId);
+	if (!principalId) return unauthenticatedResponse(request, session);
+	// A delayed flush from another tab must never write the previous account's
+	// preferences under the new cookie. The backend still determines ownership.
+	const expected = request.headers.get(SETTINGS_PRINCIPAL_HEADER);
+	if (expected !== null && expected !== String(principalId)) {
+		return NextResponse.json(
+			{ message: "The signed-in account changed. Reload this page." },
+			{ status: 409 },
+		);
+	}
+	return { principalId, sid: session.sid, token, correlationId };
 }
 
 async function unauthenticatedResponse(
@@ -66,7 +71,9 @@ async function invalidateSessionForUnauthorizedResponse(
 	if (session) {
 		return handleUnauthorizedResponse(response, request, session);
 	}
-	clearSessionCookie(response, request);
+	// A stale tab's revision can also make a valid, newer session look absent.
+	if (!request.headers.has(BACKEND_REVISION_HEADER))
+		clearSessionCookie(response, request);
 	return response;
 }
 
@@ -75,12 +82,9 @@ export async function GET(request: NextRequest) {
 	if (!session) {
 		return unauthenticatedResponse(request, null);
 	}
-	const identity = await getRequestIdentity(request, session);
-	if (!identity) {
-		return unauthenticatedResponse(request, session);
-	}
-
 	try {
+		const identity = await getRequestIdentity(request, session);
+		if (identity instanceof NextResponse) return identity;
 		return NextResponse.json(
 			await loadUserSettingsSnapshotForPrincipal(identity),
 		);
@@ -105,11 +109,6 @@ export async function PATCH(request: NextRequest) {
 	if (!session) {
 		return unauthenticatedResponse(request, null);
 	}
-	const identity = await getRequestIdentity(request, session);
-	if (!identity) {
-		return unauthenticatedResponse(request, session);
-	}
-
 	const payload = (await request.json().catch(() => null)) as {
 		updates?: unknown;
 	} | null;
@@ -122,6 +121,8 @@ export async function PATCH(request: NextRequest) {
 	}
 
 	try {
+		const identity = await getRequestIdentity(request, session);
+		if (identity instanceof NextResponse) return identity;
 		const snapshot = await patchUserSettingsForPrincipal(identity, updates);
 		invalidateProtectedLayoutBootstrap(identity.sid);
 		return NextResponse.json(snapshot);

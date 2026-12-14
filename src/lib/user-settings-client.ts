@@ -1,5 +1,6 @@
 "use client";
 
+import { getBrowserBackendRevision } from "@/lib/backend-connection";
 import {
 	isRetryableSettingsError,
 	patchUserSettings,
@@ -47,6 +48,26 @@ const pendingUpdates = new Map<string, string | null>();
 // older settings. Keep the local value until a later snapshot confirms it.
 const unconfirmedUpdates = new Map<string, string | null>();
 
+// Another tab can replace the shared cache while this page is still mounted.
+function ownsSettingsCache(): boolean {
+	const revision = getBrowserBackendRevision();
+	const owner = activePrincipalId === null ? null : String(activePrincipalId);
+	return (
+		(!revision ||
+			window.localStorage.getItem("hubuum.backend-revision") === revision) &&
+		window.localStorage.getItem(USER_SETTINGS_OWNER_KEY) === owner
+	);
+}
+
+export function readCachedSetting(key: string): string | null {
+	if (typeof window === "undefined") return null;
+	try {
+		return ownsSettingsCache() ? window.localStorage.getItem(key) : null;
+	} catch {
+		return null;
+	}
+}
+
 function listPortableSettingKeys(): string[] {
 	const keys: string[] = [];
 	for (let index = 0; index < window.localStorage.length; index += 1) {
@@ -57,7 +78,13 @@ function listPortableSettingKeys(): string[] {
 }
 
 export function savedWorkbenchKeys() {
-	return listPortableSettingKeys().filter(isWorkbenchViewSetting);
+	try {
+		return ownsSettingsCache()
+			? listPortableSettingKeys().filter(isWorkbenchViewSetting)
+			: [];
+	} catch {
+		return [];
+	}
 }
 
 function clearPortableSettingValues(): void {
@@ -85,6 +112,7 @@ function readPersistedUnconfirmedUpdates(
 function persistUnconfirmedUpdates(): void {
 	if (activePrincipalId === null) return;
 	try {
+		if (!ownsSettingsCache()) return;
 		const key = pendingStorageKey(activePrincipalId);
 		if (unconfirmedUpdates.size === 0) {
 			window.localStorage.removeItem(key);
@@ -137,6 +165,29 @@ export function markUserSettingsSyncDegraded(): void {
 	if (typeof window !== "undefined") setSyncStatus("degraded");
 }
 
+export function loadSettingsCache(
+	principalId: number | null,
+	snapshot: UserSettingsSnapshot | null,
+	source: "initial" | "refresh",
+): void {
+	try {
+		if (source === "initial")
+			prepareUserSettingsConnection(getBrowserBackendRevision());
+		else if (!ownsSettingsCache()) return;
+		if (
+			snapshot &&
+			principalId !== null &&
+			snapshot.principalId !== principalId
+		)
+			return;
+		if (snapshot) initializeUserSettings(snapshot);
+		else prepareUserSettingsCache(principalId);
+	} catch {
+		// A blocked storage area or exhausted quota must not prevent sign-in.
+		disableUserSettingsSync();
+	}
+}
+
 export function prepareUserSettingsCache(principalId: number | null): void {
 	if (typeof window === "undefined") return;
 	const owner = window.localStorage.getItem(USER_SETTINGS_OWNER_KEY);
@@ -187,6 +238,9 @@ export function initializeUserSettings(snapshot: UserSettingsSnapshot): void {
 
 	const owner = window.localStorage.getItem(USER_SETTINGS_OWNER_KEY);
 	const principalOwner = String(snapshot.principalId);
+	if (owner !== principalOwner) {
+		window.localStorage.removeItem(DEVICE_SETTING_KEYS.recentItems);
+	}
 	const migration: Record<string, string> = {};
 	if (owner === null) {
 		for (const key of listPortableSettingKeys()) {
@@ -244,10 +298,25 @@ export function disableUserSettingsSync(): void {
 
 export function clearUserSettingsForLogout(): void {
 	if (typeof window === "undefined") return;
+	try {
+		if (activePrincipalId === null || ownsSettingsCache()) clearAccountCache();
+	} catch {
+		// Navigation after logout must still work when browser storage is blocked.
+	} finally {
+		disableUserSettingsSync();
+	}
+}
+
+function clearAccountCache(): void {
 	const accent = window.localStorage.getItem(PORTABLE_USER_SETTING_KEYS.accent);
 	const secondaryAccent = window.localStorage.getItem(
 		PORTABLE_USER_SETTING_KEYS.secondaryAccent,
 	);
+	// Remove account data before any optional writes that could exceed quota.
+	clearPortableSettingValues();
+	window.localStorage.removeItem(DEVICE_SETTING_KEYS.recentItems);
+	window.localStorage.removeItem(USER_SETTINGS_OWNER_KEY);
+	window.localStorage.removeItem(USER_SETTINGS_CACHE_VERSION_KEY);
 	if (accent === null) {
 		window.localStorage.removeItem(DEVICE_SETTING_KEYS.loginAccent);
 	} else {
@@ -261,11 +330,6 @@ export function clearUserSettingsForLogout(): void {
 			secondaryAccent,
 		);
 	}
-	disableUserSettingsSync();
-	clearPortableSettingValues();
-	window.localStorage.removeItem(DEVICE_SETTING_KEYS.recentItems);
-	window.localStorage.removeItem(USER_SETTINGS_OWNER_KEY);
-	window.localStorage.removeItem(USER_SETTINGS_CACHE_VERSION_KEY);
 }
 
 export function prepareUserSettingsConnection(revision?: string): void {
@@ -276,7 +340,8 @@ export function prepareUserSettingsConnection(revision?: string): void {
 		(previous !== null ||
 			(!revision.startsWith("environment:") && !revision.startsWith("legacy:")))
 	) {
-		clearUserSettingsForLogout();
+		disableUserSettingsSync();
+		clearAccountCache();
 		for (let index = window.localStorage.length - 1; index >= 0; index--) {
 			const key = window.localStorage.key(index);
 			if (key?.startsWith(USER_SETTINGS_PENDING_KEY_PREFIX))
@@ -331,7 +396,7 @@ export function flushUserSettings(
 	pendingUpdates.clear();
 	setSyncStatus("syncing");
 
-	flushInFlight = patchUserSettings(updates, options)
+	flushInFlight = patchUserSettings(updates, { ...options, principalId })
 		.then((snapshot) => {
 			if (!syncEnabled || activePrincipalId !== principalId) return;
 			// The PATCH response can confirm a layout immediately. Replaying
@@ -402,6 +467,7 @@ export function writeUserSetting(key: string, value: string): boolean {
 		return false;
 	}
 	try {
+		if (!ownsSettingsCache()) return false;
 		if (window.localStorage.getItem(key) === value) return true;
 		window.localStorage.setItem(key, value);
 		if (activePrincipalId !== null) {
@@ -423,6 +489,7 @@ export function writeUserSetting(key: string, value: string): boolean {
 export function removeUserSetting(key: string): boolean {
 	if (typeof window === "undefined" || !isUserSettingKey(key)) return false;
 	try {
+		if (!ownsSettingsCache()) return false;
 		if (window.localStorage.getItem(key) === null) return true;
 		window.localStorage.removeItem(key);
 		if (activePrincipalId !== null) {
@@ -444,6 +511,7 @@ export function removeUserSetting(key: string): boolean {
 export function writeDeviceSetting(key: string, value: string): boolean {
 	if (typeof window === "undefined" || !isDeviceSettingKey(key)) return false;
 	try {
+		if (!ownsSettingsCache()) return false;
 		if (window.localStorage.getItem(key) === value) return true;
 		window.localStorage.setItem(key, value);
 		announceSettingChange(key);
@@ -456,6 +524,7 @@ export function writeDeviceSetting(key: string, value: string): boolean {
 export function removeDeviceSetting(key: string): boolean {
 	if (typeof window === "undefined" || !isDeviceSettingKey(key)) return false;
 	try {
+		if (!ownsSettingsCache()) return false;
 		if (window.localStorage.getItem(key) === null) return true;
 		window.localStorage.removeItem(key);
 		announceSettingChange(key);

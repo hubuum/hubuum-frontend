@@ -301,6 +301,15 @@ test.describe("installation setup", () => {
 		expect(
 			(await otherPage.request.get("/_hubuum-bff/connection")).status(),
 		).toBe(401);
+		// The other browser still has the login form from the first server.
+		await otherPage.getByLabel("Username", { exact: true }).fill("admin");
+		await otherPage
+			.getByLabel("Password", { exact: true })
+			.fill("fixture-password");
+		await otherPage.getByRole("button", { name: "Enter workspace" }).click();
+		await expect(
+			otherPage.getByRole("form", { name: "Login form" }).getByRole("alert"),
+		).toContainText("server connection changed");
 		await page.goto("/login?next=%2Fadmin%2Fconfiguration");
 		await page.getByLabel("Username", { exact: true }).fill("admin");
 		await page.getByLabel("Password", { exact: true }).fill("fixture-password");
@@ -310,6 +319,18 @@ test.describe("installation setup", () => {
 		);
 		await connectionTab.click();
 		await expect(connectionTab).toHaveAttribute("aria-selected", "true");
+		await expect(
+			page.getByText(`Current server: ${secondOrigin}`, { exact: true }),
+		).toBeVisible();
+		await page.addInitScript(() => {
+			Object.defineProperty(window, "localStorage", {
+				get() {
+					throw new DOMException("Storage blocked", "SecurityError");
+				},
+			});
+		});
+		await page.reload();
+		await connectionTab.click();
 		await expect(
 			page.getByText(`Current server: ${secondOrigin}`, { exact: true }),
 		).toBeVisible();

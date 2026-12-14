@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import {
+	readCachedSetting,
 	savedWorkbenchKeys,
 	USER_SETTINGS_CHANGED_EVENT,
 } from "@/lib/user-settings-client";
@@ -16,7 +17,7 @@ function subscribe(listener: () => void) {
 export function usePortableSetting(key: string) {
 	return useSyncExternalStore(
 		subscribe,
-		() => window.localStorage.getItem(key),
+		() => readCachedSetting(key),
 		() => null,
 	);
 }

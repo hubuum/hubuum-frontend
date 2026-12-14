@@ -46,6 +46,15 @@ describe("identity scope compatibility", () => {
 		expect(authenticatedIdentityMatchesRequest(null, undefined)).toBe(true);
 	});
 
+	it("rejects an explicit external identity for local login", () => {
+		expect(
+			authenticatedIdentityMatchesRequest(
+				{ identityScope: "directory", name: "alice" },
+				"local",
+			),
+		).toBe(false);
+	});
+
 	it("treats non-local group management as provider-managed", () => {
 		expect(isProviderManagedGroup({ managed_by: undefined })).toBe(false);
 		expect(isProviderManagedGroup({ managed_by: "local" })).toBe(false);

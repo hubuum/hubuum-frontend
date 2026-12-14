@@ -109,7 +109,7 @@ function buildDifferenceNode(
 	}
 
 	if (isRecord(before) && isRecord(after)) {
-		const value: Record<string, unknown> = {};
+		const value: Record<string, unknown> = Object.create(null);
 		let changeCount = 0;
 		const keys = Array.from(
 			new Set([...Object.keys(before), ...Object.keys(after)]),

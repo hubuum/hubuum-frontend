@@ -25,7 +25,8 @@ describe("checkReadiness", () => {
 		},
 	);
 	it("reports ready when the backend and configured Valkey are healthy", async () => {
-		const fetchImpl = vi.fn(async () => new Response(null, { status: 200 }));
+		const response = Response.json({ ready: true });
+		const fetchImpl = vi.fn(async () => response);
 		const pingValkey = vi.fn(async () => undefined);
 
 		const result = await checkReadiness({
@@ -40,8 +41,9 @@ describe("checkReadiness", () => {
 		});
 		expect(fetchImpl).toHaveBeenCalledWith(
 			new URL("http://hubuum.test:8080/readyz"),
-			expect.objectContaining({ method: "GET" }),
+			expect.objectContaining({ method: "GET", redirect: "error" }),
 		);
+		expect(response.bodyUsed).toBe(true);
 		expect(pingValkey).toHaveBeenCalledOnce();
 	});
 

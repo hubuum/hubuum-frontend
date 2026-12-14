@@ -1,4 +1,5 @@
 import { frontendApiPath, HUBUUM_BFF_PREFIX } from "@/lib/api/frontend";
+import { BACKEND_REVISION_HEADER } from "@/lib/backend-connection";
 import { CORRELATION_ID_HEADER } from "@/lib/correlation";
 import {
 	beginBrowserAuthentication,
@@ -64,8 +65,12 @@ export async function fetchWithCredentialApproval(
 		const operation = credentialOperation(method, path, body);
 		if (!operation || snapshot.signal.aborted) return response;
 		const headers = new Headers({ "Content-Type": "application/json" });
-		const correlationId = snapshot.headers.get(CORRELATION_ID_HEADER);
-		if (correlationId) headers.set(CORRELATION_ID_HEADER, correlationId);
+		// These follow-up requests use the original fetch, outside the client
+		// wrapper. Keep them bound to the connection that rejected the write.
+		for (const name of [CORRELATION_ID_HEADER, BACKEND_REVISION_HEADER]) {
+			const value = snapshot.headers.get(name);
+			if (value) headers.set(name, value);
+		}
 		let transport: "password" | "browser" | null = null;
 		const result = await confirmationHandler({
 			summary: credentialOperationSummary(operation),
@@ -92,6 +97,7 @@ export async function fetchWithCredentialApproval(
 					},
 					snapshot.signal,
 					fetcher,
+					headers,
 				);
 			},
 			submit: (password) => {

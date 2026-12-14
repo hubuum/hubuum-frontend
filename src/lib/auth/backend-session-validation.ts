@@ -24,6 +24,7 @@ async function fetchBackendSessionValidation({
 			method: "GET",
 			token,
 		});
+		void response.body?.cancel().catch(() => {});
 		if (response.status === 200) return "valid";
 		if (response.status === 401) return "expired";
 		return "unavailable";

@@ -92,6 +92,29 @@ for (const [kind, name] of [
 	});
 }
 
+test("local sign-in works when saved preferences are unavailable", async ({
+	page,
+}) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(window, "localStorage", {
+			get() {
+				throw new DOMException("Storage blocked", "SecurityError");
+			},
+		});
+	});
+	await page.route("**/_hubuum-bff/auth/methods", (route) =>
+		route.fulfill({ json: { interaction_version: 1, methods: [local] } }),
+	);
+	await page.route("**/_hubuum-bff/auth/login?*", (route) =>
+		route.fulfill({ json: { authenticated: true } }),
+	);
+	await page.goto("/login?next=%2Fhealthz");
+	await page.getByLabel("Username", { exact: true }).fill("fixture");
+	await page.getByLabel("Password", { exact: true }).fill("fixture");
+	await page.getByRole("button", { name: "Enter workspace" }).click();
+	await expect(page).toHaveURL((url) => url.pathname === "/healthz");
+});
+
 test("denial preserves the chosen browser provider without a password downgrade", async ({
 	page,
 }) => {

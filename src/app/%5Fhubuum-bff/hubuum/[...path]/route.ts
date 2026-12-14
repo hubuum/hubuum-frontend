@@ -2,13 +2,9 @@ import { sessionCredential } from "@/lib/backend-target";
 import { NextRequest, NextResponse } from "next/server";
 
 import { buildBackendUrl, getSafeBackendPathForLogs } from "@/lib/api/backend";
-import {
-	getProxyRequestBody,
-	getProxyResponseBody,
-} from "@/lib/api/proxy-bodies";
-import { copyPaginationHeaders } from "@/lib/api/proxy-pagination-headers";
+import { getProxyRequestBody } from "@/lib/api/proxy-bodies";
 import { copySafeIncomingRequestHeaders } from "@/lib/api/proxy-request-headers";
-import { copySafeUpstreamResponseHeaders } from "@/lib/api/proxy-response-headers";
+import { privateProxyResponse } from "@/lib/api/proxy-response";
 import { discardAdminProbeResponse, probeAdminAccess } from "@/lib/auth/admin";
 import { validateBackendSession } from "@/lib/auth/backend-session-validation";
 import { getSessionFromRequest } from "@/lib/auth/session";
@@ -56,7 +52,8 @@ function toUpstreamPath(
 		return null;
 	}
 
-	return `/${joined}`;
+	const path = new URL(`/${joined}`, "http://hubuum.invalid").pathname;
+	return path.startsWith("/api/") ? path : null;
 }
 
 function headerContentLength(headers: Headers): number | undefined {
@@ -68,8 +65,7 @@ function headerContentLength(headers: Headers): number | undefined {
 	return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-function isAdminOnlyMetaPath(path: string): boolean {
-	const normalizedPath = new URL(path, "http://hubuum.invalid").pathname;
+function isAdminOnlyMetaPath(normalizedPath: string): boolean {
 	return (
 		normalizedPath === "/api/v0/meta" ||
 		normalizedPath.startsWith("/api/v0/meta/")
@@ -81,11 +77,7 @@ function canReuseAdminProbeResponse(
 	path: string,
 	search: string,
 ): boolean {
-	return (
-		method === "GET" &&
-		new URL(path, "http://hubuum.invalid").pathname === "/api/v0/meta/db" &&
-		search.length === 0
-	);
+	return method === "GET" && path === "/api/v0/meta/db" && search.length === 0;
 }
 
 async function proxyToBackend(request: NextRequest, context: RouteContext) {
@@ -142,13 +134,9 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 
 	// Approval secrets stay in the dedicated BFF's request memory. Metadata reads
 	// remain available for resolving an ambiguous mutation result.
-	let normalizedPath = new URL(path, "http://hubuum.invalid").pathname;
-	try {
-		normalizedPath = decodeURIComponent(normalizedPath);
-	} catch {
-		// Next may have already decoded a literal percent sign in a resource name.
-		// Keep the existing proxy behavior for such paths.
-	}
+	// Check the same decoded path for all restrictions. Forward the encoded
+	// form so resource names retain their literal slashes and percent signs.
+	const normalizedPath = decodeURIComponent(path);
 	if (
 		/^\/api\/v[01]\/auth\/(?:login|refresh|interactions|callbacks)(?:\/|$)/.test(
 			normalizedPath,
@@ -223,7 +211,7 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 		);
 	};
 	let reusableAdminResponse: Response | null = null;
-	if (isAdminOnlyMetaPath(path)) {
+	if (isAdminOnlyMetaPath(normalizedPath)) {
 		const probe = await probeAdminAccess(
 			sessionCredential(session),
 			correlationId,
@@ -326,17 +314,16 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 		upstreamRequest.duplex = "half";
 	}
 
-	const credential = sessionCredential(session);
-	const targetUrl = new URL(
-		await buildBackendUrl(
-			path,
-			typeof credential === "object" ? credential.target : undefined,
-		),
-	);
-	targetUrl.search = request.nextUrl.search;
-
 	let upstreamResponse: Response;
 	try {
+		const credential = sessionCredential(session);
+		const targetUrl = new URL(
+			await buildBackendUrl(
+				path,
+				typeof credential === "object" ? credential.target : undefined,
+			),
+		);
+		targetUrl.search = request.nextUrl.search;
 		upstreamResponse =
 			reusableAdminResponse ?? (await fetch(targetUrl, upstreamRequest));
 		emitOperationalEvent(
@@ -354,6 +341,7 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 			},
 		);
 	} catch (error) {
+		if (reusableAdminResponse) discardAdminProbeResponse(reusableAdminResponse);
 		emitOperationalEvent("error", "bff.proxy.failed", {
 			correlation_id: correlationId,
 			duration_ms: Date.now() - startedAt,
@@ -377,27 +365,13 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 		);
 	}
 
-	const status = upstreamResponse.status;
-	const hasNoBody = status === 204 || status === 205 || status === 304;
-	const responseBody = getProxyResponseBody(status, upstreamResponse.body);
-	const response = new NextResponse(responseBody, {
-		status,
-	});
-
-	const contentType = upstreamResponse.headers.get("content-type");
-	if (!hasNoBody && contentType) {
-		response.headers.set("content-type", contentType);
-	}
-	copyPaginationHeaders(upstreamResponse.headers, response.headers);
-	copySafeUpstreamResponseHeaders(upstreamResponse.headers, response.headers);
-	protectPrivateResponse(response.headers, {
+	const response = privateProxyResponse(upstreamResponse, correlationId, {
 		// These reports open object links in new tabs; keep the report itself script-disabled and isolated.
 		schemaRepairReport:
 			/^\/api\/v1\/classes\/[1-9]\d*\/schema\/tasks\/[1-9]\d*\/report\/?$/.test(
 				path,
 			),
 	});
-	response.headers.set(CORRELATION_ID_HEADER, correlationId);
 
 	if (upstreamResponse.status === 401) {
 		return handleUnauthorizedResponse(response, request, session);

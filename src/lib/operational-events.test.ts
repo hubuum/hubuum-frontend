@@ -91,6 +91,17 @@ describe("operational event formatting", () => {
 });
 
 describe("operational path sanitization", () => {
+	it("redacts resource names and safely truncates Unicode query names", () => {
+		const prefix = "q".repeat(94);
+		const path = sanitizeOperationalPath(
+			`/api/v1/classes/by-name/private/objects/by-name/another?${prefix}😀=private`,
+		);
+		expect(path).toMatch(
+			/^\/api\/v1\/classes\/by-name\/\[redacted\]\/objects\/by-name\/\[redacted\]\?/,
+		);
+		expect(path).not.toContain("private");
+	});
+
 	it("retains query names while redacting every value", () => {
 		expect(
 			sanitizeOperationalPath(
@@ -111,22 +122,30 @@ describe("operational path sanitization", () => {
 			sanitizeOperationalPath(
 				"/_hubuum-bff/hubuum/api/v0/auth/logout/token/raw-secret",
 			),
-		).toBe(
-			"/_hubuum-bff/hubuum/api/v0/auth/logout/token/[redacted]",
-		);
+		).toBe("/_hubuum-bff/hubuum/api/v0/auth/logout/token/[redacted]");
 	});
 });
 
 describe("operational error and level helpers", () => {
-	it("captures bounded error identity without a stack", () => {
+	it("keeps diagnostic codes without logging driver messages or connection details", () => {
 		const fields = operationalErrorFields(
-			new TypeError("token=abc could not be parsed"),
+			Object.assign(new TypeError("connect redis://private-host"), {
+				code: "ECONNREFUSED",
+			}),
 		);
-		const event = formatOperationalEvent("error", "backend.request.failed", fields);
+		const event = formatOperationalEvent(
+			"error",
+			"backend.request.failed",
+			fields,
+		);
 
 		expect(event.error_name).toBe("TypeError");
-		expect(event.error_message).toBe("token=[redacted] could not be parsed");
+		expect(event.error_code).toBe("ECONNREFUSED");
+		expect(event).not.toHaveProperty("error_message");
 		expect(event).not.toHaveProperty("stack");
+		expect(operationalErrorFields("private")).toEqual({
+			error_name: "NonError",
+		});
 	});
 
 	it("maps HTTP status families to log levels", () => {

@@ -249,11 +249,8 @@ export function setSessionCookie(
 		maxAge: 0,
 	});
 
-	const host = request?.nextUrl.host ?? "-";
-	const forwardedProto = request?.headers.get("x-forwarded-proto") ?? "-";
-	const requestProto = request?.nextUrl.protocol ?? "-";
 	console.info(
-		`[hubuum-auth] set session cookie mode=valkey (secure=${String(settings.secure)} maxAge=${settings.maxAge} host=${host} proto=${requestProto} xfp=${forwardedProto})`,
+		`[hubuum-auth] set session cookie mode=valkey (secure=${String(settings.secure)} maxAge=${settings.maxAge})`,
 	);
 }
 

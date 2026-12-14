@@ -85,6 +85,7 @@ import {
 } from "@/lib/use-escape-to-cancel";
 import { usePortableSetting } from "@/lib/use-portable-setting";
 import {
+	readCachedSetting,
 	USER_SETTINGS_CHANGED_EVENT,
 	writeDeviceSetting,
 	writeUserSetting,
@@ -834,28 +835,26 @@ export function AppShell({
 	}, [createSection]);
 
 	useEffect(() => {
-		const storedCollapsed = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+		const storedCollapsed = readCachedSetting(SIDEBAR_COLLAPSED_KEY);
 		setSidebarCollapsed(storedCollapsed === "1");
 
-		const storedTheme = window.localStorage.getItem(THEME_PREFERENCE_KEY);
+		const storedTheme = readCachedSetting(THEME_PREFERENCE_KEY);
 		if (isThemePreference(storedTheme)) {
 			setThemePreference(storedTheme);
 		}
 
-		const storedDensity = window.localStorage.getItem(DENSITY_PREFERENCE_KEY);
+		const storedDensity = readCachedSetting(DENSITY_PREFERENCE_KEY);
 		if (isDensityPreference(storedDensity)) {
 			setDensityPreference(storedDensity);
 		}
 
-		const storedFontSize = window.localStorage.getItem(
-			FONT_SIZE_PREFERENCE_KEY,
-		);
+		const storedFontSize = readCachedSetting(FONT_SIZE_PREFERENCE_KEY);
 		if (isFontSizePreference(storedFontSize)) {
 			setFontSizePreference(storedFontSize);
 		}
 
-		const storedAccent = window.localStorage.getItem(ACCENT_PREFERENCE_KEY);
-		const storedSecondaryAccent = window.localStorage.getItem(
+		const storedAccent = readCachedSetting(ACCENT_PREFERENCE_KEY);
+		const storedSecondaryAccent = readCachedSetting(
 			SECONDARY_ACCENT_PREFERENCE_KEY,
 		);
 		setAtmospherePreference(
@@ -869,15 +868,15 @@ export function AppShell({
 		const onSettingChange = (event: Event) => {
 			const key = (event as CustomEvent<{ key?: string }>).detail?.key;
 			if (key === THEME_PREFERENCE_KEY) {
-				const value = window.localStorage.getItem(THEME_PREFERENCE_KEY);
+				const value = readCachedSetting(THEME_PREFERENCE_KEY);
 				if (isThemePreference(value)) setThemePreference(value);
 			}
 			if (key === DENSITY_PREFERENCE_KEY) {
-				const value = window.localStorage.getItem(DENSITY_PREFERENCE_KEY);
+				const value = readCachedSetting(DENSITY_PREFERENCE_KEY);
 				if (isDensityPreference(value)) setDensityPreference(value);
 			}
 			if (key === FONT_SIZE_PREFERENCE_KEY) {
-				const value = window.localStorage.getItem(FONT_SIZE_PREFERENCE_KEY);
+				const value = readCachedSetting(FONT_SIZE_PREFERENCE_KEY);
 				if (isFontSizePreference(value)) setFontSizePreference(value);
 			}
 			if (
@@ -886,8 +885,8 @@ export function AppShell({
 			) {
 				setAtmospherePreference(
 					resolveAtmospherePreset(
-						window.localStorage.getItem(SECONDARY_ACCENT_PREFERENCE_KEY),
-						window.localStorage.getItem(ACCENT_PREFERENCE_KEY),
+						readCachedSetting(SECONDARY_ACCENT_PREFERENCE_KEY),
+						readCachedSetting(ACCENT_PREFERENCE_KEY),
 					),
 				);
 			}
@@ -1252,7 +1251,7 @@ export function AppShell({
 		}
 
 		const key = DEVICE_SETTING_KEYS.tasksLastSeenAt(currentUserId);
-		const stored = window.localStorage.getItem(key);
+		const stored = readCachedSetting(key);
 		if (stored == null) {
 			const now = Date.now();
 			writeDeviceSetting(key, String(now));

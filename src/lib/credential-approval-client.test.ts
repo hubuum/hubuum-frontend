@@ -58,6 +58,7 @@ describe("optional credential reauthentication", () => {
 				"if-match": '"r:1"',
 				"Idempotency-Key": "key",
 				"X-Correlation-Id": "test-correlation",
+				"X-Hubuum-Backend-Revision": "original-connection",
 			},
 			body: JSON.stringify(body),
 		});
@@ -76,6 +77,9 @@ describe("optional credential reauthentication", () => {
 			idempotencyKey: "key",
 		});
 		expect(init.headers.get("X-Correlation-Id")).toBe("test-correlation");
+		expect(init.headers.get("X-Hubuum-Backend-Revision")).toBe(
+			"original-connection",
+		);
 		expect(fetcher).toHaveBeenCalledTimes(2);
 	});
 	it("never repeats a cancelled operation", async () => {
@@ -125,10 +129,21 @@ describe("optional credential reauthentication", () => {
 		const result = await fetchWithCredentialApproval(fetcher, url, url, {
 			method: "POST",
 			body: JSON.stringify(body),
-			headers: { "If-Match": '"r:2"', "Idempotency-Key": "one" },
+			headers: {
+				"If-Match": '"r:2"',
+				"Idempotency-Key": "one",
+				"X-Correlation-Id": "test-correlation",
+				"X-Hubuum-Backend-Revision": "original-connection",
+			},
 		});
 		expect(result.status).toBe(201);
 		expect(fetcher).toHaveBeenCalledTimes(2);
+		const approvalHeaders = fetcher.mock.calls[1][1].headers;
+		expect(approvalHeaders.get("X-Correlation-Id")).toBe("test-correlation");
+		expect(approvalHeaders.get("X-Hubuum-Backend-Revision")).toBe(
+			"original-connection",
+		);
+		expect(approvalHeaders.has("If-Match")).toBe(false);
 		expect(JSON.parse(fetcher.mock.calls[1][1].body).mutation).toEqual({
 			method: "POST",
 			path: "/api/v1/iam/principals/42/tokens",

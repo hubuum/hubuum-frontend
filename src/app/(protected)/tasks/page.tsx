@@ -6,6 +6,8 @@ import { requireServerSession } from "@/lib/auth/guards";
 export default async function TasksPage() {
 	const session = await requireServerSession();
 
-	const currentUserId = await getCurrentPrincipalId(sessionCredential(session));
+	const currentUserId = await getCurrentPrincipalId(
+		sessionCredential(session),
+	).catch(() => null);
 	return <TasksWorkspace currentUserId={currentUserId} />;
 }

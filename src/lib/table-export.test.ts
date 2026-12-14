@@ -59,10 +59,8 @@ describe("table export", () => {
 	it("writes RFC-style CSV and neutralizes spreadsheet formulas", () => {
 		const csv = serializeTableSnapshotCsv(snapshot);
 		expect(csv.startsWith("\uFEFFID,Name,Data\r\n")).toBe(true);
-		expect(csv).toContain("\"'=HYPERLINK(\"\"https://invalid.test\"\")\"");
-		expect(csv).toContain(
-			'"{""enabled"":true,""tags"":[""oslo"",""prod""]}"',
-		);
+		expect(csv).toContain('"\'=HYPERLINK(""https://invalid.test"")"');
+		expect(csv).toContain('"{""enabled"":true,""tags"":[""oslo"",""prod""]}"');
 		expect(csv.endsWith("\r\n")).toBe(true);
 		expect(
 			serializeTableSnapshotCsv({
@@ -100,6 +98,16 @@ describe("table export", () => {
 		);
 		expect(normalizeSpreadsheetCell("=1+1")).toBe("=1+1");
 		expect(normalizeSpreadsheetCell(null)).toBe(null);
+	});
+
+	it("keeps literal __proto__ properties inside exported object data", () => {
+		const data = { nested: { ["__proto__"]: { id: 17 } } };
+		const json = serializeTableSnapshotJson({
+			...snapshot,
+			rows: [[1, "example", data]],
+		});
+		expect(JSON.parse(json).rows[0].data).toEqual(data);
+		expect(normalizeSpreadsheetCell(data)).toBe(JSON.stringify(data));
 	});
 
 	it("sanitizes filenames and workbook sheet names", () => {

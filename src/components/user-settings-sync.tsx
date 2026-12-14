@@ -13,10 +13,8 @@ import {
 import {
 	flushUserSettings,
 	getUserSettingsSyncStatus,
-	initializeUserSettings,
+	loadSettingsCache,
 	markUserSettingsSyncDegraded,
-	prepareUserSettingsCache,
-	prepareUserSettingsConnection,
 	USER_SETTINGS_QUERY_KEY,
 	USER_SETTINGS_SYNC_STATUS_EVENT,
 	type UserSettingsSyncStatus,
@@ -42,9 +40,7 @@ export function UserSettingsSync({
 	const [cacheRevision, setCacheRevision] = useState(() => {
 		if (typeof window !== "undefined") {
 			setBrowserBackendRevision(backendRevision);
-			prepareUserSettingsConnection(backendRevision);
-			if (initialSnapshot) initializeUserSettings(initialSnapshot);
-			else prepareUserSettingsCache(principalId);
+			loadSettingsCache(principalId, initialSnapshot, "initial");
 		}
 		return 0;
 	});
@@ -56,8 +52,8 @@ export function UserSettingsSync({
 			: getUserSettingsSyncStatus(),
 	);
 	const settingsQuery = useQuery({
-		queryKey: USER_SETTINGS_QUERY_KEY,
-		queryFn: loadUserSettingsSnapshot,
+		queryKey: [...USER_SETTINGS_QUERY_KEY, backendRevision, principalId],
+		queryFn: () => loadUserSettingsSnapshot(principalId),
 		initialData: initialSnapshot ?? undefined,
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: 2,
@@ -70,12 +66,11 @@ export function UserSettingsSync({
 			settingsQuery.data &&
 			initializedSnapshot.current !== settingsQuery.data
 		) {
-			initializeUserSettings(settingsQuery.data);
+			loadSettingsCache(principalId, settingsQuery.data, "refresh");
 			initializedSnapshot.current = settingsQuery.data;
 			setSyncStatus(getUserSettingsSyncStatus());
 			setCacheRevision((current) => current + 1);
 		} else if (settingsQuery.isError) {
-			prepareUserSettingsCache(principalId);
 			markUserSettingsSyncDegraded();
 			setSyncStatus("degraded");
 		}

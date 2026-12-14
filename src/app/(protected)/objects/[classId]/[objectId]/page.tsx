@@ -9,6 +9,7 @@ import {
 	CORRELATION_ID_HEADER,
 	normalizeCorrelationId,
 } from "@/lib/correlation";
+import { parseRouteId } from "@/lib/number-input";
 
 type ObjectDetailPageProps = {
 	params: Promise<{
@@ -16,15 +17,6 @@ type ObjectDetailPageProps = {
 		objectId: string;
 	}>;
 };
-
-function parseId(value: string): number | null {
-	const parsed = Number.parseInt(value, 10);
-	if (!Number.isFinite(parsed) || parsed < 1) {
-		return null;
-	}
-
-	return parsed;
-}
 
 export default async function ObjectDetailPage({
 	params,
@@ -39,8 +31,8 @@ export default async function ObjectDetailPage({
 		correlationId,
 	);
 	const { classId, objectId } = await params;
-	const parsedClassId = parseId(classId);
-	const parsedObjectId = parseId(objectId);
+	const parsedClassId = parseRouteId(classId);
+	const parsedObjectId = parseRouteId(objectId);
 
 	if (parsedClassId === null || parsedObjectId === null) {
 		notFound();

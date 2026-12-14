@@ -45,10 +45,9 @@ export async function probeAdminAccess(
 			`[hubuum-auth][cid=${correlationId ?? "-"}] admin access check failed status=${response.status}`,
 		);
 		return { status: "unavailable" };
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
+	} catch {
 		console.warn(
-			`[hubuum-auth][cid=${correlationId ?? "-"}] admin access check failed: ${message}`,
+			`[hubuum-auth][cid=${correlationId ?? "-"}] admin access check unavailable`,
 		);
 		return { status: "unavailable" };
 	}

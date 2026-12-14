@@ -11,6 +11,7 @@ import {
 	setSessionCookie,
 } from "@/lib/auth/session";
 import { SESSION_CLIENT_ID } from "@/lib/auth/session-credentials";
+import { BACKEND_REVISION_HEADER } from "@/lib/backend-connection";
 import {
 	getBackendTarget,
 	sessionCredential,
@@ -191,6 +192,9 @@ export async function beginBrowserInteraction(
 		const input = parsed.data;
 		target = await getBackendTarget();
 		if (!target) throw new AuthenticationError("provider_unavailable");
+		const revision = request.headers.get(BACKEND_REVISION_HEADER);
+		if (revision !== null && revision !== target.revision)
+			throw new AuthenticationError("configuration_changed");
 		const expectedOrigin = browserOrigin(target);
 		const session = await getSessionFromRequest(request);
 		let intent: InteractionIntent;
