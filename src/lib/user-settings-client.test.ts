@@ -14,9 +14,14 @@ import {
 	flushUserSettings,
 	getUserSettingsSyncStatus,
 	initializeUserSettings,
+	loadSettingsCache,
 	prepareUserSettingsCache,
 	prepareUserSettingsConnection,
+	readCachedSetting,
+	removeDeviceSetting,
+	removeUserSetting,
 	resetUserSettingsSyncForTests,
+	savedWorkbenchKeys,
 	writeDeviceSetting,
 	writeUserSetting,
 } from "@/lib/user-settings-client";
@@ -190,6 +195,20 @@ describe("user settings synchronization", () => {
 		expect(storage.getItem(key)).toBe(first);
 	});
 
+	it("keeps recent items only for their owner on a direct snapshot load", () => {
+		const storage = createLocalStorage({
+			[USER_SETTINGS_OWNER_KEY]: "1",
+			[DEVICE_SETTING_KEYS.recentItems]: "previous activity",
+		});
+		installWindow(storage);
+		initializeUserSettings(snapshot(1));
+		expect(storage.getItem(DEVICE_SETTING_KEYS.recentItems)).toBe(
+			"previous activity",
+		);
+		initializeUserSettings(snapshot(2));
+		expect(storage.getItem(DEVICE_SETTING_KEYS.recentItems)).toBeNull();
+	});
+
 	it("does not replay a confirmed layout over a later reset from another device", async () => {
 		const storage = createLocalStorage();
 		installWindow(storage);
@@ -271,7 +290,7 @@ describe("user settings synchronization", () => {
 		await vi.advanceTimersByTimeAsync(250);
 		expect(patchUserSettings).toHaveBeenLastCalledWith(
 			{ [PORTABLE_USER_SETTING_KEYS.accent]: "violet" },
-			{},
+			{ principalId: 7 },
 		);
 	});
 
@@ -297,7 +316,7 @@ describe("user settings synchronization", () => {
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(patchUserSettings).toHaveBeenLastCalledWith(
 			{ [PORTABLE_USER_SETTING_KEYS.theme]: "light" },
-			{},
+			{ principalId: 7 },
 		);
 	});
 
@@ -312,7 +331,7 @@ describe("user settings synchronization", () => {
 
 		expect(patchUserSettings).toHaveBeenCalledWith(
 			{ [PORTABLE_USER_SETTING_KEYS.density]: "compact" },
-			{ keepalive: true },
+			{ keepalive: true, principalId: 7 },
 		);
 	});
 
@@ -370,6 +389,60 @@ describe("user settings synchronization", () => {
 			),
 		).toEqual({ [PORTABLE_USER_SETTING_KEYS.theme]: "dark" });
 		expect(patchUserSettings).not.toHaveBeenCalled();
+	});
+
+	it("keeps a stale tab from accessing a replacement account's preferences and history", () => {
+		const storage = createLocalStorage();
+		installWindow(storage);
+		loadSettingsCache(1, null, "initial");
+		const theme = PORTABLE_USER_SETTING_KEYS.theme;
+		const recent = DEVICE_SETTING_KEYS.recentItems;
+		storage.setItem(USER_SETTINGS_OWNER_KEY, "2");
+		storage.setItem(theme, "dark");
+		storage.setItem(recent, "[]");
+		expect(readCachedSetting(theme)).toBeNull();
+		expect(readCachedSetting(recent)).toBeNull();
+		expect(writeUserSetting(theme, "light")).toBe(false);
+		expect(writeDeviceSetting(recent, "old")).toBe(false);
+		expect(removeUserSetting(theme)).toBe(false);
+		expect(removeDeviceSetting(recent)).toBe(false);
+		loadSettingsCache(1, snapshot(1), "refresh");
+		clearUserSettingsForLogout();
+		expect(storage.getItem(USER_SETTINGS_OWNER_KEY)).toBe("2");
+		expect(storage.getItem(theme)).toBe("dark");
+		expect(storage.getItem(recent)).toBe("[]");
+	});
+
+	it("falls back to defaults when the browser denies storage access", () => {
+		const storage = createLocalStorage();
+		installWindow(storage);
+		storage.getItem.mockImplementation(() => {
+			throw new DOMException("Storage blocked", "SecurityError");
+		});
+		loadSettingsCache(1, snapshot(1), "initial");
+		expect(getUserSettingsSyncStatus()).toBe("disabled");
+		expect(readCachedSetting(PORTABLE_USER_SETTING_KEYS.theme)).toBeNull();
+		expect(savedWorkbenchKeys()).toEqual([]);
+		expect(writeUserSetting(PORTABLE_USER_SETTING_KEYS.theme, "dark")).toBe(
+			false,
+		);
+		expect(() => clearUserSettingsForLogout()).not.toThrow();
+	});
+
+	it("clears account data even when storing a login accent would exceed quota", () => {
+		const storage = createLocalStorage({
+			[USER_SETTINGS_OWNER_KEY]: "7",
+			[PORTABLE_USER_SETTING_KEYS.accent]: "violet",
+			[DEVICE_SETTING_KEYS.recentItems]: "[]",
+		});
+		installWindow(storage);
+		storage.setItem.mockImplementation(() => {
+			throw new DOMException("Storage full", "QuotaExceededError");
+		});
+		clearUserSettingsForLogout();
+		expect(storage.getItem(USER_SETTINGS_OWNER_KEY)).toBeNull();
+		expect(storage.getItem(PORTABLE_USER_SETTING_KEYS.accent)).toBeNull();
+		expect(storage.getItem(DEVICE_SETTING_KEYS.recentItems)).toBeNull();
 	});
 
 	it("reports localStorage write failures", () => {

@@ -172,13 +172,16 @@ export async function beginBrowserAuthentication(
 	input: Record<string, unknown>,
 	signal?: AbortSignal,
 	fetcher = fetch,
+	requestHeaders?: HeadersInit,
 ): Promise<BrowserAuthenticationFlow> {
+	const headers = new Headers(requestHeaders);
+	headers.set("Content-Type", "application/json");
 	const response = await fetcher(frontendApiPath("/auth/interactions"), {
 		method: "POST",
 		credentials: "include",
 		cache: "no-store",
 		signal,
-		headers: { "Content-Type": "application/json" },
+		headers,
 		body: JSON.stringify(input),
 	});
 	const payload: unknown = await readPublicResponse(response);

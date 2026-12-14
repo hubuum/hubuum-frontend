@@ -314,6 +314,16 @@ describe("generic BFF proxy admin gate", () => {
 		expect(mocks.fetch).not.toHaveBeenCalled();
 	});
 
+	it("applies the same admin check to decoded meta segments", async () => {
+		const response = await GET(
+			request("api/v0/meta%2Fcounts"),
+			routeContext(["api", "v0", "meta/counts"]),
+		);
+		expect(response.status).toBe(403);
+		expect(mocks.probeAdminAccess).toHaveBeenCalledOnce();
+		expect(mocks.fetch).not.toHaveBeenCalled();
+	});
+
 	it("confirms that a 401 probe belongs to a valid non-admin session", async () => {
 		mocks.probeAdminAccess.mockResolvedValue({ status: "unauthorized" });
 

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { ClassDetail } from "@/components/class-detail";
 import { requireServerSession } from "@/lib/auth/guards";
+import { parseRouteId } from "@/lib/number-input";
 
 type ClassDetailPageProps = {
 	params: Promise<{
@@ -9,21 +10,12 @@ type ClassDetailPageProps = {
 	}>;
 };
 
-function parseId(value: string): number | null {
-	const parsed = Number.parseInt(value, 10);
-	if (!Number.isFinite(parsed) || parsed < 1) {
-		return null;
-	}
-
-	return parsed;
-}
-
 export default async function ClassDetailPage({
 	params,
 }: ClassDetailPageProps) {
 	await requireServerSession();
 	const { classId } = await params;
-	const parsedClassId = parseId(classId);
+	const parsedClassId = parseRouteId(classId);
 
 	if (parsedClassId === null) {
 		notFound();

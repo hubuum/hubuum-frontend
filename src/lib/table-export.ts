@@ -106,7 +106,7 @@ function normalizeJsonValue(value: unknown): unknown {
 		return value.map(normalizeJsonValue);
 	}
 	if (typeof value === "object") {
-		const normalized: Record<string, unknown> = {};
+		const normalized: Record<string, unknown> = Object.create(null);
 		for (const [key, nestedValue] of Object.entries(
 			value as Record<string, unknown>,
 		)) {

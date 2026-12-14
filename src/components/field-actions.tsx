@@ -25,6 +25,7 @@ import {
 } from "@/lib/object-server-filters";
 import { resourceHistoryHref } from "@/lib/resource-history";
 import { useToast } from "@/lib/toast-context";
+import { readCachedSetting } from "@/lib/user-settings-client";
 import { PORTABLE_USER_SETTING_KEYS } from "@/lib/user-settings-types";
 
 export type ObjectTableContext = {
@@ -96,9 +97,7 @@ function Actions({
 		table?.columns ??
 		readStringList(params.get("columns")) ??
 		readStringList(
-			localStorage.getItem(
-				PORTABLE_USER_SETTING_KEYS.objectDataColumns(classId),
-			),
+			readCachedSetting(PORTABLE_USER_SETTING_KEYS.objectDataColumns(classId)),
 		) ??
 		[];
 	const include = fieldFilter(params, field);

@@ -89,7 +89,12 @@ export function LoginBackgroundPicker({
 	const [selection, setSelection] = useState("sea");
 
 	useEffect(() => {
-		const stored = window.localStorage.getItem(LOGIN_BACKGROUND_STORAGE_KEY);
+		let stored: string | null = null;
+		try {
+			stored = window.localStorage.getItem(LOGIN_BACKGROUND_STORAGE_KEY);
+		} catch {
+			// Use the built-in default when browser storage is disabled.
+		}
 		if (stored === RANDOM_BACKGROUND_ID && mountedOptions.length > 0) {
 			setSelection(RANDOM_BACKGROUND_ID);
 			applyBackground(chooseRandomBackground(mountedOptions));
@@ -115,7 +120,11 @@ export function LoginBackgroundPicker({
 
 		setSelection(nextSelection);
 		applyBackground(background);
-		window.localStorage.setItem(LOGIN_BACKGROUND_STORAGE_KEY, nextSelection);
+		try {
+			window.localStorage.setItem(LOGIN_BACKGROUND_STORAGE_KEY, nextSelection);
+		} catch {
+			// The selection still applies to this page.
+		}
 	}
 
 	const randomPreview = mountedOptions[0];

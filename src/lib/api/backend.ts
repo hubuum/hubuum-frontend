@@ -20,6 +20,7 @@ import {
 
 type BackendRequestInit = RequestInit & {
 	correlationId?: string;
+	duplex?: "half";
 	token?: BackendCredential;
 	target?: BackendTarget;
 };
@@ -42,7 +43,11 @@ export async function buildBackendUrl(
 	const selected = target ?? (await getBackendTarget());
 	if (!selected) throw new Error("Backend setup is required.");
 	const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-	return new URL(normalizedPath, selected.origin).toString();
+	const url = URL.parse(normalizedPath, selected.origin);
+	if (!url || url.origin !== selected.origin || url.username || url.password) {
+		throw new Error("Invalid backend path.");
+	}
+	return url.toString();
 }
 
 export function getSafeBackendPathForLogs(path: string): string {
@@ -148,7 +153,7 @@ export async function backendFetchJson<T>(
 
 	if (!response.ok) {
 		throw new BackendError(
-			`Backend request failed: ${init.method ?? "GET"} ${path}`,
+			`Backend request failed: ${init.method ?? "GET"} ${getSafeBackendPathForLogs(path)}`,
 			response.status,
 			payload,
 		);

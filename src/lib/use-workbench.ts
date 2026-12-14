@@ -10,6 +10,7 @@ import {
 import { useEscapeToCancel } from "@/lib/use-escape-to-cancel";
 import { usePortableSetting } from "@/lib/use-portable-setting";
 import {
+	readCachedSetting,
 	removeUserSetting,
 	writeUserSetting,
 } from "@/lib/user-settings-client";
@@ -25,7 +26,7 @@ export function useWorkbenchView() {
 	const raw = usePortableSetting(key);
 	const view = useMemo(() => parseWorkbenchView(raw), [raw]);
 	function save(changes: WorkbenchView) {
-		const next = updateWorkbenchView(window.localStorage.getItem(key), changes);
+		const next = updateWorkbenchView(readCachedSetting(key), changes);
 		if (next === null) removeUserSetting(key);
 		else writeUserSetting(key, next);
 	}

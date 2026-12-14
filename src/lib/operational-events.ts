@@ -15,7 +15,8 @@ function truncate(value: string, maximum: number): string {
 	if (value.length <= maximum) {
 		return value;
 	}
-	return `${value.slice(0, Math.max(0, maximum - 1))}…`;
+	// Do not split a surrogate pair before URI-encoding a long query name.
+	return `${value.slice(0, Math.max(0, maximum - 1)).replace(/\p{Surrogate}$/u, "")}…`;
 }
 
 function stripControlCharacters(value: string): string {
@@ -44,13 +45,12 @@ export function sanitizeOperationalPath(value: string): string {
 	const withSlash = value.startsWith("/") ? value : `/${value}`;
 	const withoutFragment = withSlash.split("#", 1)[0] ?? "/";
 	const separator = withoutFragment.indexOf("?");
-	const rawPath = separator === -1
-		? withoutFragment
-		: withoutFragment.slice(0, separator);
+	const rawPath =
+		separator === -1 ? withoutFragment : withoutFragment.slice(0, separator);
 	const query = separator === -1 ? "" : withoutFragment.slice(separator + 1);
 	const safePath = stripControlCharacters(
 		rawPath.replace(
-			/(\/auth\/logout\/token\/)[^/]+/gi,
+			/(\/auth\/logout\/token\/|\/by-name\/)[^/]+/gi,
 			"$1[redacted]",
 		),
 	);
@@ -72,7 +72,9 @@ export function sanitizeOperationalPath(value: string): string {
 	return truncate(`${safePath}${suffix}`, MAX_PATH_LENGTH);
 }
 
-function sanitizeFieldValue(value: unknown): string | number | boolean | null | undefined {
+function sanitizeFieldValue(
+	value: unknown,
+): string | number | boolean | null | undefined {
 	if (value === null) {
 		return null;
 	}
@@ -89,15 +91,18 @@ function sanitizeFieldValue(value: unknown): string | number | boolean | null | 
 }
 
 export function operationalErrorFields(error: unknown): OperationalLogFields {
-	if (error instanceof Error) {
-		return {
-			error_message: error.message,
-			error_name: error.name || "Error",
-		};
-	}
+	// Driver and network errors can embed connection details, commands or
+	// request data in the message. Keep only bounded diagnostic identifiers.
+	if (!(error instanceof Error)) return { error_name: "NonError" };
+	const code = "code" in error ? error.code : undefined;
 	return {
-		error_message: String(error),
-		error_name: "NonError",
+		error_name: /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(error.name)
+			? error.name
+			: "Error",
+		error_code:
+			typeof code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(code)
+				? code
+				: undefined,
 	};
 }
 
@@ -150,9 +155,7 @@ export function emitOperationalEvent(
 	console.info(line);
 }
 
-export function operationalLevelForStatus(
-	status: number,
-): OperationalLogLevel {
+export function operationalLevelForStatus(status: number): OperationalLogLevel {
 	if (status >= 500) {
 		return "error";
 	}

@@ -2,25 +2,18 @@ import { notFound } from "next/navigation";
 
 import { ServiceAccountDetail } from "@/components/service-account-detail";
 import { requireServerSession } from "@/lib/auth/guards";
+import { parseRouteId } from "@/lib/number-input";
 
 type PageProps = {
 	params: Promise<{ serviceAccountId: string }>;
 };
-
-function parseId(value: string): number | null {
-	const parsed = Number.parseInt(value, 10);
-	if (!Number.isFinite(parsed) || parsed < 1) {
-		return null;
-	}
-	return parsed;
-}
 
 export default async function AdminServiceAccountDetailPage({
 	params,
 }: PageProps) {
 	await requireServerSession();
 	const { serviceAccountId } = await params;
-	const parsed = parseId(serviceAccountId);
+	const parsed = parseRouteId(serviceAccountId);
 
 	if (parsed === null) {
 		notFound();

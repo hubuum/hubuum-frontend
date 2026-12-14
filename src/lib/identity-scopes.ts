@@ -111,6 +111,9 @@ export function authenticatedIdentityMatchesRequest(
 	requestedScope: string | null | undefined,
 ): boolean {
 	const normalizedRequest = normalizeIdentityScope(requestedScope);
-	if (normalizedRequest === LOCAL_IDENTITY_SCOPE) return true;
-	return identity?.identityScope === normalizedRequest;
+	// Older servers can omit identity information for local login. An explicit
+	// identity from another scope must never satisfy the requested scope.
+	return identity
+		? identity.identityScope === normalizedRequest
+		: normalizedRequest === LOCAL_IDENTITY_SCOPE;
 }

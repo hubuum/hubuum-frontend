@@ -35,8 +35,6 @@ function requestIsHttps(request: NextRequest): boolean {
 
 export function proxy(request: NextRequest) {
 	const path = request.nextUrl.pathname;
-	const contentType = request.headers.get("content-type") ?? "-";
-	const accept = request.headers.get("accept") ?? "-";
 	const isApiRequest =
 		path.startsWith(`${FRONTEND_API_PREFIX}/`) || path.startsWith("/api/");
 	const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -55,7 +53,7 @@ export function proxy(request: NextRequest) {
 		: generateCorrelationId();
 
 	console.info(
-		`[hubuum-http][cid=${correlationId}] ${request.method} ${sanitizeOperationalPath(path)} ct=${contentType} accept=${accept}`,
+		`[hubuum-http][cid=${correlationId}] ${request.method} ${sanitizeOperationalPath(path)}`,
 	);
 
 	const forwardedHeaders = new Headers(request.headers);

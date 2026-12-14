@@ -7,6 +7,16 @@ import {
 } from "@/lib/json-diff";
 
 describe("buildJsonDifference", () => {
+	it("includes changes to literal __proto__ keys in the displayed JSON", () => {
+		const diff = buildJsonDifference(
+			{ ["__proto__"]: 1 },
+			{ ["__proto__"]: 2 },
+		);
+		expect(JSON.parse(formatJsonDifference(diff?.value))).toEqual({
+			["__proto__"]: { before: 1, after: 2 },
+		});
+	});
+
 	it("preserves nesting while retaining only changed leaves", () => {
 		expect(
 			buildJsonDifference(

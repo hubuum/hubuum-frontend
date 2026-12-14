@@ -5,13 +5,15 @@ export function normalizeReturnPath(
 	fallback = "/app",
 ): string {
 	const candidate = value?.trim();
-	if (!candidate) {
+	if (!candidate?.startsWith("/") || candidate.startsWith("//")) {
 		return fallback;
 	}
 
 	try {
 		const parsed = new URL(candidate, LOCAL_ORIGIN);
-		if (parsed.origin !== LOCAL_ORIGIN || !candidate.startsWith("/")) {
+		// Dot segment removal can produce a network-path reference when the
+		// resulting pathname is used as a Location header or navigation target.
+		if (parsed.origin !== LOCAL_ORIGIN || parsed.pathname.startsWith("//")) {
 			return fallback;
 		}
 

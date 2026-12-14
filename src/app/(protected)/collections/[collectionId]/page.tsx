@@ -9,21 +9,13 @@ import {
 	CORRELATION_ID_HEADER,
 	normalizeCorrelationId,
 } from "@/lib/correlation";
+import { parseRouteId } from "@/lib/number-input";
 
 type CollectionDetailPageProps = {
 	params: Promise<{
 		collectionId: string;
 	}>;
 };
-
-function parseId(value: string): number | null {
-	const parsed = Number.parseInt(value, 10);
-	if (!Number.isFinite(parsed) || parsed < 1) {
-		return null;
-	}
-
-	return parsed;
-}
 
 export default async function CollectionDetailPage({
 	params,
@@ -34,7 +26,7 @@ export default async function CollectionDetailPage({
 		undefined;
 	const session = await requireServerSession();
 	const { collectionId } = await params;
-	const parsedCollectionId = parseId(collectionId);
+	const parsedCollectionId = parseRouteId(collectionId);
 
 	if (parsedCollectionId === null) {
 		notFound();

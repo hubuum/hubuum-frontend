@@ -136,6 +136,97 @@ describe("login route request origin", () => {
 		);
 	});
 
+	it("rejects sign-in from a stale login page before sending credentials", async () => {
+		const response = await POST(
+			jsonLoginRequest({
+				Origin: "https://console.example",
+				"X-Hubuum-Backend-Revision": "previous",
+			}),
+		);
+		expect(response.status).toBe(409);
+		expect(mocks.backendFetchRaw).not.toHaveBeenCalled();
+		expect(mocks.createSession).not.toHaveBeenCalled();
+	});
+
+	it("reports an outage without exposing the backend error", async () => {
+		mocks.backendFetchRaw
+			.mockReset()
+			.mockRejectedValue(new Error("private details"));
+		const response = await POST(
+			jsonLoginRequest({ Origin: "https://console.example" }),
+		);
+		expect(response.status).toBe(503);
+		expect(response.headers.get("cache-control")).toContain("no-store");
+		expect(await response.text()).not.toContain("private details");
+		expect(mocks.createSession).not.toHaveBeenCalled();
+	});
+
+	it("revokes a session when an explicit local login returns another scope", async () => {
+		mocks.backendFetchRaw
+			.mockReset()
+			.mockResolvedValueOnce(Response.json(pair))
+			.mockResolvedValueOnce(
+				Response.json({
+					principal: { identity_scope: "directory", name: "admin" },
+				}),
+			)
+			.mockResolvedValueOnce(new Response(null, { status: 204 }));
+		const response = await POST(
+			new NextRequest(loginUrl, {
+				method: "POST",
+				headers: {
+					Origin: "https://console.example",
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({
+					name: "admin",
+					identity_scope: "local",
+					password: "fixture",
+				}),
+			}),
+		);
+		expect(response.status).toBe(400);
+		expect(mocks.createSession).not.toHaveBeenCalled();
+		expect(mocks.backendFetchRaw).toHaveBeenLastCalledWith(
+			"/api/v1/auth/logout",
+			expect.objectContaining({ token: pair.access_token }),
+		);
+	});
+
+	it.each([401, 403])(
+		"does not create a local session after an explicit identity rejection (%s)",
+		async (status) => {
+			const rejected = Response.json({}, { status });
+			mocks.backendFetchRaw
+				.mockReset()
+				.mockResolvedValueOnce(Response.json(pair))
+				.mockResolvedValueOnce(rejected)
+				.mockResolvedValueOnce(new Response(null, { status: 204 }));
+			const response = await POST(
+				jsonLoginRequest({ Origin: "https://console.example" }),
+			);
+			expect(response.status).toBe(status);
+			expect(rejected.bodyUsed).toBe(true);
+			expect(mocks.createSession).not.toHaveBeenCalled();
+			expect(mocks.backendFetchRaw).toHaveBeenLastCalledWith(
+				"/api/v1/auth/logout",
+				expect.objectContaining({ token: pair.access_token }),
+			);
+		},
+	);
+
+	it("retains local sign-in when the older identity endpoint is missing", async () => {
+		mocks.backendFetchRaw
+			.mockReset()
+			.mockResolvedValueOnce(Response.json(pair))
+			.mockResolvedValueOnce(new Response(null, { status: 404 }));
+		const response = await POST(
+			jsonLoginRequest({ Origin: "https://console.example" }),
+		);
+		expect(response.status).toBe(200);
+		expect(mocks.createSession).toHaveBeenCalledOnce();
+	});
+
 	it("accepts a same-origin form login", async () => {
 		const response = await POST(
 			formLoginRequest({ Origin: "https://console.example" }),

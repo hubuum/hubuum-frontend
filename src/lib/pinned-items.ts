@@ -1,5 +1,6 @@
 import type { PinnedItem, PinnedItemType } from "@/types/quick-access";
 import {
+	readCachedSetting,
 	removeUserSetting,
 	writeUserSetting,
 } from "@/lib/user-settings-client";
@@ -63,7 +64,7 @@ export function getPinnedItems(): PinnedItem[] {
 	}
 
 	try {
-		const stored = window.localStorage.getItem(PINNED_ITEMS_KEY);
+		const stored = readCachedSetting(PINNED_ITEMS_KEY);
 		if (!stored) {
 			return [];
 		}

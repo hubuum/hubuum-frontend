@@ -45,6 +45,15 @@ describe("credentials bound to a server connection", () => {
 		expect(options.headers.get("Authorization")).toBe("Bearer first-token");
 		expect(options.redirect).toBe("error");
 	});
+	it.each(["//other.test/api", "/\\other.test/api"])(
+		"rejects a path that would replace the credential's origin (%s)",
+		async (path) => {
+			await expect(
+				backendFetchRaw(path, { token: credential() }),
+			).rejects.toThrow("Invalid backend path");
+			expect(fetchMock).not.toHaveBeenCalled();
+		},
+	);
 	it.each([
 		{ origin: "https://second.test", revision: "second" },
 		{ origin: "https://first.test", revision: "returned-to-first" },

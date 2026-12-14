@@ -6,6 +6,9 @@ const confirmationPath = "/_hubuum-bff/credential-mutations";
 
 test.describe("optional credential confirmation", () => {
 	test.beforeEach(async ({ page }) => {
+		await page.route("**/_hubuum-bff/auth/methods", (route) =>
+			route.fulfill({ status: 404, json: {} }),
+		);
 		await page.route("**/_hubuum-bff/auth/providers", (route) =>
 			route.fulfill({ status: 404, json: {} }),
 		);

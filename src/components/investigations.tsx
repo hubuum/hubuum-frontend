@@ -34,6 +34,7 @@ import { useToast } from "@/lib/toast-context";
 import { usePortableSetting } from "@/lib/use-portable-setting";
 import { updateViewQuery } from "@/lib/view-query";
 import {
+	readCachedSetting,
 	USER_SETTINGS_CHANGED_EVENT,
 	writeUserSetting,
 } from "@/lib/user-settings-client";
@@ -97,7 +98,7 @@ export function Investigations({ children }: { children: ReactNode }) {
 				return;
 			setBookmarks(
 				readBookmarks(
-					localStorage.getItem(PORTABLE_USER_SETTING_KEYS.investigations),
+					readCachedSetting(PORTABLE_USER_SETTING_KEYS.investigations),
 				),
 			);
 		};

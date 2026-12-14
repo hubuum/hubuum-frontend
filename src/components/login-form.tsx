@@ -11,7 +11,9 @@ import {
 	authenticationMessage,
 } from "@/lib/browser-authentication";
 
+import { frontendApiPath } from "@/lib/api/frontend";
 import type { ApiErrorResponse } from "@/lib/api/generated/models";
+import { setBrowserBackendRevision } from "@/lib/backend-connection";
 import {
 	getLoginProviderOptions,
 	normalizeAuthProvidersResponse,
@@ -35,9 +37,11 @@ type ProviderDiscoveryState =
 	| { status: "local_recovery" };
 
 export function LoginForm({
+	backendRevision,
 	initialError = null,
 	returnTo = "/app",
 }: {
+	backendRevision?: string;
 	initialError?: string | null;
 	returnTo?: string;
 }) {
@@ -50,17 +54,23 @@ export function LoginForm({
 		useState<ProviderDiscoveryState>({ status: "loading" });
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(initialError);
-	const loginEndpoint =
+	const loginEndpoint = frontendApiPath(
 		returnTo === "/app"
-			? "/_hubuum-bff/auth/login"
-			: `/_hubuum-bff/auth/login?next=${encodeURIComponent(returnTo)}`;
+			? "/auth/login"
+			: `/auth/login?next=${encodeURIComponent(returnTo)}`,
+	);
 
 	useEffect(() => {
-		const stored = window.localStorage.getItem(
-			LOGIN_IDENTITY_SCOPE_STORAGE_KEY,
-		);
-		if (stored) setIdentityScope(stored);
-	}, []);
+		setBrowserBackendRevision(backendRevision);
+		try {
+			const stored = window.localStorage.getItem(
+				LOGIN_IDENTITY_SCOPE_STORAGE_KEY,
+			);
+			if (stored) setIdentityScope(stored);
+		} catch {
+			// Provider discovery also works without a saved preference.
+		}
+	}, [backendRevision]);
 
 	useEffect(() => {
 		const controller = new AbortController();
@@ -85,7 +95,7 @@ export function LoginForm({
 					return;
 				}
 				legacy = true;
-				const response = await fetch("/_hubuum-bff/auth/providers", {
+				const response = await fetch(frontendApiPath("/auth/providers"), {
 					signal: controller.signal,
 					cache: "no-store",
 				});
@@ -182,16 +192,20 @@ export function LoginForm({
 				}
 				throw new Error(message);
 			}
-			if (
-				trimmedIdentityScope &&
-				trimmedIdentityScope !== LOCAL_IDENTITY_SCOPE
-			) {
-				window.localStorage.setItem(
-					LOGIN_IDENTITY_SCOPE_STORAGE_KEY,
-					trimmedIdentityScope,
-				);
-			} else {
-				window.localStorage.removeItem(LOGIN_IDENTITY_SCOPE_STORAGE_KEY);
+			try {
+				if (
+					trimmedIdentityScope &&
+					trimmedIdentityScope !== LOCAL_IDENTITY_SCOPE
+				) {
+					window.localStorage.setItem(
+						LOGIN_IDENTITY_SCOPE_STORAGE_KEY,
+						trimmedIdentityScope,
+					);
+				} else {
+					window.localStorage.removeItem(LOGIN_IDENTITY_SCOPE_STORAGE_KEY);
+				}
+			} catch {
+				// An unavailable preference store must not interrupt a successful login.
 			}
 
 			window.location.assign(returnTo);

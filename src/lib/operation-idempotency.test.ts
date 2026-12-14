@@ -28,6 +28,12 @@ function deterministicHash(value: string): Promise<string> {
 }
 
 describe("canonicalizeOperationPayload", () => {
+	it("distinguishes literal __proto__ data from an empty object", () => {
+		expect(canonicalizeOperationPayload({ data: { ["__proto__"]: 1 } })).toBe(
+			'{"data":{"__proto__":1}}',
+		);
+	});
+
 	it("sorts object keys while preserving array order", () => {
 		expect(
 			canonicalizeOperationPayload({

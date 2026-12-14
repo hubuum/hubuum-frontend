@@ -1,7 +1,9 @@
 "use client";
 
+import { frontendApiPath } from "@/lib/api/frontend";
 import {
 	normalizeUserSettingsSnapshot,
+	SETTINGS_PRINCIPAL_HEADER,
 	type UserSettingsSnapshot,
 } from "@/lib/user-settings-types";
 
@@ -25,8 +27,18 @@ async function readErrorMessage(
 	return typeof payload?.message === "string" ? payload.message : fallback;
 }
 
-export async function loadUserSettingsSnapshot(): Promise<UserSettingsSnapshot> {
-	const response = await fetch("/_hubuum-bff/settings", {
+function settingsHeaders(principalId?: number | null): Headers {
+	const headers = new Headers();
+	if (principalId != null)
+		headers.set(SETTINGS_PRINCIPAL_HEADER, String(principalId));
+	return headers;
+}
+
+export async function loadUserSettingsSnapshot(
+	principalId?: number | null,
+): Promise<UserSettingsSnapshot> {
+	const response = await fetch(frontendApiPath("/settings"), {
+		headers: settingsHeaders(principalId),
 		credentials: "include",
 		cache: "no-store",
 	});
@@ -51,13 +63,15 @@ export async function loadUserSettingsSnapshot(): Promise<UserSettingsSnapshot> 
 
 export async function patchUserSettings(
 	updates: Record<string, string | null>,
-	options: { keepalive?: boolean } = {},
+	options: { keepalive?: boolean; principalId?: number } = {},
 ): Promise<UserSettingsSnapshot | undefined> {
 	let response: Response;
 	try {
-		response = await fetch("/_hubuum-bff/settings", {
+		const headers = settingsHeaders(options.principalId);
+		headers.set("Content-Type", "application/json");
+		response = await fetch(frontendApiPath("/settings"), {
 			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
+			headers,
 			credentials: "include",
 			body: JSON.stringify({ updates }),
 			keepalive: options.keepalive,

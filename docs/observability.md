@@ -25,13 +25,14 @@ characters, non-finite numbers become `null`, and nested values are ignored.
 
 The formatter rejects fields whose names identify credentials or request
 content, including authorization headers, cookies, passwords, tokens, session
-IDs, restore capabilities, request bodies, and payloads. Credential-looking
-values embedded in error messages are redacted, and error stacks are not
-emitted.
+IDs, restore capabilities, request bodies, and payloads. Connection and request
+failures record the error type and, when available, a diagnostic code. Raw
+exception messages and stacks can contain private data and are omitted.
 
 Backend paths keep their route and query-parameter names for aggregation, but
 all query values are replaced with `[redacted]`. Credential-bearing path
-segments are also removed. Callers should still pass only the safe path returned
+segments and resource names following `by-name` are also removed.
+Callers should still pass only the safe path returned
 by `getSafeBackendPathForLogs` or `sanitizeOperationalPath`.
 
 These controls are a final boundary, not permission to pass arbitrary request

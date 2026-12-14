@@ -1,4 +1,5 @@
 export const USER_SETTINGS_SCHEMA_VERSION = 1;
+export const SETTINGS_PRINCIPAL_HEADER = "x-hubuum-settings-principal";
 export const USER_SETTINGS_OWNER_KEY = "hubuum.settings.owner";
 export const USER_SETTINGS_CACHE_VERSION_KEY = "hubuum.settings.cache-version";
 export const USER_SETTINGS_PENDING_KEY_PREFIX = "hubuum.settings.pending.";

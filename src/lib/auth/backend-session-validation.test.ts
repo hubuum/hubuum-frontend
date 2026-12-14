@@ -24,11 +24,13 @@ describe("backend session validation", () => {
 		[503, "unavailable"],
 	] as const)("maps backend status %s to %s", async (status, expected) => {
 		const sid = `status-${status}`;
-		mocks.backendFetchRaw.mockResolvedValue(new Response(null, { status }));
+		const response = Response.json({}, { status });
+		mocks.backendFetchRaw.mockResolvedValue(response);
 
 		await expect(
 			validateBackendSession({ sid, token: "backend-token" }),
 		).resolves.toBe(expected);
+		expect(response.bodyUsed).toBe(true);
 		invalidateBackendSessionValidation(sid);
 	});
 

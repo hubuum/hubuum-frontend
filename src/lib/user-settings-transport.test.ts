@@ -52,6 +52,21 @@ describe("user settings transport", () => {
 		);
 	});
 
+	it("sends the initiating account on reads and delayed writes", async () => {
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(
+				Response.json({ schemaVersion: 1, principalId: 7, settings: {} }),
+			)
+			.mockResolvedValueOnce(new Response(null, { status: 204 }));
+		vi.stubGlobal("fetch", fetchMock);
+		await loadUserSettingsSnapshot(7);
+		await patchUserSettings({ "hubuum.theme": "dark" }, { principalId: 7 });
+		for (const [, init] of fetchMock.mock.calls) {
+			expect(init.headers.get("x-hubuum-settings-principal")).toBe("7");
+		}
+	});
+
 	it("reads confirmed layout writes and accepts responses without a snapshot", async () => {
 		const updates = {
 			[PORTABLE_USER_SETTING_KEYS.workbenchView("/tasks")]: '{"inspector":65}',

@@ -142,6 +142,7 @@ import { useTableKeyboardNav } from "@/lib/use-table-keyboard-nav";
 import { useTableSort } from "@/lib/use-table-sort";
 import {
 	isUserSettingsSyncInitialized,
+	readCachedSetting,
 	writeUserSetting,
 } from "@/lib/user-settings-client";
 import { PORTABLE_USER_SETTING_KEYS } from "@/lib/user-settings-types";
@@ -2016,9 +2017,7 @@ export function ObjectsExplorer() {
 
 		const availableIds = new Set(computedColumns.map((column) => column.id));
 		try {
-			const storedValue = window.localStorage.getItem(
-				hiddenComputedColumnsStorageKey,
-			);
+			const storedValue = readCachedSetting(hiddenComputedColumnsStorageKey);
 			if (storedValue !== null) {
 				const parsedValue = JSON.parse(storedValue);
 				if (Array.isArray(parsedValue)) {
@@ -2085,9 +2084,7 @@ export function ObjectsExplorer() {
 		}
 
 		try {
-			const storedValue = window.localStorage.getItem(
-				customDataFieldsStorageKey,
-			);
+			const storedValue = readCachedSetting(customDataFieldsStorageKey);
 			if (storedValue) {
 				const parsedValue = JSON.parse(storedValue);
 				if (Array.isArray(parsedValue)) {
@@ -2144,7 +2141,7 @@ export function ObjectsExplorer() {
 		}
 
 		try {
-			const storedValue = window.localStorage.getItem(dataColumnStorageKey);
+			const storedValue = readCachedSetting(dataColumnStorageKey);
 			if (storedValue) {
 				const parsedValue = JSON.parse(storedValue);
 				if (Array.isArray(parsedValue)) {
@@ -2206,7 +2203,7 @@ export function ObjectsExplorer() {
 		}
 
 		try {
-			const storedValue = window.localStorage.getItem(rawDataColumnStorageKey);
+			const storedValue = readCachedSetting(rawDataColumnStorageKey);
 			if (storedValue === "hidden") {
 				setShowRawDataColumn(false);
 				setLoadedRawDataColumnStorageKey(rawDataColumnStorageKey);

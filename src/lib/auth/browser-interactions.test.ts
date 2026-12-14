@@ -79,6 +79,16 @@ describe("browser interaction begin boundary", () => {
 		expect(response.status).toBe(403);
 		expect(mocks.fetch).not.toHaveBeenCalled();
 	});
+	it("rejects a stale browser login after switching servers", async () => {
+		const stale = request({ provider_id: id, purpose: "login" });
+		stale.headers.set("x-hubuum-backend-revision", "previous");
+		const response = await beginBrowserInteraction(stale);
+		expect(response.status).toBe(409);
+		expect(await response.json()).toMatchObject({
+			reason: "configuration_changed",
+		});
+		expect(mocks.fetch).not.toHaveBeenCalled();
+	});
 	it("keeps redemption authority private and returns only browser-bound public metadata", async () => {
 		mocks.fetch.mockResolvedValueOnce(Response.json(begun(), { status: 201 }));
 		const response = await beginBrowserInteraction(
