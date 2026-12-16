@@ -1,3 +1,4 @@
+import { submissionError } from "@/lib/api/workload";
 import { collectAllCursorPages } from "@/lib/api/cursor-pages";
 import { expectArrayPayload, getApiErrorMessage } from "@/lib/api/errors";
 import { hubuumBffPath } from "@/lib/api/frontend";
@@ -289,9 +290,7 @@ export async function createImportTask(
 	});
 
 	if (response.status !== 202) {
-		throw new Error(
-			getApiErrorMessage(response.data, "Failed to submit import."),
-		);
+		throw new Error(submissionError(response, "Failed to submit import."));
 	}
 
 	idempotency.complete();

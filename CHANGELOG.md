@@ -8,6 +8,12 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Find a task by UUID when the server supports it. Task details show waiting
+  activity, unknown totals and archive result expiry. Submission errors explain
+  capacity limits, recovery and expired task receipts.
+- Download exports and backups through the browser download manager. The
+  server-side proxy checks the original byte count and SHA-256 when advertised.
+
 - Preview related resources with Peek, compare objects, and filter or copy
   values directly from inventory fields. Explore unusual properties, historical
   snapshots, and paths through hidden graph nodes.

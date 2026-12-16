@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { TaskResponse } from "../../src/lib/api/generated/models";
@@ -54,6 +55,80 @@ test.describe("task discovery", () => {
 			.fill(process.env.E2E_PASSWORD ?? "");
 		await page.getByRole("button", { name: "Enter workspace" }).click();
 		await page.waitForURL("**/app");
+	});
+
+	test("a native backup download preserves the advertised bytes", async ({
+		page,
+	}) => {
+		test.skip(
+			process.env.E2E_QUERY_USAGE_LIVE !== "1",
+			"Creates a backup on the disposable stack.",
+		);
+		await page.goto("/admin/backups");
+		const submitted = page.waitForResponse(
+			(response) =>
+				response.url().endsWith(prefix + "/backups") &&
+				response.request().method() === "POST",
+		);
+		await page
+			.getByRole("button", { name: "Create backup", exact: true })
+			.click();
+		const response = await submitted;
+		expect(response.status()).toBe(202);
+		const { id } = (await response.json()) as TaskResponse;
+		const card = page
+			.getByRole("article")
+			.filter({ has: page.getByText("Backup #" + id, { exact: true }) });
+		const link = card.getByRole("link", { name: "Download JSON" });
+		await expect(link).toBeVisible({ timeout: 30000 });
+		const expected = await card.locator("strong[title]").getAttribute("title");
+		expect(expected).toMatch(/^[a-f0-9]{64}$/);
+		const download = page.waitForEvent("download");
+		await link.click();
+		const file = await download;
+		expect(file.suggestedFilename()).toBe("hubuum-backup-" + id + ".json");
+		const hash = createHash("sha256");
+		for await (const chunk of await file.createReadStream()) hash.update(chunk);
+		expect(await file.failure()).toBeNull();
+		expect(hash.digest("hex")).toEqual(expected);
+		await file.delete();
+	});
+
+	test("waiting work keeps its stable lookup across a reload", async ({
+		page,
+	}) => {
+		const identity = "00000000-0000-4000-8000-000000000001";
+		const waiting = {
+			...task(),
+			status: "waiting",
+			task_identity: identity,
+			progress: {
+				...task().progress,
+				total_items: 0,
+				processed_items: 8,
+				observation: {
+					phase: "waiting",
+					wait_reason: "awaiting_resume",
+					wait_operation: "archive_retrieval",
+					updated_at: timestamp,
+				},
+			},
+		};
+		await page.route(`**${prefix}/config/lifecycle`, (route) =>
+			route.fulfill({ json: { task_discovery: "available" } }),
+		);
+		await page.route(`**${prefix}/tasks?*`, (route) =>
+			route.fulfill({ json: [waiting] }),
+		);
+		await openTask(page, () => waiting as TaskResponse);
+		await page.reload();
+		await expect(page.getByText(/Waiting for archived data/)).toBeVisible();
+		await expect(page.getByText("8 items · total unknown")).toBeVisible();
+		const link = page.getByRole("link", { name: "Find task by UUID" });
+		await link.focus();
+		await link.press("Enter");
+		await expect(page).toHaveURL(new RegExp(`task_identity=${identity}`));
+		await expect(page.getByLabel("Task UUID")).toHaveValue(identity);
 	});
 
 	test("Home keeps task activity without listing or requesting failed tasks separately", async ({

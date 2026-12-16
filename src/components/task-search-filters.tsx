@@ -28,11 +28,13 @@ const clientReady = () => true;
 const serverReady = () => false;
 
 export function TaskSearchFilters({
+	extended,
 	search,
 	limit,
 	errors: appliedErrors,
 	onApply,
 }: {
+	extended: boolean;
 	search: string;
 	limit: number;
 	errors: string[];
@@ -151,6 +153,7 @@ export function TaskSearchFilters({
 						) : null}
 						<div className="form-grid">
 							{group.fields.map((field) => {
+								if (!extended && field.key === "task_identity") return null;
 								const value = draft[field.key] ?? "";
 								const update = (next: string) =>
 									setDraft((current) => ({ ...current, [field.key]: next }));
@@ -158,24 +161,34 @@ export function TaskSearchFilters({
 									return (
 										<fieldset key={field.key} className="task-filter-choices">
 											<legend>{field.label}</legend>
-											{field.options?.map((option) => (
-												<label key={option} className="task-filter-choice">
-													<input
-														type="checkbox"
-														className="task-filter-checkbox"
-														checked={value.split(",").includes(option)}
-														onChange={(event) => {
-															const selected = new Set(
-																value.split(",").filter(Boolean),
-															);
-															if (event.target.checked) selected.add(option);
-															else selected.delete(option);
-															update([...selected].join(","));
-														}}
-													/>
-													{taskValueLabel(option)}
-												</label>
-											))}
+											{field.options
+												?.filter(
+													(option) =>
+														extended ||
+														![
+															"waiting",
+															"history_expiry",
+															"archive_query",
+														].includes(option),
+												)
+												.map((option) => (
+													<label key={option} className="task-filter-choice">
+														<input
+															type="checkbox"
+															className="task-filter-checkbox"
+															checked={value.split(",").includes(option)}
+															onChange={(event) => {
+																const selected = new Set(
+																	value.split(",").filter(Boolean),
+																);
+																if (event.target.checked) selected.add(option);
+																else selected.delete(option);
+																update([...selected].join(","));
+															}}
+														/>
+														{taskValueLabel(option)}
+													</label>
+												))}
 										</fieldset>
 									);
 								const options =

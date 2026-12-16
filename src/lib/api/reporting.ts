@@ -1,3 +1,4 @@
+import { submissionError } from "@/lib/api/workload";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import {
 	deleteApiV1ExportTemplatesByTemplateId,
@@ -31,7 +32,7 @@ import type {
 	TaskResponse,
 	UpdateExportTemplate,
 } from "@/lib/api/generated/models";
-import { frontendApiPath } from "@/lib/api/frontend";
+import { frontendApiPath, hubuumBffPath } from "@/lib/api/frontend";
 import { acquireOperationIdempotencyKey } from "@/lib/operation-idempotency";
 import {
 	parseReportResultStatusResponse,
@@ -269,15 +270,8 @@ export async function submitJsonReportTask(
 		headers: { "Idempotency-Key": idempotency.key },
 	});
 
-	if ((response.status as number) === 429) {
-		throw new Error(
-			"Too many active export tasks. Wait for one to finish, then try again.",
-		);
-	}
 	if (response.status !== 202) {
-		throw new Error(
-			getApiErrorMessage(response.data, "Failed to submit export."),
-		);
+		throw new Error(submissionError(response, "Failed to submit export."));
 	}
 	idempotency.complete();
 	return response.data;
@@ -302,14 +296,9 @@ export async function runTemplateReport(
 		},
 	);
 
-	if ((response.status as number) === 429) {
-		throw new Error(
-			"Too many active export tasks. Wait for one to finish, then try again.",
-		);
-	}
 	if (response.status !== 202) {
 		throw new Error(
-			getApiErrorMessage(response.data, "Failed to run template export."),
+			submissionError(response, "Failed to run template export."),
 		);
 	}
 	idempotency.complete();
@@ -340,7 +329,7 @@ export async function fetchReportOutput(
 	}
 
 	const response = await fetch(
-		`/_hubuum-bff/hubuum/api/v1/exports/${taskId}/output`,
+		hubuumBffPath(`/api/v1/exports/${taskId}/output`),
 		{
 			credentials: "include",
 			headers,

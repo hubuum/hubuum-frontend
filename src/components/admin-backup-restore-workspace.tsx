@@ -1,5 +1,6 @@
 "use client";
 
+import { artifactDownloadHref } from "@/lib/api/frontend";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
@@ -9,7 +10,6 @@ import { useConfirm } from "@/lib/confirm-context";
 import {
 	confirmRestore,
 	createBackupTask,
-	downloadBackupDocument,
 	fetchRestoreStatus,
 	isTerminalRestoreStatus,
 	parseBackupDocument,
@@ -60,29 +60,6 @@ function backupDetails(task: TaskResponse): BackupTaskDetails | null {
 
 function BackupTaskRow({ task }: { task: TaskResponse }) {
 	const details = backupDetails(task);
-	const [downloadError, setDownloadError] = useState<string | null>(null);
-	const [isDownloading, setIsDownloading] = useState(false);
-
-	async function download() {
-		setDownloadError(null);
-		setIsDownloading(true);
-		try {
-			const result = await downloadBackupDocument(task.id);
-			const objectUrl = URL.createObjectURL(result.blob);
-			const anchor = document.createElement("a");
-			anchor.href = objectUrl;
-			anchor.download = result.filename;
-			anchor.click();
-			URL.revokeObjectURL(objectUrl);
-		} catch (error) {
-			setDownloadError(
-				error instanceof Error ? error.message : "Backup download failed.",
-			);
-		} finally {
-			setIsDownloading(false);
-		}
-	}
-
 	return (
 		<article className="card stack panel-card">
 			<div className="relations-toolbar">
@@ -121,23 +98,21 @@ function BackupTaskRow({ task }: { task: TaskResponse }) {
 			</div>
 
 			{task.summary ? <p className="muted">{task.summary}</p> : null}
-			{downloadError ? (
-				<div className="error-banner" role="alert">
-					{downloadError}
-				</div>
-			) : null}
 			<div className="action-card-actions">
-				<button
-					type="button"
-					onClick={download}
-					disabled={
-						isDownloading ||
-						!details?.output_available ||
-						details.output_expired
-					}
-				>
-					{isDownloading ? "Downloading…" : "Download JSON"}
-				</button>
+				{details?.output_available && !details.output_expired ? (
+					<a
+						className="link-chip"
+						href={artifactDownloadHref("backups", task.id)}
+					>
+						Download JSON
+					</a>
+				) : (
+					<span className="muted">
+						{details?.output_expired
+							? "Download expired"
+							: "Download unavailable"}
+					</span>
+				)}
 				<Link className="link-chip" href={`/tasks/${task.id}`}>
 					Task details
 				</Link>

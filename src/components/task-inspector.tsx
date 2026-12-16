@@ -9,6 +9,7 @@ import {
 	isTerminalTaskStatus,
 	type TaskRecord,
 } from "@/lib/api/tasking";
+import { taskActivity, taskItemCount } from "@/lib/api/workload";
 import { taskOutputHref } from "@/lib/task-metadata";
 
 function TaskSnapshot({ task }: { task: TaskRecord }) {
@@ -37,10 +38,9 @@ function TaskSnapshot({ task }: { task: TaskRecord }) {
 					),
 					Kind: task.kind.replaceAll("_", " "),
 					Created: new Date(task.created_at).toLocaleString(),
-					Processed:
-						task.progress.total_items > 0
-							? `${task.progress.processed_items} / ${task.progress.total_items}`
-							: task.progress.processed_items,
+					Processed: taskItemCount(task),
+					Activity:
+						taskActivity(task)?.label ?? task.status.replaceAll("_", " "),
 					Succeeded: task.progress.success_items,
 					Failed: task.progress.failed_items,
 				}}

@@ -1,3 +1,4 @@
+import { submissionError } from "@/lib/api/workload";
 import {
 	getApiV1ClassesByClassIdSchemaProfilesByTaskId,
 	postApiV1ClassesByClassIdSchemaProfiles,
@@ -23,7 +24,9 @@ export async function submitSchemaProfile(
 		},
 	);
 	if (response.status !== 202)
-		throw new SchemaApiError(response.status, response.data);
+		throw new SchemaApiError(response.status, {
+			message: submissionError(response, "The schema request failed."),
+		});
 	idempotency.complete();
 	return response.data;
 }
