@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - project/auth-support
+      - project/workload-lifecycle
   merge_group:
   workflow_dispatch:
 

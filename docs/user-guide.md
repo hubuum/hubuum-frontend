@@ -798,6 +798,28 @@ them. These settings are read-only; change server configuration and restart the
 API process to enable collection, which is disabled by default. Older servers
 without these endpoints show an unavailable message.
 
+## Following a task and saving its output
+
+Open **Tasks** to inspect accepted work. Save the task link before leaving.
+Reloading the link resumes observation. Only explicit cancellation asks the
+server to stop work. A waiting task can be queued for a worker or awaiting
+archived data. An unknown total still shows the number of processed items.
+Check the result expiry separately from the execution deadline. Use **Find
+task by UUID** when the server supports stable task discovery.
+
+When a submission is refused, follow the delay or recovery guidance. Include
+the displayed reference when contacting an administrator. Keep the same form
+values for a protected retry. Check the original task first after a lost
+response or a browser restart. A reserved key or recognized expired receipt
+does not create another task. The browser's saved retry keys are temporary.
+
+Use **Download** in export history or **Download JSON** on an available backup
+to save the original output without opening a preview. Previews can still load
+data into memory. The browser download manager reports local completion.
+If the transfer fails, discard partial files, check availability and start a
+fresh download before expiry. There is no resume or range support. For a
+backup, compare the saved file's SHA-256 with the value in the backup card.
+
 ## Administrator backup and restore
 
 The admin-only Backup & restore workspace creates server background tasks and

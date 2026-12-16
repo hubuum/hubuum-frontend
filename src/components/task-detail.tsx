@@ -5,6 +5,12 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { WorkbenchDivider } from "@/components/workbench-divider";
 import { TableExportMenu } from "@/components/table-export-menu";
+import {
+	taskArchiveResult,
+	taskIdentity,
+	taskActivity,
+	taskItemCount,
+} from "@/lib/api/workload";
 import { TaskCancellation } from "@/components/task-cancellation";
 import { TaskDiscoveryDetails } from "@/components/task-discovery-details";
 import { getApiV1IamUsersByUserId } from "@/lib/api/generated/client";
@@ -187,6 +193,9 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 		return <div className="card error-banner">Task data is unavailable.</div>;
 	}
 
+	const activity = taskActivity(activeTask);
+	const archiveResult = taskArchiveResult(activeTask);
+	const identity = taskIdentity(activeTask);
 	const taskEvents = eventsQuery.data ?? [];
 	const taskEventsExportView = {
 		id: `task-${taskId}-lifecycle-events`,
@@ -338,10 +347,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 					</div>
 					<div className="summary-pill">
 						<span>Processed</span>
-						<strong>
-							{activeTask.progress.processed_items} /{" "}
-							{activeTask.progress.total_items}
-						</strong>
+						<strong>{taskItemCount(activeTask)}</strong>
 					</div>
 					<div className="summary-pill">
 						<span>Succeeded</span>
@@ -382,6 +388,23 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 							{formatTimestamp(activeTask.execution_deadline_at)}
 						</p>
 					</div>
+					{archiveResult ? (
+						<div>
+							<strong>Archive result</strong>
+							<p className="muted">
+								{archiveResult.state === "not_produced" ? (
+									"No result produced"
+								) : (
+									<>
+										{archiveResult.state === "available"
+											? "Available until"
+											: "Expired"}{" "}
+										{formatTimestamp(archiveResult.expires_at)}
+									</>
+								)}
+							</p>
+						</div>
+					) : null}
 					{activeTask.terminal_reason ? (
 						<div>
 							<strong>Completion reason</strong>
@@ -488,6 +511,22 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 
 				{activeTask.summary ? (
 					<div className="info-banner">{activeTask.summary}</div>
+				) : null}
+				{activity ? (
+					<p className="muted">
+						{activity.label} · Updated {formatTimestamp(activity.updatedAt)}
+					</p>
+				) : null}
+				{identity ? (
+					<p>
+						<Link
+							className="link-chip"
+							href={`/tasks?scope=all&task_identity=${identity}`}
+						>
+							Find task by UUID
+						</Link>{" "}
+						<code>{identity}</code>
+					</p>
 				) : null}
 				<TaskCancellation key={activeTask.id} task={activeTask} />
 				{importProjectionQuery.isError ? (

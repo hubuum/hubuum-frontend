@@ -215,3 +215,22 @@ See [collection-owned event destinations](compatibility-evidence.md#collection-o
 | <span id="schemas-and-repair-reports"></span>Schemas and repair reports | [Details](compatibility-evidence.md#schemas-and-repair-reports) |
 
 <!-- markdownlint-enable MD033 -->
+
+## Workload lifecycle preview
+
+The pinned v0.0.25 contract and generated client remain unchanged. The Tasks
+page checks the signed-in user's lifecycle capabilities through the BFF.
+A missing discovery endpoint leaves the existing task filters usable. Extended
+filters require an explicit available response. Unsupported, disabled and
+unauthorized responses disable those searches, including bookmarked ones.
+The server still authorizes each task and artifact request.
+
+The BFF requests identity encoding on export and backup output routes and
+checks the advertised length and SHA-256 over the original bytes. Backups
+require a digest. The pinned export endpoint can omit a digest, in which case
+only transport and advertised length checks apply. Partial responses and
+conflicting metadata fail. The BFF holds the last chunk until validation
+finishes and propagates interruption. A browser save can still fail locally.
+
+The lifecycle fixtures cover the candidate contract. Repeat the discovery,
+admission and receipt tests against the released server before promotion.

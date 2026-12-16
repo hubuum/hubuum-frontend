@@ -3,7 +3,7 @@ import type { GetApiV1TasksParams } from "@/lib/api/generated/models";
 export type TaskFilters = Omit<
 	GetApiV1TasksParams,
 	"cursor" | "limit" | "sort" | "include_total"
->;
+> & { task_identity?: string };
 type Field = {
 	key: keyof TaskFilters;
 	label: string;
@@ -30,6 +30,8 @@ export const taskFilterGroups: readonly {
 					"remote_call",
 					"schema_validation",
 					"schema_profiling",
+					"archive_query",
+					"history_expiry",
 				],
 			},
 			{
@@ -40,6 +42,7 @@ export const taskFilterGroups: readonly {
 					"queued",
 					"validating",
 					"running",
+					"waiting",
 					"succeeded",
 					"failed",
 					"partially_succeeded",
@@ -63,6 +66,7 @@ export const taskFilterGroups: readonly {
 				label: "Submitter ID (administrators)",
 				type: "number",
 			},
+			{ key: "task_identity", label: "Task UUID", type: "text" },
 			{ key: "trace_id", label: "Trace ID", type: "text" },
 		],
 	},
@@ -261,6 +265,10 @@ export function parseTaskFilters(params: URLSearchParams): {
 					`${field.label} needs an RFC 3339 timestamp with a timezone, such as 2026-09-22T12:00:00Z.`,
 				);
 			} else filters[field.key] = raw;
+		} else if (field.key === "task_identity") {
+			if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(raw))
+				errors.push("Enter a valid task UUID.");
+			else filters[field.key] = raw.toLowerCase();
 		} else {
 			if (!/^[a-f0-9]{32}$/i.test(raw) || /^0+$/.test(raw))
 				errors.push("Trace ID must be 32 hexadecimal digits and nonzero.");
