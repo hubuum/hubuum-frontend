@@ -4,7 +4,7 @@ The browser interface for Hubuum: browse inventory, manage relationships, run
 reports, and administer access. Server-side sessions keep Hubuum bearer tokens
 out of the browser.
 
-Frontend **v0.0.26** (December 12, 2026) targets Hubuum Server **v0.0.25**.
+Frontend **v0.0.27** (December 18, 2026) targets Hubuum Server **v0.0.25**.
 Sign in through Keycloak or GitHub, approve privileged operations with a
 supported provider and manage sign-in providers from Configuration.
 
@@ -27,7 +27,7 @@ sign-in again. See
 
 Read [compatibility](docs/compatibility.md) before pairing other releases.
 
-[Documentation](https://hubuum.github.io/hubuum-frontend/) · [Releases](https://github.com/hubuum/hubuum-frontend/releases/tag/v0.0.26) · [Hubuum ecosystem](https://hubuum.github.io/)
+[Documentation](https://hubuum.github.io/hubuum-frontend/) · [Releases](https://github.com/hubuum/hubuum-frontend/releases/tag/v0.0.27) · [Hubuum ecosystem](https://hubuum.github.io/)
 
 ## Quick start
 
@@ -56,10 +56,10 @@ saved connections in **Configuration → Connection**; persistence uses Valkey.
 
 ## Release artifacts
 
-Release v0.0.26 provides Linux AMD64/ARM64 images, a Helm chart, and a
+Release v0.0.27 provides Linux AMD64/ARM64 images, a Helm chart, and a
 checksum-protected Compose archive pinned to the image digest. The image is
-`ghcr.io/hubuum/hubuum-frontend:v0.0.26`; the Helm chart is
-`oci://ghcr.io/hubuum/charts/hubuum-frontend:0.0.26`.
+`ghcr.io/hubuum/hubuum-frontend:v0.0.27`; the Helm chart is
+`oci://ghcr.io/hubuum/charts/hubuum-frontend:0.0.27`.
 See [deployment](docs/deployment.md) and [release evidence](docs/compatibility.md).
 
 ## External authentication

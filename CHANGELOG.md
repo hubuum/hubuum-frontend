@@ -6,6 +6,19 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.0.27] - 2026-12-18
+
+### Security
+
+- **Node.js 26 users must upgrade to 26.15.1 or later and restart all Node.js
+  processes** to address [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+  The frontend now refuses unsupported runtimes at startup, including Node.js 25
+  and vulnerable 26.x versions. The official v0.0.26 and v0.0.27 images use
+  Node.js 24.24.0, which is unaffected.
+- Update Next.js from 16.5.1 to 16.5.3, including the December security fixes.
+- Bind sign-in and approvals to the selected server, validate redirects and
+  route IDs, and protect private API responses from caching.
+
 ### Added
 
 - Preview related resources with Peek, compare objects, and filter or copy
@@ -1043,7 +1056,9 @@ its migration, worker, restore-executor, and writable temporary-disk requirement
 - The production image and chart run as a non-root user with dropped
   capabilities and read-only root filesystems.
 
-[Unreleased]: https://github.com/hubuum/hubuum-frontend/compare/v0.0.25...HEAD
+[Unreleased]: https://github.com/hubuum/hubuum-frontend/compare/v0.0.27...HEAD
+[0.0.27]: https://github.com/hubuum/hubuum-frontend/compare/v0.0.26...v0.0.27
+[0.0.26]: https://github.com/hubuum/hubuum-frontend/compare/v0.0.25...v0.0.26
 [0.0.25]: https://github.com/hubuum/hubuum-frontend/compare/v0.0.24...v0.0.25
 [0.0.24]: https://github.com/hubuum/hubuum-frontend/compare/v0.0.23...v0.0.24
 [0.0.23]: https://github.com/hubuum/hubuum-frontend/compare/v0.0.22...v0.0.23
