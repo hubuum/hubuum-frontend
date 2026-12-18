@@ -1,6 +1,6 @@
 # Interactive sessions
 
-Frontend v0.0.26 uses the `/api/v1/auth` contract in Server v0.0.25.
+Frontend v0.0.27 uses the `/api/v1/auth` contract in Server v0.0.25.
 Upgrade both components together and sign in again after deployment. No password
 is retained after login. Both credentials stay in the server-side Valkey record;
 the browser receives only the existing HttpOnly, SameSite session cookie.
@@ -80,7 +80,7 @@ The tests use a unique key prefix and remove only their own records.
 
 ## Project #6 browser authentication
 
-Frontend v0.0.26 uses the browser authentication and provider administration
+Frontend v0.0.27 uses the browser authentication and provider administration
 APIs in Server v0.0.25. Local and LDAP password sign-in remain available.
 
 The BFF creates a purpose-bound interaction using its registered client
