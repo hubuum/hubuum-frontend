@@ -1692,6 +1692,11 @@ should pin both components to explicit versions.</p>
 <td><code>ghcr.io/hubuum/hubuum-server:v0.0.25</code></td>
 </tr>
 <tr>
+<td><code>v0.0.27</code></td>
+<td><code>v0.0.25</code></td>
+<td><code>ghcr.io/hubuum/hubuum-server:v0.0.25</code></td>
+</tr>
+<tr>
 <td><code>v0.0.26</code></td>
 <td><code>v0.0.25</code></td>
 <td><code>ghcr.io/hubuum/hubuum-server:v0.0.25</code></td>
@@ -1824,7 +1829,7 @@ should pin both components to explicit versions.</p>
 </tbody>
 </table>
 <p>Required checks use the immutable image for the selected compatibility target.
-For Frontend v0.0.26 and <code>main</code>, it is
+For Frontend v0.0.26, v0.0.27 and <code>main</code>, it is
 <code>ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888</code>.</p>
 <p>For released Frontend v0.0.25, it is
 <code>ghcr.io/hubuum/hubuum-server:v0.0.22@sha256:71ff4090eac071f23ae59f7265dc07165939d42771a73d1d291defa023b4964b</code>.</p>
@@ -1849,7 +1854,7 @@ production transport matrix passed 102 checks across local accounts, verified
 LDAPS, real Keycloak ID-token/UserInfo and synthetic OAuth. The
 <a href="../assets/authentication-qualification.json">sanitized qualification ledger</a>
 records the source, compiled server, fixture and report hashes and exact checks.</p>
-<p>Frontend v0.0.26 targets Server v0.0.25, whose published contract includes
+<p>Frontend v0.0.27 targets Server v0.0.25, whose published contract includes
 browser sign-in and approvals, security candidates and recovery, OIDC ML-DSA
 signatures, and opt-in delegated Keycloak access. The released Frontend v0.0.25
 target remains v0.0.22; this change does not rewrite its compatibility history.</p>
@@ -1895,7 +1900,7 @@ totals use the original structured request with no hydration property.</p>
 <p>See the <a href="../advanced-search/">advanced-search guide</a> for grouping and Oslo-site
 examples. Hydration is included in the declared Server v0.0.20 baseline.</p>
 <h2 id="released-contract">Released contract<a class="headerlink" href="#released-contract" title="Permanent link">&para;</a></h2>
-<p>Frontend v0.0.26 bundles the 291-operation, 485-schema OpenAPI contract
+<p>Frontend v0.0.27 bundles the 291-operation, 485-schema OpenAPI contract
 from Server v0.0.25. Administrator runtime forms discover field types, labels,
 help, units, limits, and enum explanations from the server. Partial edits carry
 the loaded revision, preserve unedited fields, and never retry a conflict
@@ -1917,7 +1922,7 @@ Restore provenance and atomic schema restoration remain separate pending work.
 See the <a href="../compatibility-evidence/#frontend-v0023-candidate">candidate verification evidence</a>
 for completed local checks and the remaining publication gates.</p>
 <h2 id="before-upgrading">Before upgrading<a class="headerlink" href="#before-upgrading" title="Permanent link">&para;</a></h2>
-<p>Upgrade to Server v0.0.25 before Frontend v0.0.26. Stop API and worker
+<p>Upgrade to Server v0.0.25 before Frontend v0.0.26 or v0.0.27. Stop API and worker
 replicas, back up the database and private configuration, and keep the
 deployment encryption key. Apply the offline migrations and reconcile grants
 before restarting matching binaries. Begin new interactions after the upgrade.

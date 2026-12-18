@@ -1533,7 +1533,7 @@
 
 
 <h1 id="interactive-sessions">Interactive sessions<a class="headerlink" href="#interactive-sessions" title="Permanent link">&para;</a></h1>
-<p>Frontend v0.0.26 uses the <code>/api/v1/auth</code> contract in Server v0.0.25.
+<p>Frontend v0.0.27 uses the <code>/api/v1/auth</code> contract in Server v0.0.25.
 Upgrade both components together and sign in again after deployment. No password
 is retained after login. Both credentials stay in the server-side Valkey record;
 the browser receives only the existing HttpOnly, SameSite session cookie.
@@ -1597,7 +1597,7 @@ regressions against a disposable Valkey instance:</p>
 </code></pre></div>
 <p>The tests use a unique key prefix and remove only their own records.</p>
 <h2 id="project-6-browser-authentication">Project #6 browser authentication<a class="headerlink" href="#project-6-browser-authentication" title="Permanent link">&para;</a></h2>
-<p>Frontend v0.0.26 uses the browser authentication and provider administration
+<p>Frontend v0.0.27 uses the browser authentication and provider administration
 APIs in Server v0.0.25. Local and LDAP password sign-in remain available.</p>
 <p>The BFF creates a purpose-bound interaction using its registered client
 <code>hubuum-frontend</code>. Hubuum owns upstream callbacks, provider requests and explicit
