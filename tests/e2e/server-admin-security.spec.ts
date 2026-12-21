@@ -97,6 +97,9 @@ test("filters login limits and confirms individual and global release", async ({
 		.getByRole("button", { name: "Cancel" })
 		.click();
 	expect(requests.some((x) => x.startsWith("DELETE"))).toBe(false);
+	await expect(
+		panel.getByRole("button", { name: "Release", exact: true }),
+	).toBeFocused();
 	await panel.getByRole("button", { name: "Release", exact: true }).click();
 	await page
 		.getByRole("alertdialog")

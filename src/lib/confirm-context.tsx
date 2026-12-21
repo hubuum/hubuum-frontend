@@ -38,27 +38,41 @@ const ConfirmContext = createContext<ConfirmContextValue | null>(null);
 export function ConfirmProvider({ children }: { children: ReactNode }) {
 	const overlayRef = useRef<HTMLDivElement | null>(null);
 	const dialogRef = useRef<HTMLElement | null>(null);
+	const confirmedFocusRef = useRef<HTMLElement | null>(null);
 	const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(
 		null,
 	);
 
-	const choose = useCallback((options: ChoiceOptions) => {
-		return new Promise<Choice>((resolve) => {
-			setPendingConfirm({
-				...options,
-				resolve,
-			});
-		});
-	}, []);
-
+	const present = useCallback(
+		(options: ChoiceOptions, resolve: PendingConfirm["resolve"]) => {
+			confirmedFocusRef.current = null;
+			setPendingConfirm({ ...options, resolve });
+		},
+		[],
+	);
+	const choose = useCallback(
+		(options: ChoiceOptions) =>
+			new Promise<Choice>((resolve) => present(options, resolve)),
+		[present],
+	);
 	const confirm = useCallback(
-		async (options: ConfirmOptions) => (await choose(options)) === "confirm",
-		[choose],
+		(options: ConfirmOptions) =>
+			new Promise<boolean>((resolve) =>
+				present(options, (choice) => resolve(choice === "confirm")),
+			),
+		[present],
 	);
 	const close = useCallback(
 		(choice: Choice) => {
 			if (!pendingConfirm) {
 				return;
+			}
+			// A confirmed action can disable or delete its trigger after the
+			// dialog closes. Use the stable target even if the trigger is still
+			// enabled on the next frame. Cancel returns to the original trigger.
+			if (choice === "confirm") {
+				confirmedFocusRef.current =
+					pendingConfirm.restoreFocusFallbackRef?.current ?? null;
 			}
 			pendingConfirm.resolve(choice);
 			setPendingConfirm(null);
@@ -74,6 +88,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 		overlayRef,
 		initialFocusSelector: "[data-dialog-initial-focus]",
 		restoreFocusFallbackRef: pendingConfirm?.restoreFocusFallbackRef,
+		restoreFocusTargetRef: confirmedFocusRef,
 	});
 
 	return (
