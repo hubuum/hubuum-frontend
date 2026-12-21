@@ -1,5 +1,8 @@
 "use client";
+import { taskHref, taskIdentity } from "@/lib/api/workload";
+import { formatTaskTimestamp as formatDate } from "@/lib/task-time";
 
+import { artifactDownloadHref } from "@/lib/api/frontend";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
@@ -9,7 +12,6 @@ import { useConfirm } from "@/lib/confirm-context";
 import {
 	confirmRestore,
 	createBackupTask,
-	downloadBackupDocument,
 	fetchRestoreStatus,
 	isTerminalRestoreStatus,
 	parseBackupDocument,
@@ -28,17 +30,6 @@ type StagedRestore = {
 	capability: string;
 	stage: RestoreStageResponse;
 };
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-	dateStyle: "medium",
-	timeStyle: "short",
-});
-
-function formatDate(value: string | null | undefined): string {
-	if (!value) return "n/a";
-	const timestamp = Date.parse(value);
-	return Number.isNaN(timestamp) ? value : dateFormatter.format(timestamp);
-}
 
 function formatBytes(value: number | null | undefined): string {
 	if (typeof value !== "number" || !Number.isFinite(value)) return "n/a";
@@ -60,29 +51,6 @@ function backupDetails(task: TaskResponse): BackupTaskDetails | null {
 
 function BackupTaskRow({ task }: { task: TaskResponse }) {
 	const details = backupDetails(task);
-	const [downloadError, setDownloadError] = useState<string | null>(null);
-	const [isDownloading, setIsDownloading] = useState(false);
-
-	async function download() {
-		setDownloadError(null);
-		setIsDownloading(true);
-		try {
-			const result = await downloadBackupDocument(task.id);
-			const objectUrl = URL.createObjectURL(result.blob);
-			const anchor = document.createElement("a");
-			anchor.href = objectUrl;
-			anchor.download = result.filename;
-			anchor.click();
-			URL.revokeObjectURL(objectUrl);
-		} catch (error) {
-			setDownloadError(
-				error instanceof Error ? error.message : "Backup download failed.",
-			);
-		} finally {
-			setIsDownloading(false);
-		}
-	}
-
 	return (
 		<article className="card stack panel-card">
 			<div className="relations-toolbar">
@@ -121,24 +89,22 @@ function BackupTaskRow({ task }: { task: TaskResponse }) {
 			</div>
 
 			{task.summary ? <p className="muted">{task.summary}</p> : null}
-			{downloadError ? (
-				<div className="error-banner" role="alert">
-					{downloadError}
-				</div>
-			) : null}
 			<div className="action-card-actions">
-				<button
-					type="button"
-					onClick={download}
-					disabled={
-						isDownloading ||
-						!details?.output_available ||
-						details.output_expired
-					}
-				>
-					{isDownloading ? "Downloading…" : "Download JSON"}
-				</button>
-				<Link className="link-chip" href={`/tasks/${task.id}`}>
+				{details?.output_available && !details.output_expired ? (
+					<a
+						className="link-chip"
+						href={artifactDownloadHref("backups", task.id, taskIdentity(task))}
+					>
+						Download JSON
+					</a>
+				) : (
+					<span className="muted">
+						{details?.output_expired
+							? "Download expired"
+							: "Download unavailable"}
+					</span>
+				)}
+				<Link className="link-chip" href={taskHref(task)}>
 					Task details
 				</Link>
 			</div>

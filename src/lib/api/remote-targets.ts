@@ -1,3 +1,4 @@
+import { submissionError } from "@/lib/api/workload";
 import { expectArrayPayload, getApiErrorMessage } from "@/lib/api/errors";
 import { hubuumBffPath } from "@/lib/api/frontend";
 import { postApiV1RemoteTargetsByTargetIdInvoke } from "@/lib/api/generated/client";
@@ -42,12 +43,10 @@ function parseJsonPayload(response: Response): Promise<unknown> {
 	});
 }
 
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-	return (
-		typeof value === "object" &&
-		value !== null &&
-		!Array.isArray(value)
-	);
+export function isPlainObject(
+	value: unknown,
+): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function parseJsonObjectInput(
@@ -149,7 +148,7 @@ export async function invokeRemoteTarget(
 
 	if (response.status !== 202) {
 		throw new Error(
-			getApiErrorMessage(response.data, "Failed to invoke remote target."),
+			submissionError(response, "Failed to invoke remote target."),
 		);
 	}
 

@@ -1,3 +1,4 @@
+import { normalizeTaskIdentity } from "@/lib/task-discovery";
 import { notFound } from "next/navigation";
 
 import { ExportTemplateEditor } from "@/components/export-template-editor";
@@ -36,7 +37,7 @@ export default async function ExportTemplatePage({
 	return (
 		<ExportTemplateEditor
 			templateId={parsedTemplateId}
-			initialTestTaskId={safeTestTaskId}
+			initialTestTaskId={normalizeTaskIdentity(test) ?? safeTestTaskId}
 		/>
 	);
 }

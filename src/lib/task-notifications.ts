@@ -1,3 +1,4 @@
+import { taskTimeMs } from "@/lib/task-time";
 import { isTerminalTaskStatus, type TaskRecord } from "@/lib/api/tasking";
 
 export type ToastType = "success" | "error" | "info";
@@ -22,7 +23,7 @@ export function filterMine<T extends { submitted_by?: number | null }>(
 
 function effectiveCompletionMs(task: TaskRecord): number {
 	const stamp = task.finished_at ?? task.started_at ?? task.created_at ?? null;
-	return stamp ? Date.parse(stamp) : Number.NaN;
+	return stamp ? taskTimeMs(stamp) : Number.NaN;
 }
 
 export function diffNewlyTerminal(

@@ -9,6 +9,7 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { artifactDownloadHref } from "@/lib/api/frontend";
 import { WorkbenchDivider } from "@/components/workbench-divider";
 
 import { useTaskInspector } from "@/components/task-inspector";
@@ -43,10 +44,10 @@ import type { HubuumClassExpanded } from "@/lib/api/generated/models";
 import {
 	deleteReportTemplate,
 	fetchReportOutput,
-	fetchReportResultStatuses,
 	fetchReportTask,
+	fetchReportResultStatuses,
+	REPORT_PREVIEW_MAX_BYTES,
 	listReportTemplates,
-	type ReportContentType,
 	type ReportExecutionResult,
 	type ReportInclude,
 	type ReportMissingDataPolicy,
@@ -62,10 +63,12 @@ import {
 } from "@/lib/api/resource-directory";
 import {
 	fetchTasks,
+	createTaskPollInterval,
 	getTaskProgressPercent,
 	getTaskStatusTone,
 	isTerminalTaskStatus,
 } from "@/lib/api/tasking";
+import { taskHref, taskIdentity, taskItemCount } from "@/lib/api/workload";
 import {
 	buildCollectionHierarchy,
 	formatCollectionOption,
@@ -132,7 +135,7 @@ type ReportResultView = {
 };
 
 const PREVIEW_BYTE_LIMIT = 64 * 1024;
-const FULL_COPY_BYTE_LIMIT = 1024 * 1024;
+const FULL_COPY_BYTE_LIMIT = REPORT_PREVIEW_MAX_BYTES;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -140,15 +143,11 @@ function createBuilderId(): string {
 	return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function getByteCount(text: string): number {
-	return textEncoder.encode(text).byteLength;
-}
-
 function clampTextByBytes(
 	text: string,
+	bytes: Uint8Array,
 	byteLimit: number,
 ): { text: string; byteCount: number; capped: boolean } {
-	const bytes = textEncoder.encode(text);
 	if (bytes.byteLength <= byteLimit) {
 		return {
 			text,
@@ -171,8 +170,9 @@ function clampTextByBytes(
 
 function getReportResultView(result: ReportExecutionResult): ReportResultView {
 	const fullText = getResultText(result);
-	const totalBytes = getByteCount(fullText);
-	const preview = clampTextByBytes(fullText, PREVIEW_BYTE_LIMIT);
+	const bytes = textEncoder.encode(fullText);
+	const totalBytes = bytes.byteLength;
+	const preview = clampTextByBytes(fullText, bytes, PREVIEW_BYTE_LIMIT);
 	const showInlineHtmlPreview =
 		result.contentType === "text/html" &&
 		!result.truncated &&
@@ -188,33 +188,6 @@ function getReportResultView(result: ReportExecutionResult): ReportResultView {
 		canCopyFull: totalBytes <= FULL_COPY_BYTE_LIMIT,
 		showInlineHtmlPreview,
 	};
-}
-
-function downloadReportResult(
-	result: ReportExecutionResult,
-	filenameStem: string,
-	body: string,
-) {
-	const extensionByType: Record<ReportContentType, string> = {
-		"application/json": "json",
-		"text/plain": "txt",
-		"text/html": "html",
-		"text/csv": "csv",
-	};
-	const mimeType =
-		result.contentType === "application/json"
-			? "application/json;charset=utf-8"
-			: `${result.contentType};charset=utf-8`;
-	const blob = new Blob([body], { type: mimeType });
-	const url = URL.createObjectURL(blob);
-	const anchor = document.createElement("a");
-	const timestamp = new Date().toISOString().replaceAll(":", "-");
-	anchor.href = url;
-	anchor.download = `${filenameStem}-${timestamp}.${extensionByType[result.contentType]}`;
-	document.body.append(anchor);
-	anchor.click();
-	anchor.remove();
-	URL.revokeObjectURL(url);
 }
 
 export function ExportsWorkspace() {
@@ -254,16 +227,9 @@ export function ExportsWorkspace() {
 	const [lastReportTask, setLastReportTask] = useState<TaskResponse | null>(
 		null,
 	);
-	const [lastResult, setLastResult] = useState<ReportExecutionResult | null>(
-		null,
-	);
+	const [previewRequested, setPreviewRequested] = useState(false);
 	const [resultActionFeedback, setResultActionFeedback] =
 		useState<ResultActionFeedback>(null);
-	const [reportRunFeedback, setReportRunFeedback] =
-		useState<ResultActionFeedback>(null);
-	const [reportRunActionId, setReportRunActionId] = useState<number | null>(
-		null,
-	);
 	const [builderFilters, setBuilderFilters] = useState<QueryBuilderFilter[]>(
 		[],
 	);
@@ -330,6 +296,8 @@ export function ExportsWorkspace() {
 	});
 	const reportRunsQuery = useQuery({
 		queryKey: ["export-runs", "recent"],
+		enabled: activeView === "history",
+		staleTime: 0,
 		queryFn: () =>
 			fetchTasks({
 				kind: "export",
@@ -341,14 +309,19 @@ export function ExportsWorkspace() {
 				? 2000
 				: false,
 	});
+	const reference =
+		lastReportTask && (taskIdentity(lastReportTask) ?? lastReportTask.id);
+	const pollReport = useMemo(() => createTaskPollInterval(), []);
 	const reportTaskQuery = useQuery({
-		queryKey: ["export-task", lastReportTask?.id ?? null],
-		queryFn: () => fetchReportTask(lastReportTask?.id ?? 0),
-		enabled: lastReportTask !== null,
-		refetchInterval: (query) =>
-			isTerminalTaskStatus(query.state.data?.status ?? lastReportTask?.status)
-				? false
-				: 2000,
+		queryKey: ["task", reference],
+		queryFn: () => fetchReportTask(reference as number | string),
+		enabled:
+			activeView === "one-off" &&
+			reference !== null &&
+			!isTerminalTaskStatus(lastReportTask?.status),
+		initialData: lastReportTask ?? undefined,
+		refetchInterval: (query) => pollReport(query.state),
+		retry: false,
 	});
 
 	const templates = useMemo(
@@ -460,10 +433,6 @@ export function ExportsWorkspace() {
 			usesObjectServerFilters,
 		],
 	);
-	const lastResultView = useMemo(
-		() => (lastResult ? getReportResultView(lastResult) : null),
-		[lastResult],
-	);
 	const reportRuns = useMemo(
 		() => reportRunsQuery.data?.tasks ?? [],
 		[reportRunsQuery.data?.tasks],
@@ -502,7 +471,9 @@ export function ExportsWorkspace() {
 		],
 		rows: reportRuns,
 	};
-	const activeReportTask = reportTaskQuery.data ?? lastReportTask;
+	const activeReportTask = isTerminalTaskStatus(lastReportTask?.status)
+		? lastReportTask
+		: (reportTaskQuery.data ?? lastReportTask);
 	const reportDetails = activeReportTask?.details?.export ?? null;
 	const reportTerminal =
 		activeReportTask != null && isTerminalTaskStatus(activeReportTask.status);
@@ -511,42 +482,32 @@ export function ExportsWorkspace() {
 		(activeReportTask.status === "failed" ||
 			activeReportTask.status === "cancelled");
 	const reportPartial = activeReportTask?.status === "partially_succeeded";
+	const canReadOutput =
+		reportTerminal &&
+		reportDetails?.output_available === true &&
+		!reportDetails.output_expired;
+	const reportIdentity = activeReportTask
+		? taskIdentity(activeReportTask)
+		: undefined;
 	const reportOutputQuery = useQuery({
-		queryKey: ["export-output", activeReportTask?.id ?? null],
-		queryFn: () =>
+		queryKey: ["export-output", activeReportTask?.id, reportIdentity],
+		queryFn: ({ signal }) =>
 			fetchReportOutput(
 				activeReportTask?.id ?? 0,
 				reportDetails?.output_content_type,
+				reportIdentity,
+				signal,
 			),
-		enabled:
-			activeReportTask != null &&
-			isTerminalTaskStatus(activeReportTask.status) &&
-			reportDetails?.output_available === true,
+		enabled: activeView === "one-off" && previewRequested && canReadOutput,
+		retry: false,
+		gcTime: 0,
 	});
-
-	useEffect(() => {
-		if (reportTaskQuery.data) {
-			setLastReportTask(reportTaskQuery.data);
-		}
-	}, [reportTaskQuery.data]);
-
-	useEffect(() => {
-		if (reportOutputQuery.data) {
-			setLastResult(reportOutputQuery.data);
-			setRunnerError(null);
-		}
-	}, [reportOutputQuery.data]);
-
-	useEffect(() => {
-		if (reportOutputQuery.isError) {
-			setLastResult(null);
-			setRunnerError(
-				reportOutputQuery.error instanceof Error
-					? reportOutputQuery.error.message
-					: "Failed to fetch export output.",
-			);
-		}
-	}, [reportOutputQuery.error, reportOutputQuery.isError]);
+	const lastResult =
+		previewRequested && canReadOutput ? reportOutputQuery.data : null;
+	const lastResultView = useMemo(
+		() => (lastResult ? getReportResultView(lastResult) : null),
+		[lastResult],
+	);
 
 	useEffect(() => {
 		const allowedFields = new Set(scopeFields.map((field) => field.key));
@@ -578,12 +539,12 @@ export function ExportsWorkspace() {
 		onSuccess: (task) => {
 			setRunnerError(null);
 			setLastReportTask(task);
-			setLastResult(null);
+			setPreviewRequested(false);
 			setResultActionFeedback(null);
 			void queryClient.invalidateQueries({ queryKey: ["export-runs"] });
 		},
 		onError: (error) => {
-			setLastResult(null);
+			setPreviewRequested(false);
 			setLastReportTask(null);
 			setResultActionFeedback(null);
 			setRunnerError(
@@ -603,33 +564,9 @@ export function ExportsWorkspace() {
 	function loadReportRun(task: TaskResponse) {
 		setRunnerError(null);
 		setResultActionFeedback(null);
-		setLastResult(null);
+		setPreviewRequested(true);
 		setLastReportTask(task);
 		setActiveView("one-off");
-	}
-
-	async function downloadReportRun(task: TaskResponse) {
-		const contentType = task.details?.export?.output_content_type;
-		setReportRunActionId(task.id);
-		setReportRunFeedback(null);
-		try {
-			const result = await fetchReportOutput(task.id, contentType);
-			downloadReportResult(result, `export-${task.id}`, getResultText(result));
-			setReportRunFeedback({
-				tone: "success",
-				message: `Export #${task.id} downloaded.`,
-			});
-		} catch (error) {
-			setReportRunFeedback({
-				tone: "danger",
-				message:
-					error instanceof Error
-						? error.message
-						: "Failed to download export output.",
-			});
-		} finally {
-			setReportRunActionId(null);
-		}
 	}
 
 	function addFilter() {
@@ -723,7 +660,7 @@ export function ExportsWorkspace() {
 
 		setRunnerError(null);
 		setResultActionFeedback(null);
-		setLastResult(null);
+		setPreviewRequested(false);
 		setLastReportTask(null);
 		runReportMutation.mutate({
 			scope,
@@ -823,7 +760,9 @@ export function ExportsWorkspace() {
 					{
 						id: "history",
 						label: "History",
-						hint: `${reportRuns.length} recent`,
+						hint: reportRunsQuery.data
+							? `${reportRuns.length} recent`
+							: undefined,
 					},
 				]}
 			/>
@@ -1584,17 +1523,6 @@ export function ExportsWorkspace() {
 										No recent export runs found.
 									</div>
 								) : null}
-								{reportRunFeedback ? (
-									<div
-										className={
-											reportRunFeedback.tone === "danger"
-												? "error-banner"
-												: "info-banner"
-										}
-									>
-										{reportRunFeedback.message}
-									</div>
-								) : null}
 								{reportRuns.length ? (
 									<div className="workbench-split">
 										<div className="table-wrap">
@@ -1614,10 +1542,9 @@ export function ExportsWorkspace() {
 													{reportRuns.map((task) => {
 														const taskReportDetails =
 															task.details?.export ?? null;
-														const isActionPending =
-															reportRunActionId === task.id;
 														const hasOutput =
-															taskReportDetails?.output_available === true;
+															taskReportDetails?.output_available === true &&
+															!taskReportDetails.output_expired;
 														return (
 															<tr
 																key={task.id}
@@ -1659,34 +1586,36 @@ export function ExportsWorkspace() {
 																					type="button"
 																					className="ghost"
 																					onClick={() => loadReportRun(task)}
-																					disabled={isActionPending}
 																				>
 																					Preview
 																				</button>
 																				<Link
 																					className="link-chip"
-																					href={getExportResultHref(task.id)}
+																					href={getExportResultHref(
+																						task.id,
+																						taskIdentity(task),
+																					)}
 																					target="_blank"
 																					rel="noopener noreferrer"
 																					prefetch={false}
 																				>
 																					Open in new tab
 																				</Link>
-																				<button
-																					type="button"
-																					className="ghost"
-																					onClick={() =>
-																						downloadReportRun(task)
-																					}
-																					disabled={isActionPending}
+																				<a
+																					className="link-chip"
+																					href={artifactDownloadHref(
+																						"exports",
+																						task.id,
+																						taskIdentity(task),
+																					)}
 																				>
 																					Download
-																				</button>
+																				</a>
 																			</>
 																		) : null}
 																		<Link
 																			className="link-chip"
-																			href={`/tasks/${task.id}`}
+																			href={taskHref(task)}
 																		>
 																			Details
 																		</Link>
@@ -1722,10 +1651,7 @@ export function ExportsWorkspace() {
 										>
 											{activeReportTask.status.replaceAll("_", " ")}
 										</span>
-										<span>
-											{activeReportTask.progress.processed_items} /{" "}
-											{activeReportTask.progress.total_items} processed
-										</span>
+										<span>{taskItemCount(activeReportTask)}</span>
 										{reportDetails?.output_content_type ? (
 											<span>{reportDetails.output_content_type}</span>
 										) : null}
@@ -1748,7 +1674,7 @@ export function ExportsWorkspace() {
 									</div>
 								) : null}
 
-								{activeReportTask ? (
+								{activeReportProgress !== undefined ? (
 									<div
 										className="export-progress"
 										role="progressbar"
@@ -1762,6 +1688,7 @@ export function ExportsWorkspace() {
 								) : null}
 
 								{activeReportTask &&
+								!reportTaskQuery.isError &&
 								!isTerminalTaskStatus(activeReportTask.status) ? (
 									<div className="info-banner">
 										Export task is {activeReportTask.status}. This page is
@@ -1799,6 +1726,58 @@ export function ExportsWorkspace() {
 									</div>
 								) : null}
 
+								{reportTaskQuery.isError ? (
+									<p role="alert" className="error-banner">
+										{reportTaskQuery.error.message}
+										<button
+											type="button"
+											className="ghost"
+											onClick={() => void reportTaskQuery.refetch()}
+										>
+											Retry task lookup
+										</button>
+									</p>
+								) : null}
+								{activeReportTask && canReadOutput ? (
+									<div className="action-row">
+										<a
+											className="link-chip"
+											href={artifactDownloadHref(
+												"exports",
+												activeReportTask.id,
+												reportIdentity,
+											)}
+										>
+											Download full result
+										</a>
+										<Link
+											className="link-chip"
+											href={getExportResultHref(
+												activeReportTask.id,
+												reportIdentity,
+											)}
+											target="_blank"
+											rel="noopener noreferrer"
+											prefetch={false}
+										>
+											Open in new tab
+										</Link>
+										{!previewRequested ? (
+											<button
+												type="button"
+												className="ghost"
+												onClick={() => setPreviewRequested(true)}
+											>
+												Preview
+											</button>
+										) : null}
+									</div>
+								) : null}
+								{previewRequested && reportOutputQuery.isError ? (
+									<p role="alert" className="error-banner">
+										{reportOutputQuery.error.message}
+									</p>
+								) : null}
 								{reportOutputQuery.isLoading ? (
 									<div className="muted">Loading stored output...</div>
 								) : null}
@@ -1835,30 +1814,6 @@ export function ExportsWorkspace() {
 											</div>
 
 											<div className="action-row">
-												{activeReportTask ? (
-													<Link
-														className="link-chip"
-														href={getExportResultHref(activeReportTask.id)}
-														target="_blank"
-														rel="noopener noreferrer"
-														prefetch={false}
-													>
-														Open in new tab
-													</Link>
-												) : null}
-												<button
-													type="button"
-													className="ghost"
-													onClick={() =>
-														downloadReportResult(
-															lastResult,
-															`export-${activeReportTask?.id ?? scopeKind}`,
-															lastResultView.fullText,
-														)
-													}
-												>
-													Download full result
-												</button>
 												{lastResult.contentType !== "text/html" ||
 												lastResultView.showInlineHtmlPreview ? (
 													<button

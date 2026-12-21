@@ -1,9 +1,15 @@
+import {
+	expectedTaskIdentity,
+	supportsExpectedTask,
+} from "@/lib/api/task-guard";
+import { EXPECTED_TASK_HEADER } from "@/lib/api/frontend";
 import { sessionCredential } from "@/lib/backend-target";
 import { NextRequest, NextResponse } from "next/server";
 
 import { buildBackendUrl, getSafeBackendPathForLogs } from "@/lib/api/backend";
 import { getProxyRequestBody } from "@/lib/api/proxy-bodies";
 import { copySafeIncomingRequestHeaders } from "@/lib/api/proxy-request-headers";
+import { artifactRoute } from "@/lib/api/artifact-response";
 import { privateProxyResponse } from "@/lib/api/proxy-response";
 import { discardAdminProbeResponse, probeAdminAccess } from "@/lib/auth/admin";
 import { validateBackendSession } from "@/lib/auth/backend-session-validation";
@@ -296,8 +302,12 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 		}
 	}
 
+	const artifact = method === "GET" ? artifactRoute(path) : null;
+	const attachment =
+		artifact !== null && request.nextUrl.searchParams.get("download") === "1";
 	const upstreamHeaders = new Headers();
 	copySafeIncomingRequestHeaders(request.headers, upstreamHeaders);
+	if (artifact) upstreamHeaders.set("accept-encoding", "identity");
 	upstreamHeaders.set("authorization", `Bearer ${session.token}`);
 	upstreamHeaders.set(CORRELATION_ID_HEADER, correlationId);
 
@@ -324,6 +334,50 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 			),
 		);
 		targetUrl.search = request.nextUrl.search;
+		if (attachment) targetUrl.searchParams.delete("download");
+		const expected = expectedTaskIdentity(
+			targetUrl.searchParams,
+			request.headers.get(EXPECTED_TASK_HEADER),
+		);
+		if (expected !== undefined) {
+			const allowed =
+				artifact ||
+				(method === "GET" &&
+					/^\/api\/v1\/(imports\/[1-9]\d*\/results|tasks\/[1-9]\d*\/events)$/.test(
+						path,
+					)) ||
+				(method === "POST" &&
+					/^\/api\/v1\/tasks\/[1-9]\d*\/(cancel|acknowledge)$/.test(path));
+			const reject = (status: number, message: string) =>
+				privateProxyResponse(
+					Response.json({ message }, { status }),
+					correlationId,
+				);
+			if (!expected || !allowed)
+				return reject(400, "Invalid task UUID precondition.");
+			// Older servers silently ignore the header. Check the same backend and
+			// credential before sending any guarded body or reading an artifact.
+			const capabilities = await fetch(
+				new URL("/api/v1/config/lifecycle", targetUrl),
+				{
+					headers: {
+						authorization: `Bearer ${session.token}`,
+						[CORRELATION_ID_HEADER]: correlationId,
+					},
+					cache: "no-store",
+					redirect: "error",
+					signal: request.signal,
+				},
+			);
+			if (!(await supportsExpectedTask(capabilities))) {
+				return reject(
+					412,
+					"The server cannot verify this task UUID. No operation was attempted.",
+				);
+			}
+			targetUrl.searchParams.delete("expected_task_identity");
+			upstreamHeaders.set(EXPECTED_TASK_HEADER, expected);
+		}
 		upstreamResponse =
 			reusableAdminResponse ?? (await fetch(targetUrl, upstreamRequest));
 		emitOperationalEvent(
@@ -366,6 +420,8 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 	}
 
 	const response = privateProxyResponse(upstreamResponse, correlationId, {
+		artifact,
+		attachment,
 		// These reports open object links in new tabs; keep the report itself script-disabled and isolated.
 		schemaRepairReport:
 			/^\/api\/v1\/classes\/[1-9]\d*\/schema\/tasks\/[1-9]\d*\/report\/?$/.test(

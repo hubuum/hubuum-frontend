@@ -1,4 +1,9 @@
 import "server-only";
+import { normalizeTaskIdentity } from "@/lib/task-discovery";
+import type { ReportTaskReference } from "@/lib/template-report-run-store-core";
+import { supportsExpectedTask } from "@/lib/api/task-guard";
+import { EXPECTED_TASK_HEADER } from "@/lib/api/frontend";
+import { taskTimeMs } from "@/lib/task-time";
 
 import type { BackendCredential } from "@/lib/backend-target";
 
@@ -24,7 +29,7 @@ const REPORT_POLL_INTERVAL_MS = 50;
 const REPORT_WAIT_TIMEOUT_MS = 30_000;
 const REPORT_LOCK_TTL_MS = REPORT_WAIT_TIMEOUT_MS + 5_000;
 const MAX_BOOKMARK_QUERY_LENGTH = 16_384;
-const TERMINAL_TASK_STATUSES = new Set<TaskStatus>([
+const TERMINAL_TASK_STATUSES = new Set<TaskStatus | "waiting">([
 	"succeeded",
 	"failed",
 	"partially_succeeded",
@@ -32,13 +37,14 @@ const TERMINAL_TASK_STATUSES = new Set<TaskStatus>([
 ]);
 
 type ReportTaskState = {
+	identity?: string;
 	createdAt: string | null;
 	finishedAt: string | null;
 	id: number;
 	outputAvailable: boolean | null;
 	outputExpired: boolean | null;
 	outputExpiresAt: string | null;
-	status: TaskStatus;
+	status: TaskStatus | "waiting";
 	summary: string | null;
 };
 
@@ -188,6 +194,7 @@ function readTaskState(value: unknown): ReportTaskState | null {
 
 	const candidate = value as {
 		created_at?: unknown;
+		task_identity?: unknown;
 		details?: unknown;
 		finished_at?: unknown;
 		id?: unknown;
@@ -201,6 +208,7 @@ function readTaskState(value: unknown): ReportTaskState | null {
 		typeof candidate.status !== "string" ||
 		![
 			"queued",
+			"waiting",
 			"validating",
 			"running",
 			"succeeded",
@@ -231,6 +239,7 @@ function readTaskState(value: unknown): ReportTaskState | null {
 		finishedAt:
 			typeof candidate.finished_at === "string" ? candidate.finished_at : null,
 		id: candidate.id,
+		identity: normalizeTaskIdentity(candidate.task_identity),
 		outputAvailable:
 			typeof exportDetails?.output_available === "boolean"
 				? exportDetails.output_available
@@ -243,7 +252,7 @@ function readTaskState(value: unknown): ReportTaskState | null {
 			typeof exportDetails?.output_expires_at === "string"
 				? exportDetails.output_expires_at
 				: null,
-		status: candidate.status as TaskStatus,
+		status: candidate.status as ReportTaskState["status"],
 		summary: typeof candidate.summary === "string" ? candidate.summary : null,
 	};
 }
@@ -350,7 +359,7 @@ function taskIsFresh(
 		return false;
 	}
 
-	const timestamp = Date.parse(task.finishedAt ?? task.createdAt ?? "");
+	const timestamp = taskTimeMs(task.finishedAt ?? task.createdAt ?? "");
 	if (Number.isNaN(timestamp)) {
 		return false;
 	}
@@ -365,21 +374,32 @@ async function measureCache<T>(
 }
 
 async function fetchRawOutput({
+	identity,
 	correlationId,
 	runtime,
 	taskId,
 	token,
 }: {
+	identity?: string;
 	correlationId: string;
 	runtime: ReportRuntime;
 	taskId: number;
 	token: BackendCredential;
 }): Promise<Response> {
+	if (identity) {
+		const capabilities = await runtime.backendFetch(
+			"/api/v1/config/lifecycle",
+			{ correlationId, method: "GET", token },
+		);
+		if (!(await supportsExpectedTask(capabilities)))
+			throw new RawReportError("The server cannot verify this task UUID.", 412);
+	}
 	const output = await runtime.timing.measure("output", () =>
 		runtime.backendFetch(`/api/v1/exports/${taskId}/output`, {
 			correlationId,
 			headers: {
 				Accept: "*/*",
+				...(identity ? { [EXPECTED_TASK_HEADER]: identity } : {}),
 			},
 			method: "GET",
 			token,
@@ -392,18 +412,37 @@ async function fetchRawOutput({
 }
 
 async function fetchTask(
-	taskId: number,
+	taskId: ReportTaskReference,
 	correlationId: string,
 	token: BackendCredential,
 	runtime: ReportRuntime,
 ): Promise<ReportTaskState | null> {
+	const path =
+		typeof taskId === "string"
+			? `/api/v1/tasks?task_identity=${encodeURIComponent(taskId)}&limit=1&include_total=false`
+			: `/api/v1/exports/${taskId}`;
 	const response = await runtime.timing.measure("validation", () =>
-		runtime.backendFetch(`/api/v1/exports/${taskId}`, {
+		runtime.backendFetch(path, {
 			correlationId,
 			method: "GET",
 			token,
 		}),
 	);
+	if (typeof taskId === "string") {
+		if (response.status !== 200)
+			throw await responseError(response, "Failed to read report progress.");
+		const page: unknown = await response.json().catch(() => null);
+		const task =
+			Array.isArray(page) && page.length === 1 && page[0]?.kind === "export"
+				? readTaskState(page[0])
+				: null;
+		if (!task || task.identity !== taskId)
+			throw new RawReportError(
+				"The saved export task is unavailable or inaccessible.",
+				404,
+			);
+		return task;
+	}
 	if (response.status === 404 || response.status === 410) {
 		return null;
 	}
@@ -417,6 +456,7 @@ async function waitForTask(
 	runtime: ReportRuntime,
 ): Promise<ReportTaskState> {
 	let current = task;
+	let delay = REPORT_POLL_INTERVAL_MS;
 	while (isActiveTask(current)) {
 		const remaining = runtime.deadline - runtime.now();
 		if (remaining <= 0) {
@@ -425,11 +465,25 @@ async function waitForTask(
 				504,
 			);
 		}
-		await runtime.sleep(Math.min(REPORT_POLL_INTERVAL_MS, remaining));
-		const next = await fetchTask(current.id, correlationId, token, runtime);
+		await runtime.sleep(Math.min(delay, remaining));
+		if (runtime.now() >= runtime.deadline)
+			throw new RawReportError(
+				"The report is still running. Reload the page to try again.",
+				504,
+			);
+		const next = await fetchTask(
+			current.identity ?? current.id,
+			correlationId,
+			token,
+			runtime,
+		);
 		if (!next) {
 			throw new RawReportError("The report task is no longer available.", 404);
 		}
+		delay =
+			next.status === current.status
+				? Math.min(delay * 2, 1000)
+				: REPORT_POLL_INTERVAL_MS;
 		current = next;
 	}
 	return current;
@@ -483,6 +537,7 @@ async function renderTask(
 		correlationId,
 		runtime,
 		taskId: completed.id,
+		identity: completed.identity,
 		token,
 	});
 }
@@ -617,7 +672,7 @@ export async function getBookmarkableTemplateReportStatus({
 			generatedAt: null,
 			outputExpiresAt: task.outputExpiresAt,
 			state: "generating",
-			taskId,
+			taskId: task.id,
 		};
 	}
 	if (task.outputExpired === true) {
@@ -625,7 +680,7 @@ export async function getBookmarkableTemplateReportStatus({
 			generatedAt,
 			outputExpiresAt: task.outputExpiresAt,
 			state: "expired",
-			taskId,
+			taskId: task.id,
 		};
 	}
 	if (isSuccessfulTask(task) && task.outputAvailable === true) {
@@ -633,7 +688,7 @@ export async function getBookmarkableTemplateReportStatus({
 			generatedAt,
 			outputExpiresAt: task.outputExpiresAt,
 			state: "available",
-			taskId,
+			taskId: task.id,
 		};
 	}
 
@@ -641,7 +696,7 @@ export async function getBookmarkableTemplateReportStatus({
 		generatedAt,
 		outputExpiresAt: task.outputExpiresAt,
 		state: "unavailable",
-		taskId,
+		taskId: task.id,
 	};
 }
 
@@ -661,15 +716,11 @@ async function tryCachedReport({
 	includeOutput: boolean;
 	runStore: TemplateReportRunStore;
 	runtime: ReportRuntime;
-	taskId: number;
+	taskId: ReportTaskReference;
 	token: BackendCredential;
 }): Promise<{ response: Response | null } | null> {
 	let task = await fetchTask(taskId, correlationId, token, runtime);
-	if (
-		task?.status === "queued" ||
-		task?.status === "validating" ||
-		task?.status === "running"
-	) {
+	if (task && isActiveTask(task)) {
 		task = await waitForTask(task, correlationId, token, runtime);
 	}
 
@@ -693,14 +744,15 @@ async function tryCachedReport({
 			response: await fetchRawOutput({
 				correlationId,
 				runtime,
-				taskId,
+				taskId: task.id,
+				identity: task.identity,
 				token,
 			}),
 		};
 	} catch (error) {
 		if (
 			error instanceof RawReportError &&
-			(error.status === 404 || error.status === 410)
+			((!task.identity && error.status === 404) || error.status === 410)
 		) {
 			await measureCache(runtime, () =>
 				runStore.deleteTaskId(cacheKey, taskId),
@@ -712,17 +764,20 @@ async function tryCachedReport({
 }
 
 export async function getStoredRawReport({
+	identity,
 	correlationId,
 	taskId,
 	token,
 	dependencies = {},
 }: {
+	identity?: string;
 	correlationId: string;
 	taskId: number;
 	token: BackendCredential;
 	dependencies?: ReportDependencies;
 }): Promise<Response> {
 	return fetchRawOutput({
+		identity,
 		correlationId,
 		runtime: createRuntime(dependencies),
 		taskId,
@@ -834,7 +889,7 @@ async function resolveBookmarkableTemplateReport(
 					runtime,
 				);
 				await measureCache(runtime, () =>
-					runStore.setTaskId(cacheKey, task.id),
+					runStore.setTaskId(cacheKey, task.identity ?? task.id),
 				);
 				const completed = await completeTask(
 					task,
@@ -849,6 +904,7 @@ async function resolveBookmarkableTemplateReport(
 					correlationId,
 					runtime,
 					taskId: completed.id,
+					identity: completed.identity,
 					token,
 				});
 			} finally {

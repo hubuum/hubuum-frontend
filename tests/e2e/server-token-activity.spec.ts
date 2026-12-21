@@ -171,6 +171,8 @@ test("credential activity loads lazily, pages sources and resets when changing t
 				await Promise.all(
 					document
 						.getAnimations()
+						// Cancelled transitions can remain listed with a new, pending finished promise.
+						.filter((animation) => animation.playState !== "idle")
 						.map((animation) => animation.finished.catch(() => undefined)),
 				);
 			});
@@ -560,6 +562,7 @@ test("token overview loads bounded optional activity and preserves unavailable e
 				await Promise.all(
 					document
 						.getAnimations()
+						.filter((animation) => animation.playState !== "idle")
 						.map((animation) => animation.finished.catch(() => undefined)),
 				);
 			});

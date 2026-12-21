@@ -1,4 +1,9 @@
 "use client";
+import { bindOperationIdempotency } from "@/lib/operation-idempotency";
+import { getBrowserBackendRevision } from "@/lib/backend-connection";
+import { useConfirmChoice } from "@/lib/confirm-context";
+import { taskHref } from "@/lib/api/workload";
+import { formatTaskTimestamp, taskTimeMs } from "@/lib/task-time";
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -637,6 +642,38 @@ export function AppShell({
 	const appPathname = pathname;
 	const { showToast } = useToast();
 	const currentUserId = currentPrincipalId;
+	const choose = useConfirmChoice();
+	useLayoutEffect(
+		() =>
+			bindOperationIdempotency(
+				getBrowserBackendRevision(),
+				currentUserId,
+				async (previous) => {
+					if (previous === null) {
+						const choice = await choose({
+							title: "Start a new submission?",
+							description:
+								"The previous key cannot be verified for this account and server. Check your tasks first. Starting new work could duplicate an earlier request.",
+							confirmLabel: "Start new work",
+							tone: "danger",
+						});
+						return choice === "confirm" ? "new" : "cancel";
+					}
+					const choice = await choose({
+						title: "An earlier submission is unresolved",
+						description: `The same request was sent on ${new Date(previous).toLocaleString()}. Check your tasks first. Retry reuses its key but can create new work if the server no longer remembers it. Starting new work replaces the key and may duplicate the request.`,
+						confirmLabel: "Retry with the same key",
+						alternativeLabel: "Start new work",
+					});
+					return choice === "confirm"
+						? "retry"
+						: choice === "alternative"
+							? "new"
+							: "cancel";
+				},
+			),
+		[choose, currentUserId],
+	);
 	const prevMyTasksRef = useRef<TaskRecord[] | null>(null);
 	const taskToastWatchStartedAtRef = useRef(Date.now());
 	const [lastSeenAt, setLastSeenAt] = useState<number | null>(null);
@@ -1294,7 +1331,7 @@ export function AppShell({
 			taskToastWatchStartedAtRef.current,
 		)) {
 			const { message, type } = toastForTransition(task);
-			showToast(message, type, { href: `/tasks/${task.id}` });
+			showToast(message, type, { href: taskHref(task) });
 		}
 
 		prevMyTasksRef.current = data.mine;
@@ -1352,10 +1389,7 @@ export function AppShell({
 				return leftActive - rightActive;
 			}
 
-			return (
-				new Date(right.created_at).getTime() -
-				new Date(left.created_at).getTime()
-			);
+			return taskTimeMs(right.created_at) - taskTimeMs(left.created_at);
 		})
 		.slice(0, 6);
 
@@ -1881,7 +1915,7 @@ export function AppShell({
 													<Link
 														key={task.id}
 														className="task-menu-item"
-														href={`/tasks/${task.id}`}
+														href={taskHref(task)}
 														prefetch={false}
 														onClick={() => setTaskMenuOpen(false)}
 													>
@@ -1895,7 +1929,7 @@ export function AppShell({
 																{task.kind} #{task.id}
 															</strong>
 															<span className="muted">
-																{new Date(task.created_at).toLocaleString()}
+																{formatTaskTimestamp(task.created_at)}
 															</span>
 														</span>
 													</Link>

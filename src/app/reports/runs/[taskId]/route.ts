@@ -1,3 +1,4 @@
+import { expectedTaskIdentity } from "@/lib/api/task-guard";
 import { sessionCredential } from "@/lib/backend-target";
 import { NextRequest } from "next/server";
 
@@ -44,8 +45,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
 			throw new RawReportError("Task ID must be a positive integer.", 404);
 		}
 
+		const identity = expectedTaskIdentity(request.nextUrl.searchParams);
+		if (identity === null) throw new RawReportError("Invalid task UUID.", 400);
 		return finishResponse(
 			await getStoredRawReport({
+				identity,
 				correlationId: auth.correlationId,
 				taskId: parsedTaskId,
 				token: sessionCredential(auth.session),

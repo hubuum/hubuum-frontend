@@ -72,6 +72,96 @@ describe("generic BFF proxy admin gate", () => {
 		mocks.validateBackendSession.mockResolvedValue("valid");
 	});
 
+	const identity = "00000000-0000-4000-8000-000000000123";
+	const header = "X-Hubuum-Expected-Task-Identity";
+
+	it.each(["exports", "backups"])(
+		"guards a native %s download only after affirmative discovery",
+		async (kind) => {
+			const path = `api/v1/${kind}/42/output`;
+			mocks.fetch
+				.mockResolvedValueOnce(
+					Response.json({ task_identity_precondition: "available" }),
+				)
+				.mockResolvedValueOnce(
+					Response.json({ message: "unavailable" }, { status: 404 }),
+				);
+			const response = await GET(
+				request(`${path}?download=1&expected_task_identity=${identity}`),
+				routeContext(path.split("/")),
+			);
+			expect(response.status).toBe(404);
+			expect(mocks.fetch).toHaveBeenCalledTimes(2);
+			const [capabilities, operation] = mocks.fetch.mock.calls;
+			expect(capabilities[0].pathname).toBe("/api/v1/config/lifecycle");
+			expect(capabilities[1].headers.authorization).toBe(
+				"Bearer backend-token",
+			);
+			expect(operation[0].href).toBe(`https://backend.example/${path}`);
+			expect(operation[1].headers.get(header)).toBe(identity);
+			expect(operation[1].headers.get("accept-encoding")).toBe("identity");
+		},
+	);
+
+	it.each([
+		{},
+		{ task_identity_precondition: "disabled" },
+		{ task_identity_precondition: true },
+	])(
+		"never sends a guarded cancellation when support is ambiguous (%j)",
+		async (data) => {
+			const path = "api/v1/tasks/42/cancel";
+			mocks.fetch.mockResolvedValueOnce(Response.json(data));
+			const incoming = new NextRequest(
+				`https://console.example/_hubuum-bff/hubuum/${path}`,
+				{
+					method: "POST",
+					headers: { Origin: "https://console.example", [header]: identity },
+					body: '{"reason":"private reason"}',
+				},
+			);
+			const response = await POST(incoming, routeContext(path.split("/")));
+			expect(response.status).toBe(412);
+			expect(response.headers.get("cache-control")).toContain("no-store");
+			expect(mocks.fetch).toHaveBeenCalledOnce();
+			const [url, init] = mocks.fetch.mock.calls[0];
+			expect(url.pathname).toBe("/api/v1/config/lifecycle");
+			expect(init.body).toBeUndefined();
+		},
+	);
+
+	it.each(["tasks/42/events", "imports/42/results"])(
+		"binds %s to the UUID and keeps page parameters",
+		async (suffix) => {
+			const path = `api/v1/${suffix}`;
+			mocks.fetch
+				.mockResolvedValueOnce(
+					Response.json({ task_identity_precondition: "available" }),
+				)
+				.mockResolvedValueOnce(Response.json([]));
+			const incoming = request(`${path}?limit=5&sort=id.desc`);
+			incoming.headers.set(header, identity);
+			const response = await GET(incoming, routeContext(path.split("/")));
+			expect(response.status).toBe(200);
+			const [url, init] = mocks.fetch.mock.calls[1];
+			expect(url.search).toBe("?limit=5&sort=id.desc");
+			expect(init.headers.get(header)).toBe(identity);
+		},
+	);
+
+	it.each(["", "bad", `${identity}&expected_task_identity=${identity}`])(
+		"rejects malformed or duplicate UUIDs (%s)",
+		async (provided) => {
+			const path = "api/v1/exports/42/output";
+			const response = await GET(
+				request(`${path}?expected_task_identity=${provided}`),
+				routeContext(path.split("/")),
+			);
+			expect(response.status).toBe(400);
+			expect(mocks.fetch).not.toHaveBeenCalled();
+		},
+	);
+
 	it.each([
 		"api/v1/auth/login",
 		"api/v1/auth/refresh",

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import type { TaskResponse } from "../../src/lib/api/generated/models";
@@ -54,6 +55,265 @@ test.describe("task discovery", () => {
 			.fill(process.env.E2E_PASSWORD ?? "");
 		await page.getByRole("button", { name: "Enter workspace" }).click();
 		await page.waitForURL("**/app");
+	});
+
+	test("a native backup download preserves the advertised bytes", async ({
+		page,
+	}) => {
+		test.skip(
+			process.env.E2E_QUERY_USAGE_LIVE !== "1",
+			"Creates a backup on the disposable stack.",
+		);
+		await page.goto("/admin/backups");
+		const submitted = page.waitForResponse(
+			(response) =>
+				response.url().endsWith(prefix + "/backups") &&
+				response.request().method() === "POST",
+		);
+		await page
+			.getByRole("button", { name: "Create backup", exact: true })
+			.click();
+		const response = await submitted;
+		expect(response.status()).toBe(202);
+		const { id } = (await response.json()) as TaskResponse;
+		const card = page
+			.getByRole("article")
+			.filter({ has: page.getByText("Backup #" + id, { exact: true }) });
+		const link = card.getByRole("link", { name: "Download JSON" });
+		await expect(link).toBeVisible({ timeout: 30000 });
+		const expected = await card.locator("strong[title]").getAttribute("title");
+		expect(expected).toMatch(/^[a-f0-9]{64}$/);
+		const download = page.waitForEvent("download");
+		await link.click();
+		const file = await download;
+		expect(file.suggestedFilename()).toBe("hubuum-backup-" + id + ".json");
+		const hash = createHash("sha256");
+		for await (const chunk of await file.createReadStream()) hash.update(chunk);
+		expect(await file.failure()).toBeNull();
+		expect(hash.digest("hex")).toEqual(expected);
+		await file.delete();
+	});
+
+	test("a saved UUID opens the restored task and pages its history and receipts only on demand", async ({
+		page,
+	}) => {
+		const identity = "00000000-0000-4000-8000-000000000001";
+		const restored = {
+			...task({ kind: "import", status: "succeeded" }),
+			task_identity: identity,
+		};
+		const requests: string[] = [];
+		await page.route(`**${prefix}/tasks?*`, (route) => {
+			const query = new URL(route.request().url()).searchParams;
+			if (query.get("task_identity") !== identity)
+				return route.fulfill({ json: [] });
+			requests.push("lookup");
+			expect(query.get("limit")).toBe("1");
+			return route.fulfill({ json: [restored] });
+		});
+		for (const endpoint of ["tasks/700", "imports/700"]) {
+			await page.route(`**${prefix}/${endpoint}`, (route) => {
+				requests.push("redundant");
+				return route.fulfill({ json: restored });
+			});
+		}
+		for (const endpoint of ["tasks/700/events", "imports/700/results"]) {
+			await page.route(`**${prefix}/${endpoint}?*`, (route) => {
+				const query = new URL(route.request().url()).searchParams;
+				const cursor = query.get("cursor");
+				requests.push(endpoint + (cursor ?? ""));
+				expect(query.get("sort")).toBe("id.desc");
+				expect(query.get("include_total")).toBe("false");
+				expect(
+					route.request().headers()["x-hubuum-expected-task-identity"],
+				).toBe(identity);
+				return route.fulfill({
+					headers: cursor ? {} : { "x-next-cursor": "older" },
+					json: [
+						{
+							id: cursor ? 1 : 2,
+							task_id: 700,
+							event_type: "progress",
+							created_at: timestamp,
+							message: cursor ? "Older event" : "Recent event",
+							item_ref: cursor ? "Older receipt" : "Recent receipt",
+							entity_kind: "objects",
+							action: "create",
+							outcome: "succeeded",
+						},
+					],
+				});
+			});
+		}
+		await page.goto(`/tasks/${identity}`);
+		await expect(page.getByText("Recent event")).toBeVisible();
+		await expect(page.getByText("Recent receipt")).toBeVisible();
+		expect(requests.sort()).toEqual([
+			"imports/700/results",
+			"lookup",
+			"tasks/700/events",
+		]);
+		await page
+			.getByRole("article")
+			.filter({ hasText: "Lifecycle events" })
+			.getByRole("button", { name: "Next page" })
+			.click();
+		await expect(page.getByText("Older event")).toBeVisible();
+		await expect(page.getByText("Recent receipt")).toBeVisible();
+		await page
+			.getByRole("article")
+			.filter({ hasText: "Import results" })
+			.getByRole("button", { name: "Next page" })
+			.click();
+		await expect(page.getByText("Older receipt")).toBeVisible();
+		await expect(page.getByText("Older event")).toBeVisible();
+		expect(requests).toHaveLength(5);
+	});
+
+	test("a one-off export offers a download before any preview read", async ({
+		page,
+	}) => {
+		const identity = "00000000-0000-4000-8000-000000000001";
+		const result = {
+			...task({ status: "succeeded" }),
+			task_identity: identity,
+			details: {
+				export: {
+					output_url: "/api/v1/exports/700/output",
+					output_available: true,
+					output_expired: false,
+					truncated: true,
+					warning_count: 2,
+					output_content_type: "text/csv",
+				},
+			},
+		};
+		let reads = 0;
+		await page.route(`**${prefix}/exports`, (route) =>
+			route.fulfill({ status: 202, json: result }),
+		);
+		await page.route(`**${prefix}/exports/700/output`, (route) => {
+			reads++;
+			expect(route.request().headers()["x-hubuum-expected-task-identity"]).toBe(
+				identity,
+			);
+			return route.fulfill({ status: 404, json: {} });
+		});
+		await page.goto("/exports?view=one-off");
+		await page.getByRole("button", { name: "Run export", exact: true }).click();
+		await expect(page.getByText("2 warning(s)", { exact: true })).toBeVisible();
+		await expect(
+			page.getByText("Truncated by backend", { exact: true }),
+		).toBeVisible();
+		const download = page.getByRole("link", { name: "Download full result" });
+		await expect(download).toHaveAttribute(
+			"href",
+			`${prefix}/exports/700/output?download=1&expected_task_identity=${identity}`,
+		);
+		expect(reads).toBe(0);
+		await page.getByRole("button", { name: "Preview", exact: true }).click();
+		await expect(
+			page
+				.getByRole("alert")
+				.filter({ hasText: "unavailable or inaccessible" }),
+		).toBeVisible();
+		await expect(download).toBeVisible();
+		expect(reads).toBe(1);
+	});
+
+	test("unresolved backup submissions require a deliberate retry or replacement key", async ({
+		page,
+	}) => {
+		const keys: string[] = [];
+		await page.route(`**${prefix}/backups`, (route) => {
+			keys.push(route.request().headers()["idempotency-key"]);
+			return route.fulfill({
+				status: 503,
+				json: { message: "Submission outcome unavailable." },
+			});
+		});
+		await page.goto("/admin/backups");
+		const submit = page.getByRole("button", {
+			name: "Create backup",
+			exact: true,
+		});
+		await submit.click();
+		await expect(
+			page.getByText("Submission outcome unavailable."),
+		).toBeVisible();
+		await page.reload();
+		await submit.click();
+		await page.getByRole("button", { name: "Cancel", exact: true }).click();
+		expect(keys).toHaveLength(1);
+		await submit.click();
+		await page.getByRole("button", { name: "Retry with the same key" }).click();
+		await expect.poll(() => keys.length).toBe(2);
+		expect(keys[1]).toBe(keys[0]);
+		await submit.click();
+		await page.getByRole("button", { name: "Start new work" }).click();
+		await expect.poll(() => keys.length).toBe(3);
+		expect(keys[2]).not.toBe(keys[0]);
+	});
+
+	test("waiting work keeps its stable lookup across a reload", async ({
+		page,
+	}) => {
+		const identity = "00000000-0000-4000-8000-000000000001";
+		const waiting = {
+			...task(),
+			kind: "archive_query",
+			status: "waiting",
+			acknowledged: false,
+			archive_result: { state: "unknown" },
+			task_identity: identity,
+			progress: {
+				...task().progress,
+				total_items: 0,
+				processed_items: 8,
+				observation: {
+					phase: "waiting",
+					wait_reason: "awaiting_resume",
+					wait_operation: "archive_retrieval",
+					updated_at: timestamp,
+				},
+			},
+		};
+		await page.route(`**${prefix}/config/lifecycle`, (route) =>
+			route.fulfill({ json: { task_discovery: "available" } }),
+		);
+		await page.route(`**${prefix}/tasks?*`, (route) =>
+			route.fulfill({ json: [waiting] }),
+		);
+		await openTask(page, () => waiting as TaskResponse);
+		await page.reload();
+		await expect(page.getByText(/Waiting for archived data/)).toBeVisible();
+		await expect(page.getByText("8 items · total unknown")).toBeVisible();
+		await expect(page.getByText("Availability unknown")).toBeVisible();
+		const link = page.getByRole("link", { name: "Find task by UUID" });
+		await link.focus();
+		await link.press("Enter");
+		await expect(page).toHaveURL(new RegExp(`task_identity=${identity}`));
+		await expect(page.getByLabel("Task UUID")).toHaveValue(identity);
+	});
+
+	test("a bookmarked UUID search explains unavailable discovery and can be cleared", async ({
+		page,
+	}) => {
+		const identity = "00000000-0000-4000-8000-000000000001";
+		const requests: string[] = [];
+		await page.route(`**${prefix}/config/lifecycle`, (route) =>
+			route.fulfill({ status: 403, json: {} }),
+		);
+		await page.route(`**${prefix}/tasks?*`, (route) => {
+			requests.push(route.request().url());
+			return route.fulfill({ json: [] });
+		});
+		await page.goto(`/tasks?scope=all&task_identity=${identity}`);
+		const form = page.getByRole("form", { name: "Task search" });
+		await expect(form.getByRole("alert")).toContainText("unauthorized");
+		await form.getByRole("button", { name: "Clear task filters" }).click();
+		await expect(page.getByText("No tasks match these filters.")).toBeVisible();
+		expect(requests.some((url) => url.includes("task_identity"))).toBe(false);
 	});
 
 	test("Home keeps task activity without listing or requesting failed tasks separately", async ({
@@ -139,9 +399,7 @@ test.describe("task discovery", () => {
 		await form
 			.getByLabel("Export truncated", { exact: true })
 			.selectOption("false");
-		await form
-			.getByLabel("Output state (exports and backups)")
-			.selectOption("expired");
+		await form.getByLabel("Output state").selectOption("expired");
 		await form.getByRole("button", { name: "Apply task filters" }).click();
 		await expect
 			.poll(() =>

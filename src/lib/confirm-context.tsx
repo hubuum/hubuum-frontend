@@ -21,12 +21,16 @@ type ConfirmOptions = {
 	restoreFocusFallbackRef?: RefObject<HTMLElement | null>;
 };
 
-type PendingConfirm = ConfirmOptions & {
-	resolve: (confirmed: boolean) => void;
+type Choice = "confirm" | "alternative" | "cancel";
+type ChoiceOptions = ConfirmOptions & { alternativeLabel?: string };
+
+type PendingConfirm = ChoiceOptions & {
+	resolve: (choice: Choice) => void;
 };
 
 type ConfirmContextValue = {
 	confirm: (options: ConfirmOptions) => Promise<boolean>;
+	choose: (options: ChoiceOptions) => Promise<Choice>;
 };
 
 const ConfirmContext = createContext<ConfirmContextValue | null>(null);
@@ -34,31 +38,49 @@ const ConfirmContext = createContext<ConfirmContextValue | null>(null);
 export function ConfirmProvider({ children }: { children: ReactNode }) {
 	const overlayRef = useRef<HTMLDivElement | null>(null);
 	const dialogRef = useRef<HTMLElement | null>(null);
+	const confirmedFocusRef = useRef<HTMLElement | null>(null);
 	const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(
 		null,
 	);
 
-	const confirm = useCallback((options: ConfirmOptions) => {
-		return new Promise<boolean>((resolve) => {
-			setPendingConfirm({
-				...options,
-				resolve,
-			});
-		});
-	}, []);
-
+	const present = useCallback(
+		(options: ChoiceOptions, resolve: PendingConfirm["resolve"]) => {
+			confirmedFocusRef.current = null;
+			setPendingConfirm({ ...options, resolve });
+		},
+		[],
+	);
+	const choose = useCallback(
+		(options: ChoiceOptions) =>
+			new Promise<Choice>((resolve) => present(options, resolve)),
+		[present],
+	);
+	const confirm = useCallback(
+		(options: ConfirmOptions) =>
+			new Promise<boolean>((resolve) =>
+				present(options, (choice) => resolve(choice === "confirm")),
+			),
+		[present],
+	);
 	const close = useCallback(
-		(confirmed: boolean) => {
+		(choice: Choice) => {
 			if (!pendingConfirm) {
 				return;
 			}
-			pendingConfirm.resolve(confirmed);
+			// A confirmed action can disable or delete its trigger after the
+			// dialog closes. Use the stable target even if the trigger is still
+			// enabled on the next frame. Cancel returns to the original trigger.
+			if (choice === "confirm") {
+				confirmedFocusRef.current =
+					pendingConfirm.restoreFocusFallbackRef?.current ?? null;
+			}
+			pendingConfirm.resolve(choice);
 			setPendingConfirm(null);
 		},
 		[pendingConfirm],
 	);
 
-	const closeDialog = useCallback(() => close(false), [close]);
+	const closeDialog = useCallback(() => close("cancel"), [close]);
 	useDialogAccessibility({
 		open: pendingConfirm !== null,
 		onClose: closeDialog,
@@ -66,17 +88,18 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 		overlayRef,
 		initialFocusSelector: "[data-dialog-initial-focus]",
 		restoreFocusFallbackRef: pendingConfirm?.restoreFocusFallbackRef,
+		restoreFocusTargetRef: confirmedFocusRef,
 	});
 
 	return (
-		<ConfirmContext.Provider value={{ confirm }}>
+		<ConfirmContext.Provider value={{ confirm, choose }}>
 			{children}
 			{pendingConfirm ? (
 				<div className="modal-overlay" ref={overlayRef}>
 					<button
 						type="button"
 						className="modal-backdrop"
-						onClick={() => close(false)}
+						onClick={() => close("cancel")}
 						aria-label="Cancel confirmation"
 					/>
 					<section
@@ -105,15 +128,24 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 								<button
 									type="button"
 									className="ghost"
-									onClick={() => close(false)}
+									onClick={() => close("cancel")}
 									data-dialog-initial-focus
 								>
 									{pendingConfirm.cancelLabel ?? "Cancel"}
 								</button>
+								{pendingConfirm.alternativeLabel ? (
+									<button
+										type="button"
+										className="danger"
+										onClick={() => close("alternative")}
+									>
+										{pendingConfirm.alternativeLabel}
+									</button>
+								) : null}
 								<button
 									type="button"
 									className={pendingConfirm.tone === "danger" ? "danger" : ""}
-									onClick={() => close(true)}
+									onClick={() => close("confirm")}
 								>
 									{pendingConfirm.confirmLabel ?? "Confirm"}
 								</button>
@@ -132,4 +164,11 @@ export function useConfirm() {
 		throw new Error("useConfirm must be used within ConfirmProvider");
 	}
 	return context.confirm;
+}
+
+export function useConfirmChoice() {
+	const context = useContext(ConfirmContext);
+	if (!context)
+		throw new Error("useConfirmChoice must be used within ConfirmProvider");
+	return context.choose;
 }

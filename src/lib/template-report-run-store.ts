@@ -1,4 +1,6 @@
 import "server-only";
+import { normalizeTaskIdentity } from "@/lib/task-discovery";
+import type { ReportTaskReference } from "@/lib/template-report-run-store-core";
 
 import { getServerEnv } from "@/lib/env";
 import type { TemplateReportRunStore } from "@/lib/template-report-run-store-core";
@@ -30,8 +32,10 @@ class ValkeyTemplateReportRunStore implements TemplateReportRunStore {
 		return `${this.taskKey(key)}:lock`;
 	}
 
-	async getTaskId(key: string): Promise<number | null> {
+	async getTaskId(key: string): Promise<ReportTaskReference | null> {
 		const raw = await getValkeyClient().get(this.taskKey(key));
+		const identity = normalizeTaskIdentity(raw);
+		if (identity) return identity;
 		if (!raw || !/^[1-9]\d*$/.test(raw)) {
 			return null;
 		}
@@ -40,7 +44,7 @@ class ValkeyTemplateReportRunStore implements TemplateReportRunStore {
 		return Number.isSafeInteger(parsed) ? parsed : null;
 	}
 
-	async setTaskId(key: string, taskId: number): Promise<void> {
+	async setTaskId(key: string, taskId: ReportTaskReference): Promise<void> {
 		await getValkeyClient().set(
 			this.taskKey(key),
 			String(taskId),
@@ -49,7 +53,10 @@ class ValkeyTemplateReportRunStore implements TemplateReportRunStore {
 		);
 	}
 
-	async deleteTaskId(key: string, expectedTaskId: number): Promise<void> {
+	async deleteTaskId(
+		key: string,
+		expectedTaskId: ReportTaskReference,
+	): Promise<void> {
 		await getValkeyClient().eval(
 			DELETE_IF_MATCHES_SCRIPT,
 			1,

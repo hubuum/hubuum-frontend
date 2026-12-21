@@ -1,4 +1,5 @@
 "use client";
+import { artifactDownloadHref } from "@/lib/api/frontend";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
@@ -45,10 +46,12 @@ import {
 } from "@/lib/api/reporting";
 import { fetchClassObjectDirectory } from "@/lib/api/resource-directory";
 import {
+	createTaskPollInterval,
 	getTaskProgressPercent as getTaskProgress,
 	getTaskStatusTone,
 	isTerminalTaskStatus,
 } from "@/lib/api/tasking";
+import { taskIdentity, taskItemCount } from "@/lib/api/workload";
 import {
 	buildCollectionHierarchy,
 	formatCollectionOption,
@@ -126,7 +129,7 @@ type SaveIntent = "save" | "test";
 type ExportTemplateEditorProps = {
 	duplicateTemplateId?: number;
 	templateId?: number;
-	initialTestTaskId?: number;
+	initialTestTaskId?: number | string;
 };
 
 type SaveRequest = {
@@ -384,7 +387,7 @@ export function ExportTemplateEditor({
 	const [testObjectError, setTestObjectError] = useState<string | null>(null);
 	const [groupingExampleField, setGroupingExampleField] =
 		useState("data.environment");
-	const [testTaskId, setTestTaskId] = useState<number | null>(
+	const [testTaskId, setTestTaskId] = useState<number | string | null>(
 		initialTestTaskId ?? null,
 	);
 	const [insertRequest, setInsertRequest] = useState<{
@@ -419,19 +422,28 @@ export function ExportTemplateEditor({
 		enabled: sourceTemplateId != null,
 	});
 	const effectiveTemplateId = editorState.templateId ?? templateId ?? null;
+	const pollTest = useMemo(() => createTaskPollInterval(), []);
 	const testTaskQuery = useQuery({
 		queryKey: ["export-template-test-task", testTaskId],
 		queryFn: () => fetchReportTask(testTaskId ?? 0),
 		enabled: testTaskId != null,
-		refetchInterval: (query) =>
-			isTerminalTaskStatus(query.state.data?.status) ? false : 1500,
+		refetchInterval: (query) => pollTest(query.state),
+		retry: false,
 	});
 	const testTask = testTaskQuery.data ?? null;
 	const testDetails = testTask?.details?.export ?? null;
 	const testOutputQuery = useQuery({
-		queryKey: ["export-template-test-output", testTaskId],
+		queryKey: [
+			"export-template-test-output",
+			testTaskId,
+			testTask && taskIdentity(testTask),
+		],
 		queryFn: () =>
-			fetchReportOutput(testTaskId ?? 0, testDetails?.output_content_type),
+			fetchReportOutput(
+				testTask?.id ?? 0,
+				testDetails?.output_content_type,
+				testTask ? taskIdentity(testTask) : undefined,
+			),
 		enabled:
 			testTask != null &&
 			isTerminalTaskStatus(testTask.status) &&
@@ -755,10 +767,11 @@ export function ExportTemplateEditor({
 			]);
 
 			if (testTask) {
-				setTestTaskId(testTask.id);
+				const reference = taskIdentity(testTask) ?? testTask.id;
+				setTestTaskId(reference);
 				setActiveTab("appearance");
 				setEditorError(null);
-				router.replace(`/exports/templates/${template.id}?test=${testTask.id}`);
+				router.replace(`/exports/templates/${template.id}?test=${reference}`);
 				return;
 			}
 
@@ -1557,20 +1570,19 @@ export function ExportTemplateEditor({
 						) : null}
 						{testTask && !isTerminalTaskStatus(testTask.status) ? (
 							<>
-								<div
-									className="export-progress"
-									role="progressbar"
-									aria-label="Template test progress"
-									aria-valuemin={0}
-									aria-valuemax={100}
-									aria-valuenow={testProgress}
-								>
-									<span style={{ width: `${testProgress}%` }} />
-								</div>
-								<div className="muted">
-									{testTask.progress.processed_items} of{" "}
-									{testTask.progress.total_items} items processed
-								</div>
+								{testProgress !== undefined ? (
+									<div
+										className="export-progress"
+										role="progressbar"
+										aria-label="Template test progress"
+										aria-valuemin={0}
+										aria-valuemax={100}
+										aria-valuenow={testProgress}
+									>
+										<span style={{ width: `${testProgress}%` }} />
+									</div>
+								) : null}
+								<div className="muted">{taskItemCount(testTask)}</div>
 							</>
 						) : null}
 						{testTask &&
@@ -1579,6 +1591,20 @@ export function ExportTemplateEditor({
 							<div className="error-banner">
 								{testTask.summary || "The test run did not produce output."}
 							</div>
+						) : null}
+						{testTask &&
+						testDetails?.output_available &&
+						!testDetails.output_expired ? (
+							<a
+								className="link-chip"
+								href={artifactDownloadHref(
+									"exports",
+									testTask.id,
+									taskIdentity(testTask),
+								)}
+							>
+								Download full result
+							</a>
 						) : null}
 						{testOutputQuery.isLoading ? (
 							<div className="muted">Loading rendered output…</div>
@@ -1625,10 +1651,13 @@ export function ExportTemplateEditor({
 										</span>
 										{testResult.truncated ? <span>Truncated</span> : null}
 									</div>
-									{testTaskId ? (
+									{testTask ? (
 										<Link
 											className="link-chip"
-											href={getExportResultHref(testTaskId)}
+											href={getExportResultHref(
+												testTask.id,
+												taskIdentity(testTask),
+											)}
 											target="_blank"
 											rel="noopener noreferrer"
 											prefetch={false}

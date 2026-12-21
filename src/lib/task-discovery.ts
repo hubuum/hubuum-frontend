@@ -3,7 +3,18 @@ import type { GetApiV1TasksParams } from "@/lib/api/generated/models";
 export type TaskFilters = Omit<
 	GetApiV1TasksParams,
 	"cursor" | "limit" | "sort" | "include_total"
->;
+> & { task_identity?: string };
+
+// Hubuum logical identities require a versioned RFC UUID with the RFC variant.
+export function normalizeTaskIdentity(value: unknown): string | undefined {
+	return typeof value === "string" &&
+		/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(
+			value,
+		)
+		? value.toLowerCase()
+		: undefined;
+}
+
 type Field = {
 	key: keyof TaskFilters;
 	label: string;
@@ -30,6 +41,8 @@ export const taskFilterGroups: readonly {
 					"remote_call",
 					"schema_validation",
 					"schema_profiling",
+					"archive_query",
+					"history_expiry",
 				],
 			},
 			{
@@ -40,6 +53,7 @@ export const taskFilterGroups: readonly {
 					"queued",
 					"validating",
 					"running",
+					"waiting",
 					"succeeded",
 					"failed",
 					"partially_succeeded",
@@ -63,6 +77,7 @@ export const taskFilterGroups: readonly {
 				label: "Submitter ID (administrators)",
 				type: "number",
 			},
+			{ key: "task_identity", label: "Task UUID", type: "text" },
 			{ key: "trace_id", label: "Trace ID", type: "text" },
 		],
 	},
@@ -140,7 +155,7 @@ export const taskFilterGroups: readonly {
 			{ key: "export_truncated", label: "Export truncated", type: "boolean" },
 			{
 				key: "output_state",
-				label: "Output state (exports and backups)",
+				label: "Output state",
 				type: "select",
 				options: ["available", "expired", "not_produced", "unknown"],
 			},
@@ -261,6 +276,10 @@ export function parseTaskFilters(params: URLSearchParams): {
 					`${field.label} needs an RFC 3339 timestamp with a timezone, such as 2026-09-22T12:00:00Z.`,
 				);
 			} else filters[field.key] = raw;
+		} else if (field.key === "task_identity") {
+			const identity = normalizeTaskIdentity(raw);
+			if (!identity) errors.push("Enter a valid task UUID.");
+			else filters[field.key] = identity;
 		} else {
 			if (!/^[a-f0-9]{32}$/i.test(raw) || /^0+$/.test(raw))
 				errors.push("Trace ID must be 32 hexadecimal digits and nonzero.");

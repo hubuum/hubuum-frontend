@@ -1,8 +1,5 @@
 import { normalizeIdempotencyKey } from "@/lib/idempotency-key";
 
-export const OPERATION_IDEMPOTENCY_RETENTION_MS = 30 * 60 * 1000;
-export const MAX_OPERATION_IDEMPOTENCY_ENTRIES = 64;
-
 const STORAGE_KEY = "hubuum.operation-idempotency.v1";
 const textEncoder = new TextEncoder();
 
@@ -19,7 +16,10 @@ type OperationIdempotencyManagerOptions = {
 	hash?: (value: string) => Promise<string>;
 	now?: () => number;
 	randomUUID?: () => string;
-	retentionMs?: number;
+	owner?: { backendRevision: string; principalId: number };
+	decide?: (
+		previousAttempt: number | null,
+	) => Promise<"retry" | "new" | "cancel">;
 	storage?: StorageLike | null | (() => StorageLike | null);
 };
 
@@ -137,41 +137,25 @@ function browserSessionStorage(): StorageLike | null {
 }
 
 function parseState(raw: string | null): StoredState {
-	if (!raw) {
-		return {};
+	if (raw === null) return {};
+	const parsed: unknown = JSON.parse(raw);
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+		throw new Error("Invalid saved submission keys.");
 	}
-
-	try {
-		const parsed = JSON.parse(raw) as unknown;
-		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-			return {};
+	const state: StoredState = Object.create(null);
+	for (const [fingerprint, entry] of Object.entries(parsed)) {
+		if (
+			!entry ||
+			typeof entry !== "object" ||
+			!Number.isFinite(entry.createdAt) ||
+			typeof entry.key !== "string" ||
+			!normalizeIdempotencyKey(entry.key)
+		) {
+			throw new Error("Invalid saved submission key.");
 		}
-
-		const state: StoredState = Object.create(null);
-		for (const [fingerprint, candidate] of Object.entries(parsed)) {
-			if (
-				candidate &&
-				typeof candidate === "object" &&
-				!Array.isArray(candidate)
-			) {
-				const entry = candidate as Partial<StoredEntry>;
-				if (
-					typeof entry.createdAt === "number" &&
-					Number.isFinite(entry.createdAt) &&
-					typeof entry.key === "string" &&
-					normalizeIdempotencyKey(entry.key)
-				) {
-					state[fingerprint] = {
-						createdAt: entry.createdAt,
-						key: entry.key,
-					};
-				}
-			}
-		}
-		return state;
-	} catch {
-		return {};
+		state[fingerprint] = { createdAt: entry.createdAt, key: entry.key };
 	}
+	return state;
 }
 
 function operationKeyPrefix(scope: string): string {
@@ -189,8 +173,9 @@ export function createOperationIdempotencyManager(
 	const hash = options.hash ?? sha256;
 	const now = options.now ?? Date.now;
 	const randomUUID = options.randomUUID ?? defaultRandomUUID;
-	const retentionMs =
-		options.retentionMs ?? OPERATION_IDEMPOTENCY_RETENTION_MS;
+	const storageKey = options.owner
+		? `hubuum.operation-idempotency.v2:${options.owner.backendRevision}:${options.owner.principalId}`
+		: STORAGE_KEY;
 	let memoryState: StoredState = {};
 	let storageUnavailable = false;
 
@@ -207,14 +192,6 @@ export function createOperationIdempotencyManager(
 		return browserSessionStorage();
 	}
 
-	function pruneState(state: StoredState, timestamp: number): StoredState {
-		const validEntries = Object.entries(state)
-			.filter(([, entry]) => timestamp - entry.createdAt < retentionMs)
-			.sort((left, right) => right[1].createdAt - left[1].createdAt)
-			.slice(0, MAX_OPERATION_IDEMPOTENCY_ENTRIES);
-		return Object.fromEntries(validEntries);
-	}
-
 	function loadState(): StoredState {
 		const storage = resolveStorage();
 		let state = memoryState;
@@ -222,25 +199,25 @@ export function createOperationIdempotencyManager(
 			try {
 				state = {
 					...state,
-					...parseState(storage.getItem(STORAGE_KEY)),
+					...parseState(storage.getItem(storageKey)),
 				};
 			} catch {
 				storageUnavailable = true;
 				// Fall back to the process-local state when storage is unavailable.
 			}
 		}
-		memoryState = pruneState(state, now());
+		memoryState = state;
 		return { ...memoryState };
 	}
 
 	function saveState(state: StoredState): void {
-		memoryState = pruneState(state, now());
+		memoryState = state;
 		const storage = resolveStorage();
 		if (!storage) {
 			return;
 		}
 		try {
-			storage.setItem(STORAGE_KEY, JSON.stringify(memoryState));
+			storage.setItem(storageKey, JSON.stringify(memoryState));
 		} catch {
 			storageUnavailable = true;
 			// The in-memory state still protects retries in this page process.
@@ -260,26 +237,45 @@ export function createOperationIdempotencyManager(
 		const fingerprint = await hash(
 			`${normalizedScope}\n${canonicalizeOperationPayload(payload)}`,
 		);
-		const state = loadState();
-		const existing = state[fingerprint];
-		const key =
-			existing?.key ??
-			normalizeIdempotencyKey(requestedKey) ??
-			normalizeIdempotencyKey(
-				`hubuum-${operationKeyPrefix(normalizedScope)}-${randomUUID()}`,
-			);
-		if (!key) {
-			throw new Error("Could not create an idempotency key.");
-		}
-
-		if (!existing) {
-			if (Object.keys(state).length >= MAX_OPERATION_IDEMPOTENCY_ENTRIES) {
-				const oldestFingerprint = Object.entries(state).reduce(
-					(oldest, candidate) =>
-						candidate[1].createdAt < oldest[1].createdAt ? candidate : oldest,
-				)[0];
-				delete state[oldestFingerprint];
+		let state = loadState();
+		const previous = state[fingerprint];
+		// Local time and cache pressure say nothing about server receipt
+		// retirement. Keep unresolved keys until success or explicit replacement.
+		let uncertain = false;
+		if (!previous && options.decide) {
+			const storage = resolveStorage();
+			try {
+				// An older, unscoped key cannot be safely attributed to this account.
+				uncertain =
+					!storage ||
+					(storageKey !== STORAGE_KEY &&
+						!!parseState(storage.getItem(STORAGE_KEY))[fingerprint]);
+			} catch {
+				uncertain = true;
 			}
+		}
+		let retry = !!previous;
+		if ((previous || uncertain) && options.decide) {
+			const choice = await options.decide(previous?.createdAt ?? null);
+			if (choice === "cancel" || (choice === "retry" && !previous))
+				throw new Error("Submission cancelled. No request was sent.");
+			state = loadState();
+			if (state[fingerprint]?.key !== previous?.key)
+				throw new Error(
+					"The previous submission changed. Check your tasks before continuing.",
+				);
+			retry = choice === "retry";
+		}
+		const requested = normalizeIdempotencyKey(requestedKey);
+		const key = retry
+			? previous.key
+			: ((requested !== previous?.key ? requested : undefined) ??
+				normalizeIdempotencyKey(
+					`hubuum-${operationKeyPrefix(normalizedScope)}-${randomUUID()}`,
+				));
+		if (!key) throw new Error("Could not create an idempotency key.");
+
+		if (!retry) {
 			state[fingerprint] = { createdAt: now(), key };
 			saveState(state);
 		}
@@ -308,22 +304,44 @@ let browserOperationIdempotencyManager: ReturnType<
 	typeof createOperationIdempotencyManager
 > | null = null;
 
-function getOperationIdempotencyManager() {
-	if (typeof window === "undefined") {
-		return createOperationIdempotencyManager({ storage: null });
-	}
-	browserOperationIdempotencyManager ??= createOperationIdempotencyManager();
-	return browserOperationIdempotencyManager;
+export function bindOperationIdempotency(
+	backendRevision: string | undefined,
+	principalId: number | null,
+	decide: NonNullable<OperationIdempotencyManagerOptions["decide"]>,
+) {
+	const manager = createOperationIdempotencyManager({
+		...(backendRevision && principalId !== null
+			? { owner: { backendRevision, principalId } }
+			: { storage: null }),
+		decide,
+	});
+	browserOperationIdempotencyManager = manager;
+	return () => {
+		if (browserOperationIdempotencyManager === manager)
+			browserOperationIdempotencyManager = null;
+	};
 }
 
-export function acquireOperationIdempotencyKey(
+export async function acquireOperationIdempotencyKey(
 	scope: string,
 	payload: unknown,
 	requestedKey?: string | null,
 ): Promise<OperationIdempotencyLease> {
-	return getOperationIdempotencyManager().acquire(
-		scope,
-		payload,
-		requestedKey,
-	);
+	if (typeof window === "undefined")
+		return createOperationIdempotencyManager({ storage: null }).acquire(
+			scope,
+			payload,
+			requestedKey,
+		);
+	const manager = browserOperationIdempotencyManager;
+	if (!manager)
+		throw new Error(
+			"Reload the workspace to verify your account before submitting.",
+		);
+	const lease = await manager.acquire(scope, payload, requestedKey);
+	if (manager !== browserOperationIdempotencyManager)
+		throw new Error(
+			"The account or server changed. Check your tasks before continuing.",
+		);
+	return lease;
 }

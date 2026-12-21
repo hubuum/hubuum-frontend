@@ -1,6 +1,9 @@
 const SAFE_UPSTREAM_RESPONSE_HEADERS = [
 	"cache-control",
 	"content-disposition",
+	"content-digest",
+	"retry-after",
+	"x-request-id",
 	"digest",
 	"etag",
 	"x-hubuum-backup-sha256",

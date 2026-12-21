@@ -1,4 +1,5 @@
 "use client";
+import { formatTaskTimestamp as formatTimestamp } from "@/lib/task-time";
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -6,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
 import { useWorkbenchView } from "@/lib/use-workbench";
 import { WorkflowDesk } from "@/components/workbench-panel";
+import { fetchLifecycleCapabilities, taskHref } from "@/lib/api/workload";
 import { useTaskInspector } from "@/components/task-inspector";
 import { TableExportMenu } from "@/components/table-export-menu";
 import {
@@ -19,6 +21,7 @@ import { TablePagination } from "@/components/table-pagination";
 import { TaskSearchFilters } from "@/components/task-search-filters";
 import {
 	defaultTaskSort,
+	normalizeTaskIdentity,
 	parseTaskFilters,
 	taskSortError,
 } from "@/lib/task-discovery";
@@ -29,21 +32,6 @@ function parsePositiveInteger(value: string): number | null {
 	return /^\d+$/.test(value) && Number.isSafeInteger(parsed) && parsed > 0
 		? parsed
 		: null;
-}
-
-function formatTimestamp(value: string | null | undefined): string {
-	if (!value) {
-		return "n/a";
-	}
-
-	try {
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: "medium",
-			timeStyle: "short",
-		}).format(new Date(value));
-	} catch {
-		return value;
-	}
 }
 
 function getTaskLabel(task: Pick<TaskRecord, "kind">): string {
@@ -77,9 +65,29 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 	if (sortError) errors.push(sortError);
 	if (scope === "mine" && filters.submitted_by != null)
 		errors.push("Select All visible tasks to filter by a submitter ID.");
+	const capabilities = useQuery({
+		queryKey: ["lifecycle-capabilities", currentUserId],
+		queryFn: ({ signal }) => fetchLifecycleCapabilities(signal),
+		retry: false,
+	});
+	const discovery = capabilities.data?.task_discovery;
+	const extended = Boolean(
+		filters.task_identity ||
+			filters.status?.includes("waiting") ||
+			filters.kind
+				?.split(",")
+				.some((k) => k === "archive_query" || k === "history_expiry"),
+	);
+	if (extended && discovery !== "available" && !capabilities.isPending) {
+		errors.push(
+			`Extended task discovery is ${discovery ?? "unavailable"}. Remove the UUID, waiting status or lifecycle kind to search ordinary tasks.`,
+		);
+	}
 	const pagination = useCursorPagination({ defaultLimit: 50 });
 	const canSearch =
-		!errors.length && (scope === "all" || currentUserId != null);
+		(!extended || discovery === "available") &&
+		!errors.length &&
+		(scope === "all" || currentUserId != null);
 	const filterKey = new URLSearchParams(params);
 	filterKey.delete("cursor");
 	const { view, save } = useWorkbenchView();
@@ -172,7 +180,9 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 
 	function handleLoadTask(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		const parsed = parsePositiveInteger(taskLookupInput);
+		const parsed =
+			normalizeTaskIdentity(taskLookupInput.trim()) ??
+			parsePositiveInteger(taskLookupInput);
 		if (!parsed) {
 			return;
 		}
@@ -199,12 +209,11 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 				</button>
 				<form className="action-row" onSubmit={handleLoadTask}>
 					<input
-						type="number"
-						min={1}
+						type="text"
 						value={taskLookupInput}
 						onChange={(event) => setTaskLookupInput(event.target.value)}
-						placeholder="Task ID"
-						aria-label="Task ID"
+						placeholder="Task ID or UUID"
+						aria-label="Task ID or UUID"
 					/>
 					<button type="submit" className="ghost">
 						Open task
@@ -212,6 +221,7 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 				</form>
 			</header>
 			<TaskSearchFilters
+				extended={discovery === "available" || extended}
 				key={filterKey.toString()}
 				search={search}
 				limit={pagination.limit}
@@ -358,7 +368,7 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 									>
 										<td>
 											{inspector.trigger(task, `task #${task.id}`)}
-											<Link className="row-link" href={`/tasks/${task.id}`}>
+											<Link className="row-link" href={taskHref(task)}>
 												#{task.id}
 											</Link>
 										</td>

@@ -1,7 +1,7 @@
+import { submissionError } from "@/lib/api/workload";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import {
 	getApiV1BackupsByTaskId,
-	getGetApiV1BackupsByTaskIdOutputUrl,
 	getApiV1RestoresByRestoreIdStatus,
 	postApiV1Backups,
 	postApiV1Restores,
@@ -22,12 +22,6 @@ export function isTerminalRestoreStatus(
 	return status === "succeeded" || status === "failed" || status === "expired";
 }
 
-export type BackupDownload = {
-	blob: Blob;
-	filename: string;
-	sha256: string | null;
-};
-
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -47,17 +41,6 @@ export function parseBackupDocument(value: string): BackupDocument {
 	return parsed as unknown as BackupDocument;
 }
 
-export function backupFilenameFromHeader(
-	contentDisposition: string | null,
-	taskId: number,
-): string {
-	const match = contentDisposition?.match(/filename="?([^";]+)"?/i);
-	const candidate = match?.[1]?.trim().split(/[\\/]/).at(-1);
-	return candidate?.endsWith(".json")
-		? candidate
-		: `hubuum-backup-${taskId}.json`;
-}
-
 export async function createBackupTask(
 	includeHistory: boolean,
 ): Promise<TaskResponse> {
@@ -69,7 +52,7 @@ export async function createBackupTask(
 	});
 	if (response.status !== 202) {
 		throw new Error(
-			getApiErrorMessage(response.data, "Failed to create system backup."),
+			submissionError(response, "Failed to create system backup."),
 		);
 	}
 	idempotency.complete();
@@ -86,29 +69,6 @@ export async function fetchBackupTask(taskId: number): Promise<TaskResponse> {
 		);
 	}
 	return response.data;
-}
-
-export async function downloadBackupDocument(
-	taskId: number,
-): Promise<BackupDownload> {
-	const response = await fetch(getGetApiV1BackupsByTaskIdOutputUrl(taskId), {
-		credentials: "include",
-	});
-	if (!response.ok) {
-		const payload = await response.json().catch(() => null);
-		throw new Error(
-			getApiErrorMessage(payload, "Failed to download backup document."),
-		);
-	}
-
-	return {
-		blob: await response.blob(),
-		filename: backupFilenameFromHeader(
-			response.headers.get("content-disposition"),
-			taskId,
-		),
-		sha256: response.headers.get("x-hubuum-backup-sha256"),
-	};
 }
 
 export async function stageRestoreDocument(
@@ -165,9 +125,7 @@ export async function confirmRestore(
 		{ credentials: "include" },
 	);
 	if (response.status !== 202) {
-		throw new Error(
-			getApiErrorMessage(response.data, "System restore failed."),
-		);
+		throw new Error(submissionError(response, "System restore failed."));
 	}
 	return response.data;
 }

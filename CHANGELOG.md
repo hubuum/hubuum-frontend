@@ -6,6 +6,20 @@ The project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Find a task by UUID when the server supports it. Task details show waiting
+  activity, unknown totals and archive result expiry. Cancel waiting work with
+  a status check. Submission errors explain work limits, recovery, expired task
+  receipts and older requests the server cannot verify.
+- Download exports and backups through the browser download manager. The
+  server-side proxy checks the original byte count and SHA-256 when advertised.
+- Open saved task UUIDs directly and guard task actions after restores. Browse
+  older events and import results on demand. Download a one-off export before
+  previewing it, and choose whether to retry an unresolved request or start
+  new work. Older task timestamps without an offset now display as UTC
+  converted to local time.
+
 ## [0.0.27] - 2026-12-18
 
 ### Security

@@ -23,6 +23,7 @@ type DialogAccessibilityOptions = {
 	overlayRef: RefObject<HTMLElement | null>;
 	initialFocusSelector?: string;
 	restoreFocusFallbackRef?: RefObject<HTMLElement | null>;
+	restoreFocusTargetRef?: RefObject<HTMLElement | null>;
 };
 
 function setOutsideContentInert(overlay: HTMLElement): Array<{
@@ -53,6 +54,7 @@ export function useDialogAccessibility({
 	overlayRef,
 	initialFocusSelector,
 	restoreFocusFallbackRef,
+	restoreFocusTargetRef,
 }: DialogAccessibilityOptions): void {
 	const previousFocusRef = useRef<HTMLElement | null>(null);
 	const onCloseRef = useRef(onClose);
@@ -144,7 +146,8 @@ export function useDialogAccessibility({
 			if (stackIndex >= 0) dialogStack.splice(stackIndex, 1);
 			openDialogCount = Math.max(0, openDialogCount - 1);
 			if (openDialogCount === 0) document.body.classList.remove("modal-open");
-			const previousFocus = previousFocusRef.current;
+			const previousFocus =
+				restoreFocusTargetRef?.current ?? previousFocusRef.current;
 			window.requestAnimationFrame(() => {
 				// Respect focus moved elsewhere, but restore it from a hidden panel
 				// that stays mounted, such as mobile navigation.
@@ -171,5 +174,6 @@ export function useDialogAccessibility({
 		open,
 		overlayRef,
 		restoreFocusFallbackRef,
+		restoreFocusTargetRef,
 	]);
 }
