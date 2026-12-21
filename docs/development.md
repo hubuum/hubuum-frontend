@@ -13,6 +13,13 @@ This workflow does not require `dev:deps` or edits to `.env.local`.
 
 ## First-time setup
 
+The published image uses Node.js 24 LTS. If you run the frontend on Node.js 26,
+upgrade to 26.15.1 or later and restart all Node.js processes before serving
+requests. Earlier 26.x releases are affected by
+[CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
+The frontend checks the Node.js version at startup against `package.json` and
+refuses unsupported runtimes, including Node.js 25 and prereleases.
+
 Install the latest Node.js 24 LTS release (currently 24.24.0) and Docker Compose
 or Podman with a Compose provider,
 then install the project dependencies:
@@ -174,7 +181,7 @@ its own Valkey project and disables recordings containing the test setup key.
 
 Public sign-in pixel comparisons run separately in CI so a visual change
 does not hide the functional results. Both CI and sign-in baseline updates use
-the same digest-pinned Playwright 1.66.0 Noble `linux/amd64` image, bundled
+the same digest-pinned Playwright 1.66.1 Noble `linux/amd64` image, bundled
 Chromium, and the fixed `v0.0.0+visual` display version. To refresh intentional
 baselines locally, run the container with Docker (Apple-silicon hosts use
 emulation).
@@ -346,7 +353,7 @@ npm run gen:api
 ```
 
 Generated output goes to `src/lib/api/generated`.
-The generator runs via `npx orval@8.53.0`, so network access is required when generating.
+The generator runs via `npx orval@8.54.0`, so network access is required when generating.
 
 ## Documentation-only CI
 

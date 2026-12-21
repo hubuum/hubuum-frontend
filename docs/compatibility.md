@@ -6,6 +6,7 @@ should pin both components to explicit versions.
 | Frontend | Supported Hubuum Server | CI contract target |
 | --- | --- | --- |
 | `main` (unreleased) | `v0.0.25` | `ghcr.io/hubuum/hubuum-server:v0.0.25` |
+| `v0.0.27` | `v0.0.25` | `ghcr.io/hubuum/hubuum-server:v0.0.25` |
 | `v0.0.26` | `v0.0.25` | `ghcr.io/hubuum/hubuum-server:v0.0.25` |
 | `v0.0.25` | `v0.0.22` | `ghcr.io/hubuum/hubuum-server:v0.0.22` |
 | `v0.0.24` | `v0.0.21` | `ghcr.io/hubuum/hubuum-server:v0.0.21` |
@@ -34,7 +35,7 @@ should pin both components to explicit versions.
 | `v0.0.1` | `v0.0.1` | `ghcr.io/hubuum/hubuum-server:v0.0.1` |
 
 Required checks use the immutable image for the selected compatibility target.
-For Frontend v0.0.26 and `main`, it is
+For Frontend v0.0.26, v0.0.27 and `main`, it is
 `ghcr.io/hubuum/hubuum-server:v0.0.25@sha256:914bb2feb7b3dbcb29d611b65e42c0f56e5b9a576b1f05ffe63c6d8d185d7888`.
 
 For released Frontend v0.0.25, it is
@@ -66,7 +67,7 @@ LDAPS, real Keycloak ID-token/UserInfo and synthetic OAuth. The
 [sanitized qualification ledger](assets/authentication-qualification.json)
 records the source, compiled server, fixture and report hashes and exact checks.
 
-Frontend v0.0.26 targets Server v0.0.25, whose published contract includes
+Frontend v0.0.27 targets Server v0.0.25, whose published contract includes
 browser sign-in and approvals, security candidates and recovery, OIDC ML-DSA
 signatures, and opt-in delegated Keycloak access. The released Frontend v0.0.25
 target remains v0.0.22; this change does not rewrite its compatibility history.
@@ -124,7 +125,7 @@ examples. Hydration is included in the declared Server v0.0.20 baseline.
 
 ## Released contract
 
-Frontend v0.0.26 bundles the 291-operation, 485-schema OpenAPI contract
+Frontend v0.0.27 bundles the 291-operation, 485-schema OpenAPI contract
 from Server v0.0.25. Administrator runtime forms discover field types, labels,
 help, units, limits, and enum explanations from the server. Partial edits carry
 the loaded revision, preserve unedited fields, and never retry a conflict
@@ -151,7 +152,7 @@ for completed local checks and the remaining publication gates.
 
 ## Before upgrading
 
-Upgrade to Server v0.0.25 before Frontend v0.0.26. Stop API and worker
+Upgrade to Server v0.0.25 before Frontend v0.0.26 or v0.0.27. Stop API and worker
 replicas, back up the database and private configuration, and keep the
 deployment encryption key. Apply the offline migrations and reconcile grants
 before restarting matching binaries. Begin new interactions after the upgrade.
