@@ -92,7 +92,11 @@ export function taskArchiveResult(task: TaskResponse) {
 	).data;
 }
 
-export function taskIdentity(task: TaskResponse) {
+export function taskHref(task: Pick<TaskResponse, "id">) {
+	return `/tasks/${taskIdentity(task) ?? task.id}`;
+}
+
+export function taskIdentity(task: Pick<TaskResponse, "id">) {
 	return normalizeTaskIdentity(
 		"task_identity" in task ? task.task_identity : null,
 	);

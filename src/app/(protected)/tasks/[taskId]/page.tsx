@@ -1,3 +1,4 @@
+import { normalizeTaskIdentity } from "@/lib/task-discovery";
 import { TaskDetail } from "@/components/task-detail";
 import { requireServerSession } from "@/lib/auth/guards";
 import { parseRouteId } from "@/lib/number-input";
@@ -12,15 +13,17 @@ export default async function TaskPage({ params }: TaskPageProps) {
 	await requireServerSession();
 
 	const resolvedParams = await params;
-	const taskId = parseRouteId(resolvedParams.taskId);
+	const taskId =
+		normalizeTaskIdentity(resolvedParams.taskId) ??
+		parseRouteId(resolvedParams.taskId);
 
 	if (taskId === null) {
 		return (
 			<div className="card error-banner">
-				Task ID must be a positive integer.
+				Task ID must be a positive integer or a valid UUID.
 			</div>
 		);
 	}
 
-	return <TaskDetail taskId={taskId} />;
+	return <TaskDetail key={taskId} reference={taskId} />;
 }

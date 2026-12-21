@@ -1,3 +1,6 @@
+import { withExpectedTask } from "@/lib/api/frontend";
+import { formatTaskTimestamp as formatExportTimestamp } from "@/lib/task-time";
+export { formatExportTimestamp };
 import type {
 	ReportExecutionResult,
 	ReportTemplate,
@@ -107,24 +110,6 @@ export function formatExportBytes(byteCount: number): string {
 	}
 
 	return `${(byteCount / (1024 * 1024)).toFixed(2)} MiB`;
-}
-
-export function formatExportTimestamp(
-	value: string | null | undefined,
-	fallback = "n/a",
-): string {
-	if (!value) {
-		return fallback;
-	}
-
-	try {
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: "medium",
-			timeStyle: "short",
-		}).format(new Date(value));
-	} catch {
-		return value;
-	}
 }
 
 function formatSavedQueryField(value: string): string {
@@ -372,8 +357,8 @@ export function getReportResultText(result: ReportExecutionResult): string {
 	return result.json ? JSON.stringify(result.json, null, 2) : "";
 }
 
-export function getExportResultHref(taskId: number): string {
-	return `/reports/runs/${taskId}`;
+export function getExportResultHref(taskId: number, identity?: string): string {
+	return withExpectedTask(`/reports/runs/${taskId}`, identity);
 }
 
 export type BookmarkableReportOverrides = {

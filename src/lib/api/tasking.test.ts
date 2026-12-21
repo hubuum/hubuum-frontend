@@ -1,7 +1,13 @@
+import { taskTimestamp, taskTimeMs } from "@/lib/task-time";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
 	cancelTask,
+	createTaskPollInterval,
+	fetchTask,
+	fetchImportResults,
+	fetchTaskEvents,
+	type TaskRecord,
 	fetchTasks,
 	formatTaskElapsedTime,
 	getImportUnattemptedCount,
@@ -91,6 +97,20 @@ describe("task cancellation", () => {
 			);
 		},
 	);
+	it("binds a cancellation to the selected UUID", async () => {
+		const identity = "00000000-0000-4000-8000-000000000123";
+		const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+			Response.json({ id: 7, status: "cancelled", task_identity: identity }),
+		);
+		vi.stubGlobal("fetch", fetch);
+		await cancelTask(7, {}, identity);
+		expect(
+			new Headers(fetch.mock.calls[0][1]?.headers).get(
+				"X-Hubuum-Expected-Task-Identity",
+			),
+		).toBe(identity);
+	});
+
 	it("sends an empty object for unconditional cancellation without a reason", async () => {
 		const fetch = vi.fn(async () => new Response('{"status":"succeeded"}'));
 		vi.stubGlobal("fetch", fetch);
@@ -254,5 +274,123 @@ describe("task presentation helpers", () => {
 				Date.parse("2026-07-27T08:00:00Z"),
 			),
 		).toBe("n/a");
+	});
+});
+
+describe("task record reads", () => {
+	const identity = "00000000-0000-4000-8000-000000000123";
+
+	it("resumes from one exact UUID result without a redundant numeric read", async () => {
+		const task = { id: 19, status: "succeeded", task_identity: identity };
+		const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+			Response.json([task]),
+		);
+		vi.stubGlobal("fetch", fetch);
+		await expect(fetchTask(identity)).resolves.toEqual(task);
+		expect(fetch).toHaveBeenCalledOnce();
+		const url = new URL(
+			String(fetch.mock.calls[0][0]),
+			"https://frontend.example",
+		);
+		expect(Object.fromEntries(url.searchParams)).toMatchObject({
+			task_identity: identity,
+			limit: "1",
+			include_total: "false",
+		});
+	});
+
+	it.each(
+		[
+			[],
+			[{ id: 7 }],
+			[{ id: 7, task_identity: "00000000-0000-4000-8000-000000000124" }],
+		].map((tasks) => ({ tasks })),
+	)("rejects missing or mismatched UUIDs ($tasks)", async ({ tasks }) => {
+		vi.stubGlobal("fetch", async () => Response.json(tasks));
+		await expect(fetchTask(identity)).rejects.toThrow(
+			/unavailable or inaccessible/,
+		);
+	});
+
+	it.each([fetchTaskEvents, fetchImportResults])(
+		"reads one descending page and preserves the cursor and UUID",
+		async (load) => {
+			const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+				Response.json([{ id: 19 }], { headers: { "x-next-cursor": "older" } }),
+			);
+			vi.stubGlobal("fetch", fetch);
+			await expect(
+				load(19, { limit: 5, cursor: "page two" }, identity),
+			).resolves.toEqual({ items: [{ id: 19 }], nextCursor: "older" });
+			expect(fetch).toHaveBeenCalledOnce();
+			const [path, init] = fetch.mock.calls[0];
+			expect(
+				Object.fromEntries(
+					new URL(String(path), "https://frontend.example").searchParams,
+				),
+			).toEqual({
+				include_total: "false",
+				limit: "5",
+				sort: "id.desc",
+				cursor: "page two",
+			});
+			expect(
+				new Headers(init?.headers).get("X-Hubuum-Expected-Task-Identity"),
+			).toBe(identity);
+		},
+	);
+
+	it("backs off unchanged observations without treating lease renewals as progress", () => {
+		const interval = createTaskPollInterval(() => 1);
+		const task = {
+			id: 1,
+			status: "running",
+			progress: {
+				processed_items: 0,
+				total_items: 3,
+				failed_items: 0,
+				success_items: 0,
+				observation: {
+					phase: "processing",
+					updated_at: "2026-12-03T09:00:00Z",
+				},
+			},
+		} as unknown as TaskRecord;
+		const observe = (dataUpdateCount: number) =>
+			interval({ data: task, dataUpdateCount, status: "success" });
+		expect(observe(1)).toBe(2000);
+		expect(observe(1)).toBe(2000);
+		Object.assign(task.progress, {
+			observation: { phase: "processing", updated_at: "2026-12-03T09:00:05Z" },
+		});
+		expect(observe(2)).toBe(4000);
+		expect(observe(3)).toBe(8000);
+		expect(observe(4)).toBe(10000);
+		task.progress.processed_items++;
+		expect(observe(5)).toBe(2000);
+		expect(observe(6)).toBe(4000);
+		task.cancel_requested_at = "2026-12-03T09:00:06Z";
+		expect(observe(7)).toBe(2000);
+		task.status = "cancelled";
+		expect(observe(8)).toBe(false);
+	});
+
+	it("normalizes legacy UTC deadlines while preserving explicit offsets", () => {
+		const legacy = "2026-12-03T09:00:00.123456";
+		expect(taskTimestamp(legacy)).toBe(`${legacy}Z`);
+		expect(taskTimestamp(`${legacy}+01:00`)).toBe(`${legacy}+01:00`);
+		expect(taskTimeMs(legacy)).toBe(
+			Date.parse("2026-12-03T10:00:00.123+01:00"),
+		);
+		expect(
+			formatTaskElapsedTime(
+				{
+					started_at: legacy,
+					finished_at: "2026-12-03T10:00:03.123+01:00",
+					status: "succeeded",
+				},
+				0,
+			),
+		).toBe("3 s");
 	});
 });

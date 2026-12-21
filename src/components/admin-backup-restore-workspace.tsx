@@ -1,4 +1,6 @@
 "use client";
+import { taskHref, taskIdentity } from "@/lib/api/workload";
+import { formatTaskTimestamp as formatDate } from "@/lib/task-time";
 
 import { artifactDownloadHref } from "@/lib/api/frontend";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,17 +30,6 @@ type StagedRestore = {
 	capability: string;
 	stage: RestoreStageResponse;
 };
-
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-	dateStyle: "medium",
-	timeStyle: "short",
-});
-
-function formatDate(value: string | null | undefined): string {
-	if (!value) return "n/a";
-	const timestamp = Date.parse(value);
-	return Number.isNaN(timestamp) ? value : dateFormatter.format(timestamp);
-}
 
 function formatBytes(value: number | null | undefined): string {
 	if (typeof value !== "number" || !Number.isFinite(value)) return "n/a";
@@ -102,7 +93,7 @@ function BackupTaskRow({ task }: { task: TaskResponse }) {
 				{details?.output_available && !details.output_expired ? (
 					<a
 						className="link-chip"
-						href={artifactDownloadHref("backups", task.id)}
+						href={artifactDownloadHref("backups", task.id, taskIdentity(task))}
 					>
 						Download JSON
 					</a>
@@ -113,7 +104,7 @@ function BackupTaskRow({ task }: { task: TaskResponse }) {
 							: "Download unavailable"}
 					</span>
 				)}
-				<Link className="link-chip" href={`/tasks/${task.id}`}>
+				<Link className="link-chip" href={taskHref(task)}>
 					Task details
 				</Link>
 			</div>

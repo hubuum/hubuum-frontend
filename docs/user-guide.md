@@ -800,13 +800,20 @@ without these endpoints show an unavailable message.
 
 ## Following a task and saving its output
 
-Open **Tasks** to inspect accepted work. Save the task link before leaving.
+Open **Tasks** to inspect accepted work. Enter a numeric ID or task UUID in
+**Open task**. Save the task link before leaving. When the server returns a
+UUID, the link uses it to find the same task after a restore changes its
+numeric ID. Older numeric links cannot provide that guarantee.
 Reloading the link resumes observation. Only explicit cancellation asks the
 server to stop work. A waiting task can be queued for a worker or awaiting
 archived data. An unknown total still shows the number of processed items.
 Check the result expiry separately from the execution deadline. Use **Find
 task by UUID** when the server supports stable task discovery. Select
 **Clear task filters** if a saved search requires unavailable capabilities.
+Task history and import results show the newest entries first. Use **Next
+page** to load older entries. Table exports include only the visible page.
+The first page refreshes while work is active. Status checks slow down when
+nothing changes and stop after completion. Older pages stay put while you read.
 When you cancel a waiting task, the server checks that it is still waiting.
 If it has resumed, review the refreshed task before deciding whether to stop it.
 
@@ -815,13 +822,20 @@ the displayed reference when contacting an administrator. Keep the same form
 values for a protected retry. Check the original task first after a lost
 response or a browser restart. If the server recognizes an older request but
 cannot verify it, review the original task before submitting again. A reserved
-key or recognized expired receipt does not create another task. The browser's
-saved retry keys are temporary. If a request exceeds the task work budget,
+key or recognized expired receipt does not create another task.
+
+In this browser tab, the frontend keeps unresolved keys for the current server
+and account. Choose **Retry with the same key** to resend the same request.
+The server can start new work if its receipt has already expired. **Start new
+work** replaces the key and could duplicate the original operation. Cancel
+and inspect Tasks if you are unsure. Closing the tab, clearing browser storage
+or using another device can lose the key. If a request exceeds the task work budget,
 reduce its scope or ask an administrator to review the policy.
 
-Use **Download** in export history or **Download JSON** on an available backup
-to save the original output without opening a preview. Previews can still load
-data into memory. The browser download manager reports local completion.
+Choose **Download full result** on a completed one-off export, **Download**
+in export history or **Download JSON** on an available backup to save the
+original output without opening a preview. **Preview** reads up to 1 MiB of
+output into memory and displays up to 64 KiB of formatted text. The browser download manager reports local completion.
 If the transfer fails, discard partial files, check availability and start a
 fresh download before expiry. There is no resume or range support. For a
 backup, compare the saved file's SHA-256 with the value in the backup card.

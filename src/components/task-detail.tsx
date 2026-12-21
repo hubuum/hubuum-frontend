@@ -1,8 +1,11 @@
 "use client";
+import { TablePagination } from "@/components/table-pagination";
+import { useCursorPagination } from "@/lib/use-cursor-pagination";
+import { formatTaskTimestamp as formatTimestamp } from "@/lib/task-time";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { WorkbenchDivider } from "@/components/workbench-divider";
 import { TableExportMenu } from "@/components/table-export-menu";
 import {
@@ -17,7 +20,7 @@ import { getApiV1IamUsersByUserId } from "@/lib/api/generated/client";
 import { formatEventActor, formatEventInitiator } from "@/lib/event-provenance";
 import { taskOutputHref } from "@/lib/task-metadata";
 import {
-	fetchImportProjection,
+	createTaskPollInterval,
 	fetchImportResults,
 	fetchTask,
 	fetchTaskEvents,
@@ -47,23 +50,8 @@ async function fetchTaskSubmitter(
 }
 
 type TaskDetailProps = {
-	taskId: number;
+	reference: number | string;
 };
-
-function formatTimestamp(value: string | null | undefined): string {
-	if (!value) {
-		return "n/a";
-	}
-
-	try {
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: "medium",
-			timeStyle: "short",
-		}).format(new Date(value));
-	} catch {
-		return value;
-	}
-}
 
 function getTaskHeading(task: TaskRecord | null, taskId: number): string {
 	if (!task) {
@@ -89,56 +77,97 @@ function getTaskHeading(task: TaskRecord | null, taskId: number): string {
 	return `${task.kind[0].toUpperCase()}${task.kind.slice(1)} task #${task.id}`;
 }
 
-export function TaskDetail({ taskId }: TaskDetailProps) {
-	const queryClient = useQueryClient();
+function TaskPages({
+	page,
+	next,
+	count,
+	busy,
+}: {
+	page: ReturnType<typeof useCursorPagination>;
+	next?: string | null;
+	count: number;
+	busy: boolean;
+}) {
+	return (
+		<TablePagination
+			hasNextPage={Boolean(next)}
+			hasPrevPage={page.hasPrevPage}
+			canGoFirst={Boolean(page.cursor)}
+			onNextPage={() => {
+				if (next) page.goToNextPage(next);
+			}}
+			onPrevPage={() => page.goToPrevPage()}
+			onFirstPage={page.goToFirstPage}
+			currentCount={count}
+			busy={busy}
+		/>
+	);
+}
+
+export function TaskDetail({ reference }: TaskDetailProps) {
+	const poll = useMemo(() => createTaskPollInterval(), []);
 	const taskQuery = useQuery({
-		queryKey: ["task", taskId],
-		queryFn: () => fetchTask(taskId),
-		refetchInterval: (query) =>
-			isTerminalTaskStatus(query.state.data?.status) ? false : 2000,
+		queryKey: ["task", reference],
+		queryFn: () => fetchTask(reference),
+		refetchInterval: (query) => poll(query.state),
+		retry: false,
+		staleTime: 0,
 	});
-
-	const importProjectionQuery = useQuery({
-		queryKey: ["import-task", taskId],
-		queryFn: () => fetchImportProjection(taskId),
-		enabled: taskQuery.data?.kind === "import",
-		refetchInterval: () =>
-			isTerminalTaskStatus(taskQuery.data?.status) ? false : 2000,
+	const taskId = taskQuery.data?.id;
+	const identity = taskQuery.data && taskIdentity(taskQuery.data);
+	const terminal = isTerminalTaskStatus(taskQuery.data?.status);
+	const eventsPage = useCursorPagination({
+		cursorKey: "events",
+		defaultLimit: 50,
 	});
-
+	const resultsPage = useCursorPagination({
+		cursorKey: "results",
+		defaultLimit: 50,
+	});
+	// Separate terminal pages force a final read even if the latest live
+	// page is still cached. Older pages are fetched only on navigation.
 	const eventsQuery = useQuery({
-		queryKey: ["task-events", taskId],
-		queryFn: () => fetchTaskEvents(taskId),
+		queryKey: [
+			"task-events",
+			taskId,
+			identity,
+			eventsPage.cursor,
+			eventsPage.limit,
+			terminal,
+		],
+		queryFn: () => fetchTaskEvents(taskId as number, eventsPage, identity),
 		enabled: taskQuery.isSuccess,
-		refetchInterval: () =>
-			isTerminalTaskStatus(taskQuery.data?.status) ? false : 2500,
+		refetchInterval: (query) =>
+			terminal || eventsPage.cursor || query.state.status === "error"
+				? false
+				: 5000,
+		staleTime: terminal ? 30000 : 0,
+		retry: false,
 	});
-
 	const resultsQuery = useQuery({
-		queryKey: ["import-results", taskId],
-		queryFn: () => fetchImportResults(taskId),
-		enabled: taskQuery.data?.kind === "import",
-		refetchInterval: () =>
-			isTerminalTaskStatus(taskQuery.data?.status) ? false : 2500,
+		queryKey: [
+			"import-results",
+			taskId,
+			identity,
+			resultsPage.cursor,
+			resultsPage.limit,
+			terminal,
+		],
+		queryFn: () => fetchImportResults(taskId as number, resultsPage, identity),
+		enabled: taskQuery.isSuccess && taskQuery.data.kind === "import",
+		refetchInterval: (query) =>
+			terminal || resultsPage.cursor || query.state.status === "error"
+				? false
+				: 5000,
+		staleTime: terminal ? 30000 : 0,
+		retry: false,
 	});
-	const submittedByUserId =
-		importProjectionQuery.data?.submitted_by ??
-		taskQuery.data?.submitted_by ??
-		null;
+	const submittedByUserId = taskQuery.data?.submitted_by;
 	const submitterQuery = useQuery({
 		queryKey: ["task-submitter", submittedByUserId],
 		queryFn: () => fetchTaskSubmitter(submittedByUserId as number),
 		enabled: submittedByUserId != null,
 	});
-
-	const status = taskQuery.data?.status;
-	useEffect(() => {
-		if (!isTerminalTaskStatus(status)) return;
-		// Polling stops at completion; fetch the final receipts and cleanup event once.
-		for (const key of ["task-events", "import-results", "import-task"]) {
-			void queryClient.invalidateQueries({ queryKey: [key, taskId] });
-		}
-	}, [queryClient, status, taskId]);
 
 	useEffect(() => {
 		const task = taskQuery.data;
@@ -164,6 +193,13 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 				{taskQuery.error instanceof Error
 					? taskQuery.error.message
 					: "Unknown error"}
+				<button
+					type="button"
+					className="ghost"
+					onClick={() => void taskQuery.refetch()}
+				>
+					Retry task lookup
+				</button>
 			</div>
 		);
 	}
@@ -172,10 +208,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 	const taskTone = getTaskStatusTone(activeTask?.status);
 	const isImportTask = activeTask?.kind === "import";
 	const exportDetails = activeTask?.details?.export ?? null;
-	const elapsedTimeAsOf = Math.max(
-		taskQuery.dataUpdatedAt,
-		importProjectionQuery.dataUpdatedAt,
-	);
+	const elapsedTimeAsOf = taskQuery.dataUpdatedAt;
 	const backHref =
 		activeTask?.kind === "export"
 			? "/exports"
@@ -195,8 +228,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 
 	const activity = taskActivity(activeTask);
 	const archiveResult = taskArchiveResult(activeTask);
-	const identity = taskIdentity(activeTask);
-	const taskEvents = eventsQuery.data ?? [];
+	const taskEvents = eventsQuery.data?.items ?? [];
 	const taskEventsExportView = {
 		id: `task-${taskId}-lifecycle-events`,
 		fileName: `task-${taskId}-lifecycle-events`,
@@ -233,7 +265,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 		],
 		rows: taskEvents,
 	};
-	const importResults = resultsQuery.data ?? [];
+	const importResults = resultsQuery.data?.items ?? [];
 	const importResultsExportView = {
 		id: `task-${taskId}-import-results`,
 		fileName: `task-${taskId}-import-results`,
@@ -291,7 +323,7 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 	return (
 		<section className="stack task-record-page">
 			<header className="detail-identity">
-				<h2>{getTaskHeading(activeTask, taskId)}</h2>
+				<h2>{getTaskHeading(activeTask, activeTask.id)}</h2>
 				<p className="muted">
 					Follow progress, inspect lifecycle events, and review import-specific
 					outcomes when available.
@@ -531,14 +563,6 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 					</p>
 				) : null}
 				<TaskCancellation key={activeTask.id} task={activeTask} />
-				{importProjectionQuery.isError ? (
-					<div className="error-banner">
-						Failed to load import-specific task details.{" "}
-						{importProjectionQuery.error instanceof Error
-							? importProjectionQuery.error.message
-							: "Unknown error"}
-					</div>
-				) : null}
 			</article>
 
 			<div className="stack task-log">
@@ -549,10 +573,11 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 						<div className="stack action-card-header">
 							<h3>Lifecycle events</h3>
 							<p className="muted">
-								Append-only task history from the generic task system.
+								Newest events first. Exports include the visible page.
 							</p>
 						</div>
 						<TableExportMenu
+							scope="visible"
 							view={taskEventsExportView}
 							disabled={eventsQuery.isFetching}
 							compact
@@ -570,10 +595,10 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 								: "Unknown error"}
 						</div>
 					) : null}
-					{!eventsQuery.isLoading && (eventsQuery.data?.length ?? 0) === 0 ? (
+					{eventsQuery.isSuccess && taskEvents.length === 0 ? (
 						<div className="empty-state">No task events available yet.</div>
 					) : null}
-					{eventsQuery.data?.length ? (
+					{taskEvents.length ? (
 						<div className="table-wrap">
 							<table>
 								<thead>
@@ -599,6 +624,12 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 							</table>
 						</div>
 					) : null}
+					<TaskPages
+						page={eventsPage}
+						count={taskEvents.length}
+						busy={eventsQuery.isFetching}
+						next={eventsQuery.data?.nextCursor}
+					/>
 				</article>
 
 				{isImportTask ? (
@@ -608,10 +639,12 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 								<h3>Import results</h3>
 								<p className="muted">
 									Per-item outcomes are available for import tasks once
-									validation or execution begins producing results.
+									validation or execution begins producing results. Newest
+									first. Exports include the visible page.
 								</p>
 							</div>
 							<TableExportMenu
+								scope="visible"
 								view={importResultsExportView}
 								disabled={resultsQuery.isFetching}
 								compact
@@ -629,13 +662,12 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 									: "Unknown error"}
 							</div>
 						) : null}
-						{!resultsQuery.isLoading &&
-						(resultsQuery.data?.length ?? 0) === 0 ? (
+						{resultsQuery.isSuccess && importResults.length === 0 ? (
 							<div className="empty-state">
 								No per-item results available yet.
 							</div>
 						) : null}
-						{resultsQuery.data?.length ? (
+						{importResults.length ? (
 							<div className="table-wrap">
 								<table>
 									<thead>
@@ -663,6 +695,12 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 								</table>
 							</div>
 						) : null}
+						<TaskPages
+							page={resultsPage}
+							count={importResults.length}
+							busy={resultsQuery.isFetching}
+							next={resultsQuery.data?.nextCursor}
+						/>
 					</article>
 				) : null}
 			</div>

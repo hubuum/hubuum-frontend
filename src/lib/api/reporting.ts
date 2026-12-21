@@ -1,3 +1,4 @@
+import { fetchTask } from "@/lib/api/tasking";
 import { submissionError } from "@/lib/api/workload";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import {
@@ -32,7 +33,11 @@ import type {
 	TaskResponse,
 	UpdateExportTemplate,
 } from "@/lib/api/generated/models";
-import { frontendApiPath, hubuumBffPath } from "@/lib/api/frontend";
+import {
+	frontendApiPath,
+	hubuumBffPath,
+	EXPECTED_TASK_HEADER,
+} from "@/lib/api/frontend";
 import { acquireOperationIdempotencyKey } from "@/lib/operation-idempotency";
 import {
 	parseReportResultStatusResponse,
@@ -305,7 +310,14 @@ export async function runTemplateReport(
 	return response.data;
 }
 
-export async function fetchReportTask(taskId: number): Promise<TaskResponse> {
+export async function fetchReportTask(
+	taskId: number | string,
+): Promise<TaskResponse> {
+	if (typeof taskId === "string") {
+		const task = await fetchTask(taskId);
+		if (task.kind !== "export") throw new Error("This task is not an export.");
+		return task;
+	}
 	const response = await getApiV1ExportsByTaskId(taskId, {
 		credentials: "include",
 	});
@@ -319,11 +331,47 @@ export async function fetchReportTask(taskId: number): Promise<TaskResponse> {
 	return response.data;
 }
 
+export const REPORT_PREVIEW_MAX_BYTES = 1024 * 1024;
+
+async function readPreview(response: Response): Promise<string> {
+	const tooLarge = new Error(
+		"This result exceeds the 1 MiB preview limit. Download it to view the full output.",
+	);
+	if (
+		Number(response.headers.get("content-length")) > REPORT_PREVIEW_MAX_BYTES
+	) {
+		await response.body?.cancel();
+		throw tooLarge;
+	}
+	if (!response.body) throw new Error("Missing export output.");
+	const reader = response.body.getReader();
+	const decoder = new TextDecoder();
+	let bytes = 0;
+	let text = "";
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) return text + decoder.decode();
+			bytes += value.byteLength;
+			if (bytes > REPORT_PREVIEW_MAX_BYTES) {
+				await reader.cancel();
+				throw tooLarge;
+			}
+			text += decoder.decode(value, { stream: true });
+		}
+	} finally {
+		reader.releaseLock();
+	}
+}
+
 export async function fetchReportOutput(
 	taskId: number,
 	preferredContentType?: ReportContentType | string | null,
+	identity?: string,
+	signal?: AbortSignal,
 ): Promise<ReportExecutionResult> {
 	const headers = new Headers();
+	if (identity) headers.set(EXPECTED_TASK_HEADER, identity);
 	if (preferredContentType?.trim()) {
 		headers.set("Accept", preferredContentType.trim());
 	}
@@ -332,6 +380,7 @@ export async function fetchReportOutput(
 		hubuumBffPath(`/api/v1/exports/${taskId}/output`),
 		{
 			credentials: "include",
+			signal,
 			headers,
 		},
 	);
@@ -345,9 +394,14 @@ export async function fetchReportOutput(
 	const truncated =
 		response.headers.get("x-hubuum-export-truncated") === "true";
 
-	if (response.status === 404 || response.status === 410) {
+	if (response.status === 404) {
 		throw new Error(
-			"This export output has expired or was cleaned up. Re-run the export to generate it again.",
+			"This export output is unavailable or inaccessible. Check your access and the task reference.",
+		);
+	}
+	if (response.status === 410) {
+		throw new Error(
+			"This export output has expired. Re-run the export to generate it again.",
 		);
 	}
 
@@ -358,14 +412,15 @@ export async function fetchReportOutput(
 		);
 	}
 
+	const text = await readPreview(response);
 	if (contentType === "application/json") {
-		const payload = (await parseBody(response)) as ReportJsonResponse | null;
+		const payload = JSON.parse(text) as ReportJsonResponse;
 		return {
 			contentType,
 			warningCount,
-			truncated: payload?.meta.truncated ?? truncated,
+			truncated: payload.meta?.truncated ?? truncated,
 			json: payload,
-			text: payload ? JSON.stringify(payload, null, 2) : null,
+			text: JSON.stringify(payload, null, 2),
 		};
 	}
 
@@ -374,6 +429,6 @@ export async function fetchReportOutput(
 		warningCount,
 		truncated,
 		json: null,
-		text: (await response.text()) || "",
+		text,
 	};
 }

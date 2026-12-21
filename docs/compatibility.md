@@ -229,6 +229,14 @@ Partial administrative limits do not disable an available task search. The
 server still authorizes each task and artifact request. The frontend accepts
 the shared `acknowledged` field without marking a task reviewed.
 
+A saved UUID opens the matching visible task through the exact discovery
+filter. For tasks with a UUID, cancellation, history, import results and
+artifact reads require `task_identity_precondition` to be `available` from
+the authenticated lifecycle endpoint. The BFF sends the UUID as
+`X-Hubuum-Expected-Task-Identity`. Unsupported servers receive no guarded
+operation. Numeric tasks without identities retain the pinned behavior.
+Legacy task timestamps without an offset are interpreted as UTC.
+
 The BFF requests identity encoding on export and backup output routes and
 checks the advertised length and SHA-256 over the original bytes. Backups
 require a digest. The pinned export endpoint can omit a digest, in which case

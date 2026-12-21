@@ -1,4 +1,6 @@
-import { hubuumBffPath } from "@/lib/api/frontend";
+import { formatTaskTimestamp } from "@/lib/task-time";
+import { taskIdentity } from "@/lib/api/workload";
+import { hubuumBffPath, withExpectedTask } from "@/lib/api/frontend";
 import type {
 	TaskDiscoveryTarget,
 	TaskResponse,
@@ -112,7 +114,10 @@ export function taskMetadataFields(
 		);
 		add("Output bytes", detail.byte_size);
 		add("Output SHA-256", detail.sha256);
-		add("Output expires", detail.output_expires_at);
+		add(
+			"Output expires",
+			formatTaskTimestamp(detail.output_expires_at, "Unknown"),
+		);
 	} else if (task.kind === "reindex" && details?.reindex) {
 		const detail = details.reindex;
 		fields.push(
@@ -165,7 +170,7 @@ export function taskOutputHref(
 				: null;
 	const expected = `/api/v1/${task.kind === "export" ? "exports" : "backups"}/${task.id}/output`;
 	return detail?.output_available && detail.output_url === expected
-		? hubuumBffPath(expected)
+		? withExpectedTask(hubuumBffPath(expected), taskIdentity(task))
 		: null;
 }
 

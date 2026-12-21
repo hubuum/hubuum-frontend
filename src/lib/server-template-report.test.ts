@@ -620,3 +620,112 @@ describe("raw template reports", () => {
 		expect(submissions).toBe(1);
 	});
 });
+
+describe("saved report identity", () => {
+	const identity = "00000000-0000-4000-8000-000000000123";
+	const run = {
+		id: 19,
+		task_identity: identity,
+		kind: "export",
+		status: "succeeded",
+		details: { export: { output_available: true, output_expired: false } },
+	};
+	const options = {
+		correlationId: "report-resume",
+		freshness: { maxAgeMilliseconds: null },
+		request: {},
+		sessionId: "session",
+		templateId: 7,
+		token: "test-token",
+	};
+
+	it("retains the UUID and fetches the guarded output under the restored integer", async () => {
+		const backendFetch = vi
+			.fn()
+			.mockResolvedValueOnce(template())
+			.mockResolvedValueOnce(Response.json(run, { status: 202 }))
+			.mockResolvedValueOnce(template())
+			.mockResolvedValueOnce(Response.json([{ ...run, id: 91 }]))
+			.mockResolvedValueOnce(
+				Response.json({ task_identity_precondition: "available" }),
+			)
+			.mockResolvedValueOnce(new Response("recovered"));
+		const request = {
+			...options,
+			dependencies: {
+				backendFetch,
+				runStore: new InMemoryTemplateReportRunStore(),
+			},
+		};
+		await prepareBookmarkableTemplateReport(request);
+		const response = await renderBookmarkableTemplateReport(request);
+		expect(await response.text()).toBe("recovered");
+		expect(backendFetch.mock.calls.map(([path]) => path)).toEqual([
+			"/api/v1/export-templates/7",
+			"/api/v1/export-templates/7/exports",
+			"/api/v1/export-templates/7",
+			`/api/v1/tasks?task_identity=${identity}&limit=1&include_total=false`,
+			"/api/v1/config/lifecycle",
+			"/api/v1/exports/91/output",
+		]);
+		expect(
+			backendFetch.mock.lastCall?.[1].headers[
+				"X-Hubuum-Expected-Task-Identity"
+			],
+		).toBe(identity);
+	});
+
+	it("does not interpret a missing guard capability as permission for a numeric read", async () => {
+		const backendFetch = vi
+			.fn()
+			.mockResolvedValueOnce(Response.json({ task_discovery: "available" }));
+		await expect(
+			getStoredRawReport({
+				...options,
+				taskId: 19,
+				identity,
+				dependencies: { backendFetch },
+			}),
+		).rejects.toMatchObject({ status: 412 });
+		expect(backendFetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("stops on a replaced task while waiting", async () => {
+		const backendFetch = vi
+			.fn()
+			.mockResolvedValueOnce(
+				Response.json({ ...run, status: "waiting" }, { status: 202 }),
+			)
+			.mockResolvedValueOnce(
+				Response.json([
+					{ ...run, task_identity: "00000000-0000-4000-8000-000000000124" },
+				]),
+			);
+		await expect(
+			renderFreshTemplateReport({
+				...options,
+				dependencies: { backendFetch, sleep: async () => {} },
+			}),
+		).rejects.toMatchObject({ status: 404 });
+		expect(backendFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it("backs off unchanged tasks and stops before another read at the wait deadline", async () => {
+		const backendFetch = vi
+			.fn()
+			.mockResolvedValueOnce(task(1, "waiting", null, 202))
+			.mockImplementation(async () => task(1, "waiting"));
+		let now = 0;
+		const sleep = vi.fn(async (ms: number) => {
+			now += ms;
+		});
+		await expect(
+			renderFreshTemplateReport({
+				...options,
+				dependencies: { backendFetch, now: () => now, sleep, timeoutMs: 180 },
+			}),
+		).rejects.toMatchObject({ status: 504 });
+		expect(sleep.mock.calls).toEqual([[50], [100], [30]]);
+		expect(backendFetch).toHaveBeenCalledTimes(3);
+	});
+});

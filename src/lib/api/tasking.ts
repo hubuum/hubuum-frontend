@@ -1,9 +1,14 @@
-import { hasTaskTotal, submissionError } from "@/lib/api/workload";
-import { collectAllCursorPages } from "@/lib/api/cursor-pages";
-import { expectArrayPayload, getApiErrorMessage } from "@/lib/api/errors";
-import { hubuumBffPath } from "@/lib/api/frontend";
+import { taskTimeMs } from "@/lib/task-time";
 import {
-	getApiV1ImportsByTaskId,
+	hasTaskTotal,
+	submissionError,
+	taskActivity,
+	taskIdentity,
+} from "@/lib/api/workload";
+import type { CursorPage } from "@/lib/api/cursor-pages";
+import { expectArrayPayload, getApiErrorMessage } from "@/lib/api/errors";
+import { hubuumBffPath, EXPECTED_TASK_HEADER } from "@/lib/api/frontend";
+import {
 	getApiV1ImportsByTaskIdResults,
 	getApiV1TasksByTaskId,
 	getApiV1TasksByTaskIdEvents,
@@ -20,7 +25,7 @@ import type {
 	TaskStatus,
 } from "@/lib/api/generated/models";
 import { acquireOperationIdempotencyKey } from "@/lib/operation-idempotency";
-import type { TaskFilters } from "@/lib/task-discovery";
+import { normalizeTaskIdentity, type TaskFilters } from "@/lib/task-discovery";
 
 export type {
 	ImportRequest,
@@ -137,9 +142,9 @@ export function formatTaskElapsedTime(
 		return "Not started";
 	}
 
-	const startedAt = Date.parse(task.started_at);
+	const startedAt = taskTimeMs(task.started_at);
 	const finishedAt = task.finished_at
-		? Date.parse(task.finished_at)
+		? taskTimeMs(task.finished_at)
 		: isTerminalTaskStatus(task.status)
 			? Number.NaN
 			: now;
@@ -163,8 +168,8 @@ function earlierTimestamp(
 		return candidate;
 	}
 
-	const currentTime = Date.parse(current);
-	const candidateTime = Date.parse(candidate);
+	const currentTime = taskTimeMs(current);
+	const candidateTime = taskTimeMs(candidate);
 
 	if (Number.isNaN(currentTime) || Number.isNaN(candidateTime)) {
 		return candidate < current ? candidate : current;
@@ -288,7 +293,24 @@ export async function createImportTask(
 	return response.data;
 }
 
-export async function fetchTask(taskId: number): Promise<TaskResponse> {
+export async function fetchTask(
+	taskId: number | string,
+): Promise<TaskResponse> {
+	if (typeof taskId === "string") {
+		const identity = normalizeTaskIdentity(taskId);
+		if (!identity) throw new Error("Invalid task UUID.");
+		const { tasks } = await fetchTasks({
+			filters: { task_identity: identity },
+			limit: 1,
+		});
+		const [task] = tasks;
+		if (tasks.length !== 1 || taskIdentity(task) !== identity) {
+			throw new Error(
+				"This task UUID is unavailable or inaccessible. The server may not support task discovery.",
+			);
+		}
+		return task;
+	}
 	const response = await getApiV1TasksByTaskId(taskId, {
 		credentials: "include",
 	});
@@ -316,10 +338,12 @@ export function taskCancelReasonError(reason: string): string | null {
 export async function cancelTask(
 	taskId: number,
 	request: TaskCancelRequest = {},
+	identity?: string,
 ): Promise<TaskResponse> {
 	const invalidReason = taskCancelReasonError(request.reason ?? "");
 	if (invalidReason) throw new Error(invalidReason);
 	const response = await postApiV1TasksByTaskIdCancel(taskId, request, {
+		headers: identity ? { [EXPECTED_TASK_HEADER]: identity } : undefined,
 		credentials: "include",
 	});
 	if (response.status !== 200 && response.status !== 202) {
@@ -346,64 +370,92 @@ export function getImportUnattemptedCount(
 		: null;
 }
 
+type TaskPageOptions = {
+	cursor?: string;
+	limit: number;
+};
+
 export async function fetchTaskEvents(
 	taskId: number,
-): Promise<TaskEventResponse[]> {
-	return collectAllCursorPages(async (cursor) => {
-		const response = await getApiV1TasksByTaskIdEvents(
-			taskId,
-			{ cursor, include_total: false, limit: 250 },
-			{ credentials: "include" },
-		);
-
-		if (response.status !== 200) {
-			throw new Error(
-				getApiErrorMessage(response.data, "Failed to load task events."),
-			);
-		}
-
-		return {
-			items: response.data,
-			nextCursor: response.headers.get("x-next-cursor"),
-		};
-	});
-}
-
-export async function fetchImportProjection(
-	taskId: number,
-): Promise<TaskResponse> {
-	const response = await getApiV1ImportsByTaskId(taskId, {
-		credentials: "include",
-	});
-
+	{ cursor, limit }: TaskPageOptions,
+	identity?: string,
+): Promise<CursorPage<TaskEventResponse>> {
+	const response = await getApiV1TasksByTaskIdEvents(
+		taskId,
+		{ cursor, include_total: false, limit, sort: "id.desc" },
+		{
+			credentials: "include",
+			headers: identity ? { [EXPECTED_TASK_HEADER]: identity } : undefined,
+		},
+	);
 	if (response.status !== 200) {
 		throw new Error(
-			getApiErrorMessage(response.data, "Failed to load import task."),
+			getApiErrorMessage(response.data, "Failed to load task events."),
 		);
 	}
-
-	return response.data;
+	return {
+		items: response.data,
+		nextCursor: response.headers.get("x-next-cursor"),
+	};
 }
 
 export async function fetchImportResults(
 	taskId: number,
-): Promise<ImportTaskResultResponse[]> {
-	return collectAllCursorPages(async (cursor) => {
-		const response = await getApiV1ImportsByTaskIdResults(
-			taskId,
-			{ cursor, include_total: false, limit: 250 },
-			{ credentials: "include" },
+	{ cursor, limit }: TaskPageOptions,
+	identity?: string,
+): Promise<CursorPage<ImportTaskResultResponse>> {
+	const response = await getApiV1ImportsByTaskIdResults(
+		taskId,
+		{ cursor, include_total: false, limit, sort: "id.desc" },
+		{
+			credentials: "include",
+			headers: identity ? { [EXPECTED_TASK_HEADER]: identity } : undefined,
+		},
+	);
+	if (response.status !== 200) {
+		throw new Error(
+			getApiErrorMessage(response.data, "Failed to load import results."),
 		);
+	}
+	return {
+		items: response.data,
+		nextCursor: response.headers.get("x-next-cursor"),
+	};
+}
 
-		if (response.status !== 200) {
-			throw new Error(
-				getApiErrorMessage(response.data, "Failed to load import results."),
-			);
+// One instance per observer. React Query may ask for the interval several
+// times for a single update. Only completed reads advance the backoff.
+export function createTaskPollInterval(random = Math.random) {
+	let previous = "";
+	let lastUpdate = -1;
+	let delay = 2000;
+	let interval = delay;
+	return (state: {
+		data?: TaskResponse;
+		dataUpdateCount: number;
+		status: string;
+	}) => {
+		const task = state.data;
+		if (!task || state.status === "error" || isTerminalTaskStatus(task.status))
+			return false;
+		const progress = task.progress;
+		const current = JSON.stringify([
+			task.id,
+			taskIdentity(task),
+			task.status,
+			task.cancel_requested_at,
+			taskActivity(task)?.label,
+			progress.processed_items,
+			progress.total_items,
+			progress.success_items,
+			progress.failed_items,
+		]);
+		if (current !== previous || lastUpdate !== state.dataUpdateCount) {
+			delay = current !== previous ? 2000 : Math.min(delay * 2, 10000);
+			interval = Math.round(delay * (0.9 + 0.1 * random()));
+			previous = current;
+			lastUpdate = state.dataUpdateCount;
 		}
-
-		return {
-			items: response.data,
-			nextCursor: response.headers.get("x-next-cursor"),
-		};
-	});
+		return interval;
+	};
 }

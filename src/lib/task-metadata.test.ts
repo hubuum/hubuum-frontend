@@ -96,6 +96,13 @@ describe("retained task metadata", () => {
 				},
 			};
 			expect(taskOutputHref(task)).toBe(`/_hubuum-bff/hubuum${output_url}`);
+			const taskWithIdentity = {
+				...task,
+				task_identity: "00000000-0000-4000-8000-000000000123",
+			};
+			expect(taskOutputHref(taskWithIdentity)).toBe(
+				`/_hubuum-bff/hubuum${output_url}?expected_task_identity=${taskWithIdentity.task_identity}`,
+			);
 			for (const url of [
 				"",
 				"https://example.com/",
@@ -134,6 +141,7 @@ describe("retained task metadata", () => {
 		const task = {
 			id: 7,
 			kind: "schema_validation" as const,
+			task_identity: "00000000-0000-4000-8000-000000000123",
 			details: {
 				schema_validation: {
 					class_id: 42,

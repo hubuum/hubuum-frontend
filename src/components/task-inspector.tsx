@@ -1,4 +1,5 @@
 "use client";
+import { formatTaskTimestamp, taskTimestamp } from "@/lib/task-time";
 
 import { useQuery } from "@tanstack/react-query";
 import { RecordFacts, useWorkbenchRows } from "@/components/workbench-panel";
@@ -9,25 +10,38 @@ import {
 	isTerminalTaskStatus,
 	type TaskRecord,
 } from "@/lib/api/tasking";
-import { taskActivity, taskItemCount } from "@/lib/api/workload";
+import {
+	taskActivity,
+	taskHref,
+	taskIdentity,
+	taskItemCount,
+} from "@/lib/api/workload";
 import { taskOutputHref } from "@/lib/task-metadata";
 
 function TaskSnapshot({ task }: { task: TaskRecord }) {
 	const events = useQuery({
-		queryKey: ["task-events", task.id],
-		queryFn: () => fetchTaskEvents(task.id),
-		refetchInterval: isTerminalTaskStatus(task.status) ? false : 2500,
+		queryKey: [
+			"task-events",
+			task.id,
+			taskIdentity(task),
+			"inspector",
+			isTerminalTaskStatus(task.status),
+		],
+		queryFn: () => fetchTaskEvents(task.id, { limit: 5 }, taskIdentity(task)),
+		refetchInterval: (query) =>
+			isTerminalTaskStatus(task.status) || query.state.status === "error"
+				? false
+				: 5000,
+		retry: false,
 	});
 	const percent = getTaskProgressPercent(task);
 	const output = taskOutputHref(task);
-	const recent = [...(events.data ?? [])]
-		.sort((a, b) => b.id - a.id)
-		.slice(0, 5);
+	const recent = events.data?.items ?? [];
 	return (
 		<div className="stack">
 			<RecordFacts
 				name={task.summary || task.kind.replaceAll("_", " ")}
-				href={`/tasks/${task.id}`}
+				href={taskHref(task)}
 				facts={{
 					Status: (
 						<span
@@ -37,7 +51,7 @@ function TaskSnapshot({ task }: { task: TaskRecord }) {
 						</span>
 					),
 					Kind: task.kind.replaceAll("_", " "),
-					Created: new Date(task.created_at).toLocaleString(),
+					Created: formatTaskTimestamp(task.created_at),
 					Processed: taskItemCount(task),
 					Activity:
 						taskActivity(task)?.label ?? task.status.replaceAll("_", " "),
@@ -64,8 +78,8 @@ function TaskSnapshot({ task }: { task: TaskRecord }) {
 				{recent.map((event) => (
 					<li key={event.id}>
 						<strong>{event.event_type.replaceAll("_", " ")}</strong>
-						<time dateTime={event.created_at}>
-							{new Date(event.created_at).toLocaleString()}
+						<time dateTime={taskTimestamp(event.created_at)}>
+							{formatTaskTimestamp(event.created_at)}
 						</time>
 						{event.message && <p>{event.message}</p>}
 					</li>

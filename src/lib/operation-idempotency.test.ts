@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
 	canonicalizeOperationPayload,
 	createOperationIdempotencyManager,
-	OPERATION_IDEMPOTENCY_RETENTION_MS,
 } from "@/lib/operation-idempotency";
 
 class MemoryStorage {
@@ -134,7 +133,7 @@ describe("operation idempotency manager", () => {
 		expect(retry.key).toBe("first-attempt");
 	});
 
-	it("expires abandoned retry leases", async () => {
+	it("retains unresolved keys beyond the former 30 minute timeout", async () => {
 		const storage = new MemoryStorage();
 		let timestamp = 10_000;
 		const uuids = ["first", "second"];
@@ -146,10 +145,10 @@ describe("operation idempotency manager", () => {
 		});
 
 		const first = await manager.acquire("export", { query: "all" });
-		timestamp += OPERATION_IDEMPOTENCY_RETENTION_MS;
-		const expired = await manager.acquire("export", { query: "all" });
+		timestamp += 31 * 60 * 1000;
+		const retry = await manager.acquire("export", { query: "all" });
 
-		expect(expired.key).not.toBe(first.key);
+		expect(retry.key).toBe(first.key);
 	});
 
 	it("falls back to process memory when session storage throws", async () => {
@@ -195,7 +194,7 @@ describe("operation idempotency manager", () => {
 		expect(next.key).toBe("hubuum-backup-second");
 	});
 
-	it("retains the newest lease when the entry cap is reached at one timestamp", async () => {
+	it("keeps unresolved keys when more than 64 submissions are pending", async () => {
 		const storage = new MemoryStorage();
 		let sequence = 0;
 		const manager = createOperationIdempotencyManager({
@@ -210,10 +209,10 @@ describe("operation idempotency manager", () => {
 			newestKey = (await manager.acquire("export", { index })).key;
 		}
 		const newestRetry = await manager.acquire("export", { index: 64 });
-		const evictedRetry = await manager.acquire("export", { index: 0 });
+		const oldestRetry = await manager.acquire("export", { index: 0 });
 
 		expect(newestRetry.key).toBe(newestKey);
-		expect(evictedRetry.key).not.toBe("hubuum-export-key-1");
+		expect(oldestRetry.key).toBe("hubuum-export-key-1");
 	});
 
 	it("stores only fingerprints and generated keys, not request payloads", async () => {
@@ -229,5 +228,89 @@ describe("operation idempotency manager", () => {
 
 		expect(stored).not.toContain("do-not-store");
 		expect(stored).toContain("hubuum-export-opaque");
+	});
+});
+
+describe("ambiguous browser submissions", () => {
+	const owner = { backendRevision: "one", principalId: 2 };
+	it("requires a choice on reload and never forgets a replacement when an older request completes", async () => {
+		const storage = new MemoryStorage();
+		let decision: "cancel" | "retry" | "new" = "cancel";
+		let sequence = 0;
+		const manager = () =>
+			createOperationIdempotencyManager({
+				owner,
+				storage,
+				hash: deterministicHash,
+				randomUUID: () => String(++sequence),
+				decide: async () => decision,
+			});
+		const first = await manager().acquire("backup", {});
+		await expect(manager().acquire("backup", {})).rejects.toThrow(/cancelled/);
+		decision = "retry";
+		expect((await manager().acquire("backup", {})).key).toBe(first.key);
+		decision = "new";
+		const replacement = await manager().acquire("backup", {});
+		expect(replacement.key).not.toBe(first.key);
+		first.complete();
+		decision = "retry";
+		expect((await manager().acquire("backup", {})).key).toBe(replacement.key);
+	});
+
+	it("requires a choice when saved browser state is damaged", async () => {
+		const storage = new MemoryStorage();
+		const manager = createOperationIdempotencyManager({
+			owner,
+			storage,
+			hash: deterministicHash,
+			decide: async () => "cancel",
+		});
+		await manager.acquire("backup", {});
+		for (const key of storage.values.keys()) storage.setItem(key, "bad");
+		const reopened = createOperationIdempotencyManager({
+			owner,
+			storage,
+			hash: deterministicHash,
+			decide: async () => "cancel",
+		});
+		await expect(reopened.acquire("backup", {})).rejects.toThrow(/cancelled/);
+	});
+
+	it("separates principal and backend changes", async () => {
+		const storage = new MemoryStorage();
+		let sequence = 0;
+		const submit = async (context: typeof owner) =>
+			(
+				await createOperationIdempotencyManager({
+					owner: context,
+					storage,
+					hash: deterministicHash,
+					randomUUID: () => String(++sequence),
+				}).acquire("import", {})
+			).key;
+		const key = await submit(owner);
+		expect(await submit({ ...owner, principalId: 3 })).not.toBe(key);
+		expect(await submit({ ...owner, backendRevision: "two" })).not.toBe(key);
+		expect(await submit(owner)).toBe(key);
+	});
+
+	it("never replays unscoped or unavailable keys as if they belonged to the current account", async () => {
+		const storage = new MemoryStorage();
+		await createOperationIdempotencyManager({
+			hash: deterministicHash,
+			storage,
+		}).acquire("export", {});
+		for (const source of [storage, null]) {
+			const manager = createOperationIdempotencyManager({
+				owner,
+				storage: source,
+				hash: deterministicHash,
+				decide: async (previous) => {
+					expect(previous).toBeNull();
+					return "cancel";
+				},
+			});
+			await expect(manager.acquire("export", {})).rejects.toThrow(/cancelled/);
+		}
 	});
 });

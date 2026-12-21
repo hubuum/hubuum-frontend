@@ -1,4 +1,5 @@
 "use client";
+import { taskIdentity } from "@/lib/api/workload";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
@@ -35,6 +36,7 @@ const consequences: Record<
 export function TaskCancellation({ task }: { task: TaskRecord }) {
 	const queryClient = useQueryClient();
 	const confirm = useConfirm();
+	const identity = taskIdentity(task);
 	const reasonId = useId();
 	const [reason, setReason] = useState("");
 	const [confirming, setConfirming] = useState(false);
@@ -45,20 +47,28 @@ export function TaskCancellation({ task }: { task: TaskRecord }) {
 		: "Cancellation cannot undo completed work.";
 	const cancellation = useMutation({
 		mutationFn: (expectedStatus: TaskRecord["status"] | undefined) =>
-			cancelTask(task.id, {
-				...(reason ? { reason } : {}),
-				...(expectedStatus ? { expected_status: expectedStatus } : {}),
-			}),
+			cancelTask(
+				task.id,
+				{
+					...(reason ? { reason } : {}),
+					...(expectedStatus ? { expected_status: expectedStatus } : {}),
+				},
+				identity,
+			),
 		onSuccess: async (updated) => {
 			await queryClient.cancelQueries({ queryKey: ["task", task.id] });
 			queryClient.setQueryData(["task", task.id], updated);
+			if (identity && taskIdentity(updated) === identity) {
+				await queryClient.cancelQueries({ queryKey: ["task", identity] });
+				queryClient.setQueryData(["task", identity], updated);
+			}
 		},
 		onSettled: async () => {
 			await Promise.all(
 				[
 					["task", task.id],
 					["task-events", task.id],
-					["import-task", task.id],
+					...(identity ? [["task", identity]] : []),
 					["import-results", task.id],
 					["tasks"],
 					["schema"],

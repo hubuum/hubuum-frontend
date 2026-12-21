@@ -1,4 +1,5 @@
 "use client";
+import { formatTaskTimestamp } from "@/lib/task-time";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -38,7 +39,7 @@ import {
 	type ImportRequest,
 	type TaskRecord,
 } from "@/lib/api/tasking";
-import { taskItemCount } from "@/lib/api/workload";
+import { taskHref, taskItemCount } from "@/lib/api/workload";
 import {
 	buildImportSubmissionPayload,
 	getImportCollectionSuggestion,
@@ -107,17 +108,6 @@ function parsePositiveInteger(value: string): number | null {
 	return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function formatTaskTimestamp(value: string): string {
-	try {
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: "medium",
-			timeStyle: "short",
-		}).format(new Date(value));
-	} catch {
-		return value;
-	}
-}
-
 function formatTaskProgress(task: TaskRecord): string {
 	const percent = getTaskProgressPercent(task);
 	if (percent === undefined) return taskItemCount(task);
@@ -152,7 +142,7 @@ function ImportTasksTable({
 						>
 							<td>
 								{inspector.trigger(task, `task #${task.id}`)}
-								<Link className="row-link" href={`/tasks/${task.id}`}>
+								<Link className="row-link" href={taskHref(task)}>
 									Import #{task.id}
 								</Link>
 							</td>
@@ -463,7 +453,7 @@ export function ImportsWorkspace({
 		},
 		onSuccess: (task) => {
 			setSubmitError(null);
-			router.push(`/tasks/${task.id}`);
+			router.push(taskHref(task));
 		},
 		onError: (error) => {
 			setSubmitError(

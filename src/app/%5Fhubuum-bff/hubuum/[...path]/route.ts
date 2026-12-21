@@ -1,3 +1,8 @@
+import {
+	expectedTaskIdentity,
+	supportsExpectedTask,
+} from "@/lib/api/task-guard";
+import { EXPECTED_TASK_HEADER } from "@/lib/api/frontend";
 import { sessionCredential } from "@/lib/backend-target";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -330,6 +335,49 @@ async function proxyToBackend(request: NextRequest, context: RouteContext) {
 		);
 		targetUrl.search = request.nextUrl.search;
 		if (attachment) targetUrl.searchParams.delete("download");
+		const expected = expectedTaskIdentity(
+			targetUrl.searchParams,
+			request.headers.get(EXPECTED_TASK_HEADER),
+		);
+		if (expected !== undefined) {
+			const allowed =
+				artifact ||
+				(method === "GET" &&
+					/^\/api\/v1\/(imports\/[1-9]\d*\/results|tasks\/[1-9]\d*\/events)$/.test(
+						path,
+					)) ||
+				(method === "POST" &&
+					/^\/api\/v1\/tasks\/[1-9]\d*\/(cancel|acknowledge)$/.test(path));
+			const reject = (status: number, message: string) =>
+				privateProxyResponse(
+					Response.json({ message }, { status }),
+					correlationId,
+				);
+			if (!expected || !allowed)
+				return reject(400, "Invalid task UUID precondition.");
+			// Older servers silently ignore the header. Check the same backend and
+			// credential before sending any guarded body or reading an artifact.
+			const capabilities = await fetch(
+				new URL("/api/v1/config/lifecycle", targetUrl),
+				{
+					headers: {
+						authorization: `Bearer ${session.token}`,
+						[CORRELATION_ID_HEADER]: correlationId,
+					},
+					cache: "no-store",
+					redirect: "error",
+					signal: request.signal,
+				},
+			);
+			if (!(await supportsExpectedTask(capabilities))) {
+				return reject(
+					412,
+					"The server cannot verify this task UUID. No operation was attempted.",
+				);
+			}
+			targetUrl.searchParams.delete("expected_task_identity");
+			upstreamHeaders.set(EXPECTED_TASK_HEADER, expected);
+		}
 		upstreamResponse =
 			reusableAdminResponse ?? (await fetch(targetUrl, upstreamRequest));
 		emitOperationalEvent(

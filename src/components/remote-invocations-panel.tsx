@@ -1,4 +1,5 @@
 "use client";
+import { taskHref } from "@/lib/api/workload";
 
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
@@ -107,7 +108,7 @@ export function RemoteInvocationsPanel({
 			showToast(
 				`Queued ${variables.target.name} as task #${task.id}`,
 				"success",
-				{ href: `/tasks/${task.id}` },
+				{ href: taskHref(task) },
 			);
 		},
 		onError: (error, variables) => {

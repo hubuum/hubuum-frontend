@@ -1,4 +1,5 @@
 "use client";
+import { formatTaskTimestamp as formatTimestamp } from "@/lib/task-time";
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -6,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
 import { useWorkbenchView } from "@/lib/use-workbench";
 import { WorkflowDesk } from "@/components/workbench-panel";
-import { fetchLifecycleCapabilities } from "@/lib/api/workload";
+import { fetchLifecycleCapabilities, taskHref } from "@/lib/api/workload";
 import { useTaskInspector } from "@/components/task-inspector";
 import { TableExportMenu } from "@/components/table-export-menu";
 import {
@@ -20,6 +21,7 @@ import { TablePagination } from "@/components/table-pagination";
 import { TaskSearchFilters } from "@/components/task-search-filters";
 import {
 	defaultTaskSort,
+	normalizeTaskIdentity,
 	parseTaskFilters,
 	taskSortError,
 } from "@/lib/task-discovery";
@@ -30,21 +32,6 @@ function parsePositiveInteger(value: string): number | null {
 	return /^\d+$/.test(value) && Number.isSafeInteger(parsed) && parsed > 0
 		? parsed
 		: null;
-}
-
-function formatTimestamp(value: string | null | undefined): string {
-	if (!value) {
-		return "n/a";
-	}
-
-	try {
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: "medium",
-			timeStyle: "short",
-		}).format(new Date(value));
-	} catch {
-		return value;
-	}
 }
 
 function getTaskLabel(task: Pick<TaskRecord, "kind">): string {
@@ -193,7 +180,9 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 
 	function handleLoadTask(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		const parsed = parsePositiveInteger(taskLookupInput);
+		const parsed =
+			normalizeTaskIdentity(taskLookupInput.trim()) ??
+			parsePositiveInteger(taskLookupInput);
 		if (!parsed) {
 			return;
 		}
@@ -220,12 +209,11 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 				</button>
 				<form className="action-row" onSubmit={handleLoadTask}>
 					<input
-						type="number"
-						min={1}
+						type="text"
 						value={taskLookupInput}
 						onChange={(event) => setTaskLookupInput(event.target.value)}
-						placeholder="Task ID"
-						aria-label="Task ID"
+						placeholder="Task ID or UUID"
+						aria-label="Task ID or UUID"
 					/>
 					<button type="submit" className="ghost">
 						Open task
@@ -380,7 +368,7 @@ export function TasksWorkspace({ currentUserId }: TasksWorkspaceProps) {
 									>
 										<td>
 											{inspector.trigger(task, `task #${task.id}`)}
-											<Link className="row-link" href={`/tasks/${task.id}`}>
+											<Link className="row-link" href={taskHref(task)}>
 												#{task.id}
 											</Link>
 										</td>
