@@ -102,6 +102,28 @@ test.describe("task cancellation", () => {
 		).toHaveCount(0);
 	});
 
+	test("withdraws waiting archive work only while it is still waiting", async ({
+		page,
+	}) => {
+		let current = { ...task(), status: "waiting", kind: "archive_query" };
+		await page.route(`**${prefix}/tasks/700/cancel`, async (route) => {
+			expect(route.request().postDataJSON()).toEqual({
+				expected_status: "waiting",
+			});
+			current = { ...current, status: "cancelled" };
+			await route.fulfill({ json: current });
+		});
+		await openTask(page, () => current as TaskResponse);
+		await page
+			.getByRole("button", { name: "Cancel task", exact: true })
+			.click();
+		const dialog = page.getByRole("alertdialog", { name: "Cancel task #700?" });
+		await expect(dialog).toContainText("archive query");
+		await expect(dialog).toContainText("still waiting");
+		await dialog.getByRole("button", { name: "Request cancellation" }).click();
+		await expect(page.getByText("cancelled", { exact: true })).toBeVisible();
+	});
+
 	test("polls an accepted cancellation through cleanup and refreshes final import receipts", async ({
 		page,
 	}) => {

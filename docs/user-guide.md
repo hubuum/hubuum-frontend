@@ -805,13 +805,19 @@ Reloading the link resumes observation. Only explicit cancellation asks the
 server to stop work. A waiting task can be queued for a worker or awaiting
 archived data. An unknown total still shows the number of processed items.
 Check the result expiry separately from the execution deadline. Use **Find
-task by UUID** when the server supports stable task discovery.
+task by UUID** when the server supports stable task discovery. Select
+**Clear task filters** if a saved search requires unavailable capabilities.
+When you cancel a waiting task, the server checks that it is still waiting.
+If it has resumed, review the refreshed task before deciding whether to stop it.
 
 When a submission is refused, follow the delay or recovery guidance. Include
 the displayed reference when contacting an administrator. Keep the same form
 values for a protected retry. Check the original task first after a lost
-response or a browser restart. A reserved key or recognized expired receipt
-does not create another task. The browser's saved retry keys are temporary.
+response or a browser restart. If the server recognizes an older request but
+cannot verify it, review the original task before submitting again. A reserved
+key or recognized expired receipt does not create another task. The browser's
+saved retry keys are temporary. If a request exceeds the task work budget,
+reduce its scope or ask an administrator to review the policy.
 
 Use **Download** in export history or **Download JSON** on an available backup
 to save the original output without opening a preview. Previews can still load

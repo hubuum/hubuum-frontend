@@ -56,10 +56,13 @@ describe("asynchronous restore", () => {
 });
 
 describe("parseBackupDocument", () => {
-	it.each([6, 7])("preserves format %i for server validation", (version) => {
-		const document = { backup_version: version, data: { event_sinks: [] } };
-		expect(parseBackupDocument(JSON.stringify(document))).toEqual(document);
-	});
+	it.each([6, 7, 10, 12])(
+		"preserves format %i for server validation",
+		(version) => {
+			const document = { backup_version: version, data: { event_sinks: [] } };
+			expect(parseBackupDocument(JSON.stringify(document))).toEqual(document);
+		},
+	);
 
 	it("rejects invalid JSON and non-backup values", () => {
 		expect(() => parseBackupDocument("not json")).toThrow("not valid JSON");

@@ -6,6 +6,7 @@ import { artifactRoute } from "@/lib/api/artifact-response";
 import { artifactDownloadHref } from "@/lib/api/frontend";
 import type { TaskResponse } from "@/lib/api/generated/models";
 import { privateProxyResponse } from "@/lib/api/proxy-response";
+import { fetchTasks } from "@/lib/api/tasking";
 import {
 	fetchLifecycleCapabilities,
 	submissionError,
@@ -60,6 +61,25 @@ it("checks an empty backup against the legacy digest", async () => {
 	);
 	expect(response.status).toBe(200);
 	expect(await response.text()).toBe("");
+});
+
+it("streams format 12 unchanged with all three server digest headers", async () => {
+	const bytes =
+		'{"backup_version":12, "history":{"export_artifacts":[]},"source_version":"ø"}\n';
+	const hash = createHash("sha256").update(bytes).digest();
+	const response = proxy(
+		new Response(bytes, {
+			headers: {
+				"content-digest": digest(bytes),
+				digest: `sha-256=${hash.toString("base64")}`,
+				"x-hubuum-backup-sha256": hash.toString("hex"),
+				"content-length": String(Buffer.byteLength(bytes)),
+				"content-encoding": "identity",
+			},
+		}),
+		"backups",
+	);
+	expect(await response.text()).toBe(bytes);
 });
 
 it("limits read-ahead for a slow consumer and cancels upstream", async () => {
@@ -148,6 +168,59 @@ it.each([
 	).toBe(expected);
 });
 
+it.each([
+	[undefined, "unknown"],
+	["future_mode", "unknown"],
+	["available", "available"],
+] as const)(
+	"keeps discovery %s independent of partial administration limits",
+	async (value, expected) => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () =>
+				Response.json({
+					task_discovery: value,
+					history_management: {
+						max_preview_rows: 100,
+						max_request_bytes: "unknown",
+					},
+				}),
+			),
+		);
+		expect(
+			await fetchLifecycleCapabilities(new AbortController().signal),
+		).toMatchObject({
+			task_discovery: expected,
+			history_management: { max_preview_rows: 100 },
+		});
+	},
+);
+
+it("preserves collection, archive result and UUID filters on a task page", async () => {
+	const task = { ...cases.waiting, acknowledged: false };
+	const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+		Response.json([task]),
+	);
+	vi.stubGlobal("fetch", fetch);
+	const params = new URLSearchParams({
+		task_identity: task.task_identity,
+		collection_id: "7",
+		kind: "archive_query",
+		output_state: "not_produced",
+	});
+	const { filters, errors } = parseTaskFilters(params);
+	expect(errors).toEqual([]);
+	expect((await fetchTasks({ filters, cursor: "next" })).tasks).toEqual([task]);
+	const url = new URL(
+		String(fetch.mock.calls[0][0]),
+		"https://frontend.example",
+	);
+	expect(Object.fromEntries(url.searchParams)).toMatchObject({
+		...Object.fromEntries(params),
+		cursor: "next",
+	});
+});
+
 it("keeps the archive result window separate from the execution deadline", () => {
 	const archive_result = {
 		state: "available",
@@ -188,6 +261,61 @@ it.each(Object.values(receipts))(
 		).toMatch(/original task|No new work/);
 	},
 );
+
+it("keeps an expired receipt's task UUID for follow-up", () => {
+	const { status, body } = receipts.expired_details;
+	expect(
+		submissionError({ data: body, status, headers: new Headers() }, "fallback"),
+	).toContain(body.task_identity);
+});
+
+it("avoids suggesting a retry when the server marks a refusal final", () => {
+	const data = { reason: "future_limit", retryable: false };
+	const headers = new Headers({ "retry-after": "9" });
+	expect(
+		submissionError({ data, status: 429, headers }, "fallback"),
+	).not.toMatch(/again/);
+});
+
+it.each([
+	[409, "legacy_request_unverifiable", "original task"],
+	[429, "task_capacity_cumulative_work", "Reduce"],
+	[429, "task_capacity_resident_bytes", "storage is full"],
+	[503, "api_capacity_identity_unavailable", "recover"],
+	[503, "task_capacity_reconciliation_required", "recover"],
+	[413, "api_capacity_output_bytes", "Reduce"],
+	[422, "api_capacity_deadline_exceeded", "Reduce"],
+	[413, "api_capacity_deadline_exceeded", "fallback"],
+	[503, "future_identity_unavailable", "fallback"],
+	[410, "legacy_request_unverifiable", "fallback"],
+] as const)(
+	"matches HTTP %i with the exact reason %s",
+	(status, reason, expected) => {
+		const message = submissionError(
+			{ data: { reason }, status, headers: new Headers() },
+			"fallback",
+		);
+		expect(message).toContain(expected);
+	},
+);
+
+it("keeps the server's exact source limit", () => {
+	const data = {
+		reason: "api_capacity_source_bytes",
+		message: "Reduce the source below 64 MiB.",
+	};
+	expect(
+		submissionError({ data, status: 413, headers: new Headers() }, "fallback"),
+	).toEqual(data.message);
+});
+
+it("does not offer a timed retry for a permanent work limit", () => {
+	const headers = new Headers({ "retry-after": "9" });
+	const data = { reason: "task_capacity_cumulative_work" };
+	expect(
+		submissionError({ data, status: 429, headers }, "fallback"),
+	).not.toContain("9 seconds");
+});
 
 it.each([429, 503])("retains actionable HTTP %i diagnostics", (status) => {
 	const headers = new Headers({

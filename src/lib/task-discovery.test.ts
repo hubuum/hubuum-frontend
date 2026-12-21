@@ -50,6 +50,9 @@ describe("task discovery filters", () => {
 		["status=unknown", "valid"],
 		["status=running,succeeded&terminal=true", "agree"],
 		["status=cancelled&terminal=false", "agree"],
+		["task_identity=00000000-0000-0000-0000-000000000000", "task UUID"],
+		["task_identity=00000000-0000-4000-0000-000000000001", "task UUID"],
+		["task_identity=00000000-0000-f000-8000-000000000001", "task UUID"],
 		["created_after=2026-09-22T12:00:00", "timezone"],
 		[
 			"created_after=2026-09-22T12:00:00Z&created_before=2026-09-22T12:00:00Z",

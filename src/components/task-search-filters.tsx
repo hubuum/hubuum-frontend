@@ -50,7 +50,9 @@ export function TaskSearchFilters({
 		params.get("scope") === "all" ? "all" : "mine",
 	);
 	const [sort, setSort] = useState(params.get("sort") ?? defaultTaskSort);
-	const [errors, setErrors] = useState(appliedErrors);
+	// Discovery can finish after the initial render of a bookmarked search.
+	const [draftErrors, setErrors] = useState<string[]>([]);
+	const errors = draftErrors.length ? draftErrors : appliedErrors;
 	const activeCount = [...taskFilterParams(taskFilterDraft(params))].length;
 
 	function submit(event: FormEvent<HTMLFormElement>) {

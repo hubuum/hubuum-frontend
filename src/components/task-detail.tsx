@@ -392,7 +392,9 @@ export function TaskDetail({ taskId }: TaskDetailProps) {
 						<div>
 							<strong>Archive result</strong>
 							<p className="muted">
-								{archiveResult.state === "not_produced" ? (
+								{archiveResult.state === "unknown" ? (
+									"Availability unknown"
+								) : archiveResult.state === "not_produced" ? (
 									"No result produced"
 								) : (
 									<>

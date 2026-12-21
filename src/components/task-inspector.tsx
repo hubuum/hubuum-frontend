@@ -51,15 +51,9 @@ function TaskSnapshot({ task }: { task: TaskRecord }) {
 					</a>
 				)}
 			</RecordFacts>
-			<progress
-				aria-label="Task progress"
-				value={
-					task.progress.total_items || isTerminalTaskStatus(task.status)
-						? percent
-						: undefined
-				}
-				max={100}
-			/>
+			{percent !== undefined || !isTerminalTaskStatus(task.status) ? (
+				<progress aria-label="Task progress" value={percent} max={100} />
+			) : null}
 			<h4>Latest events</h4>
 			{events.isLoading && <p role="status">Loading events…</p>}
 			{events.isError && <p role="alert">Could not load task events.</p>}

@@ -66,6 +66,7 @@ import {
 	getTaskStatusTone,
 	isTerminalTaskStatus,
 } from "@/lib/api/tasking";
+import { taskItemCount } from "@/lib/api/workload";
 import {
 	buildCollectionHierarchy,
 	formatCollectionOption,
@@ -1651,10 +1652,7 @@ export function ExportsWorkspace() {
 										>
 											{activeReportTask.status.replaceAll("_", " ")}
 										</span>
-										<span>
-											{activeReportTask.progress.processed_items} /{" "}
-											{activeReportTask.progress.total_items} processed
-										</span>
+										<span>{taskItemCount(activeReportTask)}</span>
 										{reportDetails?.output_content_type ? (
 											<span>{reportDetails.output_content_type}</span>
 										) : null}
@@ -1677,7 +1675,7 @@ export function ExportsWorkspace() {
 									</div>
 								) : null}
 
-								{activeReportTask ? (
+								{activeReportProgress !== undefined ? (
 									<div
 										className="export-progress"
 										role="progressbar"

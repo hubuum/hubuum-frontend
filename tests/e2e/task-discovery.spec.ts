@@ -100,7 +100,10 @@ test.describe("task discovery", () => {
 		const identity = "00000000-0000-4000-8000-000000000001";
 		const waiting = {
 			...task(),
+			kind: "archive_query",
 			status: "waiting",
+			acknowledged: false,
+			archive_result: { state: "unknown" },
 			task_identity: identity,
 			progress: {
 				...task().progress,
@@ -124,11 +127,32 @@ test.describe("task discovery", () => {
 		await page.reload();
 		await expect(page.getByText(/Waiting for archived data/)).toBeVisible();
 		await expect(page.getByText("8 items · total unknown")).toBeVisible();
+		await expect(page.getByText("Availability unknown")).toBeVisible();
 		const link = page.getByRole("link", { name: "Find task by UUID" });
 		await link.focus();
 		await link.press("Enter");
 		await expect(page).toHaveURL(new RegExp(`task_identity=${identity}`));
 		await expect(page.getByLabel("Task UUID")).toHaveValue(identity);
+	});
+
+	test("a bookmarked UUID search explains unavailable discovery and can be cleared", async ({
+		page,
+	}) => {
+		const identity = "00000000-0000-4000-8000-000000000001";
+		const requests: string[] = [];
+		await page.route(`**${prefix}/config/lifecycle`, (route) =>
+			route.fulfill({ status: 403, json: {} }),
+		);
+		await page.route(`**${prefix}/tasks?*`, (route) => {
+			requests.push(route.request().url());
+			return route.fulfill({ json: [] });
+		});
+		await page.goto(`/tasks?scope=all&task_identity=${identity}`);
+		const form = page.getByRole("form", { name: "Task search" });
+		await expect(form.getByRole("alert")).toContainText("unauthorized");
+		await form.getByRole("button", { name: "Clear task filters" }).click();
+		await expect(page.getByText("No tasks match these filters.")).toBeVisible();
+		expect(requests.some((url) => url.includes("task_identity"))).toBe(false);
 	});
 
 	test("Home keeps task activity without listing or requesting failed tasks separately", async ({
@@ -214,9 +238,7 @@ test.describe("task discovery", () => {
 		await form
 			.getByLabel("Export truncated", { exact: true })
 			.selectOption("false");
-		await form
-			.getByLabel("Output state (exports and backups)")
-			.selectOption("expired");
+		await form.getByLabel("Output state").selectOption("expired");
 		await form.getByRole("button", { name: "Apply task filters" }).click();
 		await expect
 			.poll(() =>

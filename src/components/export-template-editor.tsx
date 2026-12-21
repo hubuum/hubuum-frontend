@@ -49,6 +49,7 @@ import {
 	getTaskStatusTone,
 	isTerminalTaskStatus,
 } from "@/lib/api/tasking";
+import { taskItemCount } from "@/lib/api/workload";
 import {
 	buildCollectionHierarchy,
 	formatCollectionOption,
@@ -1557,20 +1558,19 @@ export function ExportTemplateEditor({
 						) : null}
 						{testTask && !isTerminalTaskStatus(testTask.status) ? (
 							<>
-								<div
-									className="export-progress"
-									role="progressbar"
-									aria-label="Template test progress"
-									aria-valuemin={0}
-									aria-valuemax={100}
-									aria-valuenow={testProgress}
-								>
-									<span style={{ width: `${testProgress}%` }} />
-								</div>
-								<div className="muted">
-									{testTask.progress.processed_items} of{" "}
-									{testTask.progress.total_items} items processed
-								</div>
+								{testProgress !== undefined ? (
+									<div
+										className="export-progress"
+										role="progressbar"
+										aria-label="Template test progress"
+										aria-valuemin={0}
+										aria-valuemax={100}
+										aria-valuenow={testProgress}
+									>
+										<span style={{ width: `${testProgress}%` }} />
+									</div>
+								) : null}
+								<div className="muted">{taskItemCount(testTask)}</div>
 							</>
 						) : null}
 						{testTask &&

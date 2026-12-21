@@ -224,7 +224,10 @@ page checks the signed-in user's lifecycle capabilities through the BFF.
 A missing discovery endpoint leaves the existing task filters usable. Extended
 filters require an explicit available response. Unsupported, disabled and
 unauthorized responses disable those searches, including bookmarked ones.
-The server still authorizes each task and artifact request.
+Missing or unfamiliar capability values leave that feature unavailable.
+Partial administrative limits do not disable an available task search. The
+server still authorizes each task and artifact request. The frontend accepts
+the shared `acknowledged` field without marking a task reviewed.
 
 The BFF requests identity encoding on export and backup output routes and
 checks the advertised length and SHA-256 over the original bytes. Backups
@@ -233,5 +236,7 @@ only transport and advertised length checks apply. Partial responses and
 conflicting metadata fail. The BFF holds the last chunk until validation
 finishes and propagates interruption. A browser save can still fail locally.
 
-The lifecycle fixtures cover the candidate contract. Repeat the discovery,
-admission and receipt tests against the released server before promotion.
+The lifecycle fixtures cover the [candidate task contract](https://github.com/hubuum/hubuum/blob/3118331db1c63eaa8853d5b2592f68875673dc6e/docs/task_api.md).
+The download checks include format 12 bytes and matching digest headers.
+Repeat discovery, admission, receipt and backup checks against the released
+server before promotion.

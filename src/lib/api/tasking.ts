@@ -1,4 +1,4 @@
-import { submissionError } from "@/lib/api/workload";
+import { hasTaskTotal, submissionError } from "@/lib/api/workload";
 import { collectAllCursorPages } from "@/lib/api/cursor-pages";
 import { expectArrayPayload, getApiErrorMessage } from "@/lib/api/errors";
 import { hubuumBffPath } from "@/lib/api/frontend";
@@ -88,22 +88,13 @@ export function getTaskStatusTone(
 
 export function getTaskProgressPercent(
 	task: Pick<TaskResponse, "progress" | "status"> | null | undefined,
-): number {
-	if (!task) {
-		return 0;
-	}
+): number | undefined {
+	if (!task || !hasTaskTotal(task.progress)) return undefined;
 	if (isTerminalTaskStatus(task.status)) {
 		return 100;
 	}
-	if (task.progress.total_items <= 0) {
-		return 0;
-	}
-
-	return Math.min(
-		100,
-		Math.round(
-			(task.progress.processed_items / task.progress.total_items) * 100,
-		),
+	return Math.round(
+		(task.progress.processed_items / task.progress.total_items) * 100,
 	);
 }
 

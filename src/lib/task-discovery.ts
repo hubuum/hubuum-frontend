@@ -4,6 +4,17 @@ export type TaskFilters = Omit<
 	GetApiV1TasksParams,
 	"cursor" | "limit" | "sort" | "include_total"
 > & { task_identity?: string };
+
+// Hubuum logical identities require a versioned RFC UUID with the RFC variant.
+export function normalizeTaskIdentity(value: unknown): string | undefined {
+	return typeof value === "string" &&
+		/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(
+			value,
+		)
+		? value.toLowerCase()
+		: undefined;
+}
+
 type Field = {
 	key: keyof TaskFilters;
 	label: string;
@@ -144,7 +155,7 @@ export const taskFilterGroups: readonly {
 			{ key: "export_truncated", label: "Export truncated", type: "boolean" },
 			{
 				key: "output_state",
-				label: "Output state (exports and backups)",
+				label: "Output state",
 				type: "select",
 				options: ["available", "expired", "not_produced", "unknown"],
 			},
@@ -266,9 +277,9 @@ export function parseTaskFilters(params: URLSearchParams): {
 				);
 			} else filters[field.key] = raw;
 		} else if (field.key === "task_identity") {
-			if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(raw))
-				errors.push("Enter a valid task UUID.");
-			else filters[field.key] = raw.toLowerCase();
+			const identity = normalizeTaskIdentity(raw);
+			if (!identity) errors.push("Enter a valid task UUID.");
+			else filters[field.key] = identity;
 		} else {
 			if (!/^[a-f0-9]{32}$/i.test(raw) || /^0+$/.test(raw))
 				errors.push("Trace ID must be 32 hexadecimal digits and nonzero.");

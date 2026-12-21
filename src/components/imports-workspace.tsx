@@ -38,6 +38,7 @@ import {
 	type ImportRequest,
 	type TaskRecord,
 } from "@/lib/api/tasking";
+import { taskItemCount } from "@/lib/api/workload";
 import {
 	buildImportSubmissionPayload,
 	getImportCollectionSuggestion,
@@ -119,9 +120,7 @@ function formatTaskTimestamp(value: string): string {
 
 function formatTaskProgress(task: TaskRecord): string {
 	const percent = getTaskProgressPercent(task);
-	if (task.progress.total_items <= 0) {
-		return `${percent}%`;
-	}
+	if (percent === undefined) return taskItemCount(task);
 
 	return `${task.progress.processed_items} / ${task.progress.total_items} (${percent}%)`;
 }

@@ -10,7 +10,13 @@ import {
 } from "@/lib/api/tasking";
 import { useConfirm } from "@/lib/confirm-context";
 
-const consequences: Record<TaskRecord["kind"], string> = {
+const consequences: Record<
+	TaskRecord["kind"] | "archive_query" | "history_expiry",
+	string
+> = {
+	archive_query:
+		"Cancelling the archive query stops retrieval of the result. It does not delete the source history.",
+	history_expiry: "Cancellation cannot undo completed history changes.",
 	import:
 		"Strict imports roll back uncommitted work. Best-effort imports keep committed items and report the unattempted remainder.",
 	export:
@@ -34,8 +40,11 @@ export function TaskCancellation({ task }: { task: TaskRecord }) {
 	const [confirming, setConfirming] = useState(false);
 	const pending = useRef(false);
 	const invalidReason = taskCancelReasonError(reason);
+	const consequence = Object.hasOwn(consequences, task.kind)
+		? consequences[task.kind]
+		: "Cancellation cannot undo completed work.";
 	const cancellation = useMutation({
-		mutationFn: (expectedStatus: "queued" | undefined) =>
+		mutationFn: (expectedStatus: TaskRecord["status"] | undefined) =>
 			cancelTask(task.id, {
 				...(reason ? { reason } : {}),
 				...(expectedStatus ? { expected_status: expectedStatus } : {}),
@@ -62,11 +71,14 @@ export function TaskCancellation({ task }: { task: TaskRecord }) {
 		if (pending.current) return;
 		pending.current = true;
 		setConfirming(true);
-		const expectedStatus = task.status === "queued" ? "queued" : undefined;
+		// Both states can be withdrawn atomically before a worker claims the task.
+		const expectedStatus = ["queued", "waiting"].includes(task.status)
+			? task.status
+			: undefined;
 		try {
 			const accepted = await confirm({
 				title: `Cancel task #${task.id}?`,
-				description: `${consequences[task.kind]} ${expectedStatus ? "Withdrawal only proceeds if the task is still queued." : "Running work stops after the executor acknowledges cleanup."}`,
+				description: `${consequence} ${expectedStatus ? `Withdrawal only proceeds if the task is still ${expectedStatus}.` : "Running work stops after the executor acknowledges cleanup."}`,
 				confirmLabel: "Request cancellation",
 				cancelLabel: "Keep task",
 				tone: "danger",
@@ -123,7 +135,7 @@ export function TaskCancellation({ task }: { task: TaskRecord }) {
 				</p>
 			) : null}
 			{task.status === "cancelled" ? (
-				<p className="muted">{consequences[task.kind]}</p>
+				<p className="muted">{consequence}</p>
 			) : null}
 		</section>
 	);
